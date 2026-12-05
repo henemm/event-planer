@@ -104,6 +104,18 @@ async def test_personen_arten_und_felder(fest):
     assert (await (await dienst.get(pfad)).json())["stand"] == neu["stand"] + 3
 
 
+async def test_art_der_schnelleingabe_ueber_die_schnittstelle(fest):
+    dienst, pfad, plan = fest
+    essen = plan["arten"][1]["id"]
+    antwort = await dienst.patch(pfad, json={"schnell_art": essen})
+    assert antwort.status == 200
+    inhalt = await antwort.json()
+    assert inhalt["event"]["schnell_art"] == essen and inhalt["stand"] == plan["stand"] + 1
+    antwort = await dienst.patch(pfad, json={"schnell_art": 99999})
+    assert antwort.status == 400 and (await antwort.json())["fehler"] == "art_unbekannt"
+    assert (await dienst.patch(pfad, json={"titel": "Anders"})).status == 400  # Titel und Zeitraum ändert nur der Betreiber
+
+
 async def test_adressen_einer_person(fest):
     dienst, pfad, stand = fest
     ida, karl = [await (await dienst.get(f"{pfad}/personen/{p['id']}/adressen")).json() for p in stand["personen"]]

@@ -294,3 +294,18 @@ def test_daten_bleiben_in_der_datei(tmp_path):
     zweiter = Planer(pfad)  # öffnet dieselbe Datei, ohne das Schema erneut anzulegen
     assert [e["titel"] for e in zweiter.eintraege(event["id"])] == ["Kuchen"]
     zweiter.schliessen()
+
+
+def test_art_der_schnelleingabe_setzen(planer):
+    event = planer.event_anlegen({"titel": "Sommerfest", "erster_tag": "2026-07-03", "letzter_tag": "2026-07-04"})
+    anderes = planer.event_anlegen({"titel": "Herbstfest", "erster_tag": "2026-10-02", "letzter_tag": "2026-10-03"})
+    eid, essen = event["id"], planer.arten(event["id"])[1]["id"]
+    stand = planer.stand_nummer(eid)
+    assert planer.schnell_art_setzen(eid, {"schnell_art": essen})["schnell_art"] == essen
+    assert planer.stand_nummer(eid) == stand + 1
+    assert planer.schnelleingabe(eid, {"tag": "2026-07-03", "text": "Grillen"})["art"] == essen
+    for falsch, code in ((planer.arten(anderes["id"])[0]["id"], "art_unbekannt"), ("1", "eingabe"), (True, "eingabe")):
+        with pytest.raises(Fehler) as f:
+            planer.schnell_art_setzen(eid, {"schnell_art": falsch})
+        assert f.value.code == code
+    assert planer.schnell_art_setzen(eid, {"schnell_art": None})["schnell_art"] is None
