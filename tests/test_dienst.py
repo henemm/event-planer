@@ -129,3 +129,50 @@ async def test_fehlermeldung_in_der_sprache_der_person(fest):
     assert kaputt.status == 400 and (await kaputt.json())["fehler"] == "eingabe"
     liste = await dienst.post(pfad + "/eintraege", json=["Kaffee"])
     assert (await liste.json())["fehler"] == "eingabe"
+
+
+async def test_web_app_wird_unter_dem_link_des_events_ausgeliefert(fest):
+    dienst, pfad, _ = fest
+    seite = await dienst.get(pfad.replace("/api/e/", "/e/"))
+    assert seite.status == 200 and seite.content_type == "text/html"
+    assert "default-src 'self'" in seite.headers["Content-Security-Policy"]
+    assert seite.headers["Referrer-Policy"] == "no-referrer"
+    html = await seite.text()
+    assert "/app/app.js" in html and "/app/app.css" in html
+    assert (await dienst.get("/e/gibt-es-nicht")).status == 404
+    for datei, art in (("app.js", "javascript"), ("app.css", "text/css"), ("symbol.svg", "image/svg+xml"),
+                       ("schriften/figtree-latin-wght-normal.woff2", "font/woff2"),
+                       ("schriften/bricolage-grotesque-latin-wght-normal.woff2", "font/woff2")):
+        antwort = await dienst.get("/app/" + datei)
+        assert antwort.status == 200 and art in antwort.content_type, datei
+        assert antwort.headers["Cache-Control"] == "no-cache"
+    for fremd in ("/app/../dienst.py", "/app/%2e%2e/dienst.py", "/app/index.html", "/app/schriften"):
+        assert (await dienst.get(fremd)).status == 404, fremd
+
+
+async def test_texte_der_web_app_je_sprache(dienst):
+    de = await (await dienst.get("/api/texte/de")).json()
+    en = await (await dienst.get("/api/texte/en")).json()
+    assert de["app.wer"] == "Wer bist du?" and en["app.wer"] == "Who are you?"
+    assert de["tageszeit.abend"] == "abends" and set(de) == set(en)
+    assert not any(k.startswith("fehler.") for k in de)
+    assert await (await dienst.get("/api/texte/xx")).json() == de
+
+
+def test_web_app_enthaelt_keine_fremden_adressen_und_nur_bekannte_textschluessel():
+    """Die App lädt nichts von fremden Servern, und jeder Textschlüssel im Code steht im Katalog."""
+    import re
+
+    from paula import texte
+    from paula.dienst import WEB
+
+    js = (WEB / "app.js").read_text(encoding="utf-8")
+    for datei in ("app.js", "app.css", "index.html"):
+        assert not re.search(r"https?://(?!www\.w3\.org/)", (WEB / datei).read_text(encoding="utf-8")), datei
+    schluessel = set(re.findall(r"\bte?\('([a-z0-9_.]+)'", js))
+    assert len(schluessel) > 60
+    fest = {k for k in schluessel if not k.endswith(".")}
+    assert not {k for k in fest if "app." + k not in texte.KATALOGE["de"]}
+    # Zusammengesetzte Schlüssel (z. B. 'gruppe.' + Abschnitt) haben wenigstens einen Eintrag im Katalog.
+    for anfang in schluessel - fest:
+        assert any(k.startswith("app." + anfang) for k in texte.KATALOGE["de"]), anfang

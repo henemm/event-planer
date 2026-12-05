@@ -20,3 +20,9 @@ def sprache_aus_kopf(kopf: str | None) -> str:
         if kurz in KATALOGE:
             return kurz
     return VORGABE
+
+
+def fuer_app(sprache: str) -> dict[str, str]:
+    """Die Texte, die die Web-App selbst zeigt (Oberfläche und Tageszeiten), als Rohtext mit {Platzhaltern}."""
+    katalog = KATALOGE.get(sprache, KATALOGE[VORGABE])
+    return {k: v for k, v in katalog.items() if k.startswith(("app.", "tageszeit."))}

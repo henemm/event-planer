@@ -1,0 +1,537 @@
+// Paula plant: die Web-App eines Events. Sie spricht nur mit /api/e/<schlüssel> und zeigt nur Texte aus dem
+// Textkatalog (/api/texte/<sprache>); hier im Code steht kein sichtbarer Wortlaut.
+
+const SCHLUESSEL = decodeURIComponent(location.pathname.split('/')[2] || '');
+const API = '/api/e/' + encodeURIComponent(SCHLUESSEL);
+const EMOJIS = ['🎄', '🎁', '⭐', '🕯️', '🎉', '🎂', '🥂', '🍽️', '🍗', '🥗', '🥐', '🍪', '☕', '🛒', '🧹', '🚗', '🚆', '🚶', '🎲', '🎵', '📷', '🏠', '❤️', '❗'];
+const GRUPPEN = ['frueh', 'vormittag', 'nachmittag', 'abend', 'irgendwann'];
+const DAUERN = [30, 60, 90, 120, 180, 240];
+const ABFRAGE_MS = 4000;
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const zwei = n => String(n).padStart(2, '0');
+const schmal = () => matchMedia('(max-width:639px)').matches;
+
+// ---- Gedächtnis des Geräts -----------------------------------------------------------------------------------
+const MERK = 'paula.' + SCHLUESSEL;
+function gemerkt() {
+  try { return JSON.parse(localStorage.getItem(MERK)) || {}; } catch { return {}; }
+}
+function merken() {
+  try {
+    localStorage.setItem(MERK, JSON.stringify({
+      ich: st.ich, nurMeine: st.nurMeine, ohneErledigtes: st.ohneErledigtes, ohneVergangene: st.ohneVergangene }));
+  } catch { /* Ohne Speicher fragt die App beim nächsten Öffnen erneut. */ }
+}
+
+const alt = gemerkt();
+const st = {
+  ich: Number.isInteger(alt.ich) ? alt.ich : null,
+  ansicht: schmal() ? 'tag' : 'zeitraum',
+  tag: null, // gezeigter Tag der Tag-Ansicht: Datum oder 'bald'
+  nurMeine: !!alt.nurMeine, ohneErledigtes: !!alt.ohneErledigtes, ohneVergangene: alt.ohneVergangene !== false,
+};
+let plan = null; // Antwort von GET /api/e/<schlüssel>
+let sprache = null;
+let T = {}; // Textkatalog der Sprache
+let offen = null; // geöffneter Dialog: {art: 'lesen'|'bearbeiten'|'filter'|'wer', id}
+let ersteZeichnung = true;
+
+// ---- Texte und Formate ---------------------------------------------------------------------------------------
+const fuellen = (text, angaben = {}) => text.replace(/\{(\w+)\}/g, (_, n) => angaben[n] ?? '');
+const t = (schluessel, angaben) => fuellen(T['app.' + schluessel] ?? '', angaben);
+const te = (schluessel, angaben) => esc(t(schluessel, angaben));
+
+async function texteLaden(neu) {
+  const antwort = await fetch('/api/texte/' + encodeURIComponent(neu), { cache: 'no-cache' });
+  T = await antwort.json();
+  sprache = neu;
+  document.documentElement.lang = neu;
+}
+
+const datum = iso => new Date(iso + 'T12:00:00');
+const heute = () => { const d = new Date(); return `${d.getFullYear()}-${zwei(d.getMonth() + 1)}-${zwei(d.getDate())}`; };
+const teil = (iso, wahl) => new Intl.DateTimeFormat(sprache, wahl).format(datum(iso));
+const tagAngaben = iso => ({
+  wt: teil(iso, { weekday: 'short' }).replace('.', ''), wochentag: teil(iso, { weekday: 'long' }),
+  tag: datum(iso).getDate(), monat: teil(iso, { month: 'long' }), monatszahl: datum(iso).getMonth() + 1,
+});
+const dKurz = iso => t('datum.kurz', tagAngaben(iso));
+const dLang = iso => t('datum.lang', tagAngaben(iso));
+const dZahl = iso => t('datum.zahl', tagAngaben(iso));
+const dauer = m => (m < 60 || m % 30)
+  ? t('dauer.min', { n: m })
+  : t('dauer.std', { n: new Intl.NumberFormat(sprache).format(m / 60) });
+const minuten = uhr => +uhr.slice(0, 2) * 60 + +uhr.slice(3);
+const ende = z => { const e = minuten(z.beginn) + z.dauer; return `${zwei(Math.floor(e / 60) % 24)}:${zwei(e % 60)}`; };
+
+// ---- Daten ---------------------------------------------------------------------------------------------------
+const kid = tag => tag ?? 'bald';
+const vonKid = k => (k === 'bald' ? null : k);
+const person = id => plan.personen.find(p => p.id === id);
+const ichPerson = () => person(st.ich);
+const art = e => plan.arten.find(a => a.id === e.art);
+const eintrag = id => plan.eintraege.find(e => e.id === id);
+const emoji = e => e.emoji || art(e)?.emoji || '';
+const fest = e => e.zeit?.art === 'uhrzeit';
+const istVergangen = tag => tag !== null && tag < heute();
+const meins = e => e.alle || e.zustaendig.includes(st.ich);
+const zuSpaet = e => e.frist && !e.erledigt && e.frist < heute();
+const alleTage = () => [null, ...plan.event.tage];
+const tage = () => alleTage().filter(d => !(st.ohneVergangene && istVergangen(d)));
+const liste = tag => plan.eintraege.filter(e => e.tag === tag && (!st.nurMeine || meins(e)) && (!st.ohneErledigtes || !e.erledigt));
+
+function melden(text) {
+  const m = $('#meldung');
+  if (!text) return;
+  m.textContent = text;
+  try { m.hidePopover(); m.showPopover(); } catch { /* sehr alte Browser: keine Meldung */ }
+  clearTimeout(melden.uhr);
+  melden.uhr = setTimeout(() => { try { m.hidePopover(); } catch { /* schon zu */ } }, 5000);
+}
+
+async function api(methode, pfad = '', daten, still = false) {
+  const kopf = { 'Accept-Language': sprache || navigator.language || 'de' };
+  if (st.ich) kopf['X-Paula-Person'] = String(st.ich);
+  if (daten !== undefined) kopf['Content-Type'] = 'application/json';
+  let antwort;
+  try {
+    antwort = await fetch(API + pfad, { method: methode, headers: kopf, cache: 'no-store', body: daten === undefined ? undefined : JSON.stringify(daten) });
+  } catch (f) {
+    if (!still) melden(t('fehler.netz'));
+    throw f;
+  }
+  if (antwort.status === 304) return null;
+  const inhalt = await antwort.json().catch(() => ({}));
+  if (!antwort.ok) {
+    if (!still) melden(inhalt.meldung || t('fehler.netz'));
+    throw Object.assign(new Error(inhalt.fehler || 'fehler'), { status: antwort.status, meldung: inhalt.meldung });
+  }
+  return inhalt;
+}
+
+/** Plan holen; mit bekanntem Stand fragt die App nur, ob es Neues gibt (`?seit=`). */
+async function laden({ ganz = false, still = false } = {}) {
+  const neu = await api('GET', plan && !ganz ? '?seit=' + plan.stand : '', undefined, still);
+  if (!neu) return false;
+  plan = neu;
+  if (st.ich && !ichPerson()) { st.ich = null; merken(); }
+  const soll = ichPerson()?.sprache || plan.event.sprache;
+  if (soll !== sprache) await texteLaden(soll);
+  zeichnen();
+  nachziehen();
+  return true;
+}
+
+/** Eine Änderung senden und danach den Plan frisch holen. */
+async function aendern(methode, pfad, daten) {
+  try {
+    return await api(methode, pfad, daten);
+  } finally {
+    await laden({ still: true }).catch(() => {});
+  }
+}
+
+async function abhaken(id) {
+  const e = eintrag(id);
+  if (!e) return;
+  e.erledigt = !e.erledigt; // sofort zeigen, der Dienst bestätigt
+  zeichnen(); nachziehen();
+  await aendern('PATCH', '/eintraege/' + id, { erledigt: e.erledigt }).catch(() => laden({ ganz: true, still: true }));
+}
+
+// ---- Bausteine -----------------------------------------------------------------------------------------------
+const svg = d => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+const HAKEN = '<svg viewBox="0 0 14 14" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.4l2.600 2.600L11 4.400"/></svg>';
+const FAHNE = '<path d="M5 20V4M5 5h12l-2.500 4 2.500 4H5"/>';
+const KASTEN = '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8 12.500l3 3 5-6"/>';
+const BILD = {
+  zeit: '<circle cx="12" cy="12" r="8.500"/><path d="M12 7.500V12l3 2"/>',
+  wer: '<circle cx="12" cy="8.500" r="3.500"/><path d="M5 20c.600-3.500 3.400-5.500 7-5.500s6.400 2 7 5.500"/>',
+  ort: '<path d="M12 21s6-5.500 6-10.500a6 6 0 10-12 0C6 15.500 12 21 12 21z"/><circle cx="12" cy="10.500" r="2"/>',
+  notiz: '<path d="M5 7h14M5 12h14M5 17h9"/>', punkte: KASTEN,
+  feld: '<path d="M4 12.500V5.500A1.500 1.500 0 015.500 4h7l7.500 7.500-8.500 8.500z"/><circle cx="8.500" cy="8.500" r="1.200"/>',
+  filter: '<path d="M4 6.500h16M7 12h10M10 17.500h4"/>',
+};
+const anfang = name => esc([...name][0]?.toUpperCase() ?? '');
+const kreis = id => { const p = person(id); return p ? `<span class="av${id === st.ich ? ' me-av' : ''}" title="${esc(p.name)}">${anfang(p.name)}</span>` : ''; };
+
+function ring(tag) {
+  const alle = plan.eintraege.filter(e => e.tag === tag), fertig = alle.filter(e => e.erledigt).length, n = alle.length;
+  return `<span class="prog" title="${te('fortschritt', { fertig, alle: n })}"><svg class="ring" viewBox="0 0 24 24" aria-hidden="true"><circle class="rt" cx="12" cy="12" r="9"/><circle class="rv" cx="12" cy="12" r="9" stroke-dasharray="${n ? 56.55 * fertig / n : 0} 56.55" transform="rotate(-90 12 12)"/></svg>${fertig}/${n}</span>`;
+}
+
+/** Frist-Hinweise: offene Einträge aus „Möglichst bald“, deren Frist an diesem Tag abläuft. */
+function hinweise(tag) {
+  if (tag === null) return '';
+  return plan.eintraege.filter(e => e.tag === null && !e.erledigt && e.frist === tag && (!st.nurMeine || meins(e)))
+    .map(e => `<button class="duehint" data-hint="${e.id}">${svg(FAHNE)}<span>${te(tag === heute() ? 'frist.heute' : 'frist.tag')} <b>${esc(emoji(e))} ${esc(e.titel)}</b></span></button>`).join('');
+}
+
+function karte(e, breit) {
+  const fertig = e.unterpunkte.filter(u => u.erledigt).length;
+  const wer = e.alle ? `<span class="all">${te('alle')}</span>` : e.zustaendig.length ? `<span class="who">${e.zustaendig.map(kreis).join('')}</span>` : '';
+  const zusatz = plan.felder.filter(f => e.zusatz[f.id] && (breit || f.auf_karte))
+    .map(f => `<span>${esc(f.bezeichnung)} ${esc(e.zusatz[f.id])}</span>`).join('');
+  const fuss = wer + (e.unterpunkte.length ? `<span class="cnt">${svg(KASTEN)}${fertig}/${e.unterpunkte.length}</span>` : '') + zusatz;
+  const zeit = e.tag === null
+    ? (e.frist ? `<div class="tm${zuSpaet(e) ? ' late' : ' soft'}">${te('frist.bis', { datum: dZahl(e.frist) })}</div>` : '')
+    : (!breit && fest(e) ? `<div class="tm">${e.zeit.beginn} · ${esc(dauer(e.zeit.dauer))}</div>` : '');
+  return `<div class="card${e.erledigt ? ' done' : ''}" data-id="${e.id}" tabindex="0" role="button" aria-label="${te('karte.oeffnen', { titel: e.titel })}">
+    <button class="chk" aria-pressed="${e.erledigt}" aria-label="${te('erledigt')}">${HAKEN}</button>
+    <div class="cb">${e.erledigt ? '' : zeit}<div class="ct"><span class="em">${esc(emoji(e))}</span> ${esc(e.titel)}</div>
+      ${e.erledigt ? '' : `${breit && e.ort ? `<div class="cd">${esc(e.ort)}</div>` : ''}${breit && e.notiz ? `<div class="cd">${esc(e.notiz)}</div>` : ''}${fuss ? `<div class="cf">${fuss}</div>` : ''}`}
+    </div></div>`;
+}
+
+function inhalt(tag, breit) {
+  const l = liste(tag), h = hinweise(tag);
+  if (!l.length && !h) return `<div class="empty">${te('leer')}</div>`;
+  const zeile = e => (breit && tag !== null
+    ? `<div class="arow"><div class="at">${fest(e) ? `${e.zeit.beginn}<small>${esc(dauer(e.zeit.dauer))}</small>` : ''}</div>${karte(e, true)}</div>`
+    : karte(e, breit));
+  if (tag === null) return l.map(zeile).join('');
+  return h + GRUPPEN.map(g => {
+    const teil = l.filter(e => e.gruppe === g);
+    return teil.length ? `<div class="grp">${te('gruppe.' + g)}</div>` + teil.map(zeile).join('') : '';
+  }).join('');
+}
+
+const schnell = tag => `<input class="quick" data-quick="${kid(tag)}" enterkeyhint="done" maxlength="200" aria-label="${te('schnell.name')}" placeholder="${te(tag === null ? 'schnell.bald' : 'schnell.tag')}">`;
+
+// ---- Zeichnen ------------------------------------------------------------------------------------------------
+function zeitraumText() {
+  const [a, b] = [plan.event.erster_tag, plan.event.letzter_tag];
+  if (a === b) return t('datum.kurz_monat', tagAngaben(a));
+  const von = t(a.slice(0, 7) === b.slice(0, 7) ? 'datum.kurz' : 'datum.kurz_monat', tagAngaben(a));
+  return t('zeitraum', { von, bis: t('datum.kurz_monat', tagAngaben(b)) });
+}
+
+function zeichnen() {
+  if (!plan) return;
+  const app = $('#app'), b = $('#board'), pg = $('#pager'), jetzt = heute();
+  // Angefangene Schnelleingaben überstehen das Neuzeichnen.
+  const tippt = document.activeElement?.closest?.('.quick');
+  const fokus = tippt && { wo: tippt.closest('#board') ? '#board' : '#pager', k: tippt.dataset.quick, a: tippt.selectionStart, e: tippt.selectionEnd };
+  const getippt = [...document.querySelectorAll('.quick')].filter(q => q.value)
+    .map(q => [q.closest('#board') ? '#board' : '#pager', q.dataset.quick, q.value]);
+
+  app.hidden = false; $('#hinweis').hidden = true; $('#fab').hidden = false;
+  app.className = st.ansicht === 'tag' ? 'view-day' : 'view-span';
+  document.title = `${plan.event.titel} · ${t('name')}`;
+  const ds = tage(), vergangen = alleTage().filter(istVergangen).length, streifen = st.ohneVergangene && vergangen > 0;
+  if (!ds.some(d => kid(d) === st.tag)) st.tag = kid(ds.includes(jetzt) ? jetzt : ds[1] ?? null);
+
+  $('#titel').textContent = plan.event.titel;
+  $('#zeitraum').textContent = `${zeitraumText()} · ${t('name')}`;
+  $('#ansicht').setAttribute('aria-label', t('ansicht'));
+  for (const [id, name, an] of [['#vSpan', 'zeitraum', st.ansicht === 'zeitraum'], ['#vDay', 'tag', st.ansicht === 'tag']]) {
+    $(id).title = t('ansicht.' + name); $(id).querySelector('.lbl').textContent = t('ansicht.' + name); $(id).setAttribute('aria-pressed', an);
+  }
+  $('#fBtn').setAttribute('aria-label', t('filter'));
+  $('#fBtn').innerHTML = svg(BILD.filter) + (st.nurMeine || st.ohneErledigtes ? '<i class="dot"></i>' : '');
+  $('#meBtn').setAttribute('aria-label', t('wer.wechseln'));
+  $('#meBtn').innerHTML = st.ich ? kreis(st.ich) : `<span class="av">${svg(BILD.wer)}</span>`;
+  $('#fab').setAttribute('aria-label', t('neu'));
+  b.setAttribute('aria-label', t('ansicht.zeitraum')); pg.setAttribute('aria-label', t('ansicht.tag'));
+  $('#active').innerHTML = (st.nurMeine ? `<button data-aus="nurMeine">${te('filter.meine')} ✕</button>` : '')
+    + (st.ohneErledigtes ? `<button data-aus="ohneErledigtes">${te('filter.erledigtes.an')} ✕</button>` : '');
+
+  const zeigen = `aria-label="${te('vergangene.zeigen')}"`;
+  $('#strip').innerHTML = `<button class="arr" data-schritt="-1" aria-label="${te('tag.zurueck')}">‹</button><div class="days">${streifen ? `<button class="older" data-aelter ${zeigen}>‹</button>` : ''}${ds.map(d => `<button data-tag="${kid(d)}" aria-pressed="${kid(d) === st.tag}" class="${d === jetzt ? 'today' : ''}"${d ? ` aria-label="${esc(dLang(d))}"` : ''}>${d === null
+    ? `<span class="wd">${te('bald.kurz1')}</span><span class="vr">${te('bald.kurz2')}</span>`
+    : `<span class="wd">${esc(tagAngaben(d).wt)}</span><span class="dn">${datum(d).getDate()}</span>`}${plan.eintraege.some(e => e.tag === d && !e.erledigt && e.zustaendig.includes(st.ich)) ? `<i class="pip" title="${te('tag.meins')}"></i>` : ''}</button>`).join('')}</div><button class="arr" data-schritt="1" aria-label="${te('tag.weiter')}">›</button>`;
+
+  const links = b.scrollLeft;
+  b.classList.toggle('has-stub', streifen);
+  b.innerHTML = (streifen ? `<button class="stub" data-aelter ${zeigen}>‹<span>${te(vergangen === 1 ? 'vergangene.einer' : 'vergangene.mehrere', { n: vergangen })}</span></button>` : '')
+    + ds.map(d => `<section class="col${d === jetzt ? ' today' : ''}${istVergangen(d) ? ' past' : ''}" data-tag="${kid(d)}">
+    <div class="ch">${d === null
+    ? `<div class="grow"><div class="vr">${te('bald')}</div><div class="sm">${te('bald.ohne')}</div></div>`
+    : `<div class="dn">${datum(d).getDate()}</div><div class="grow"><div class="wd">${esc(tagAngaben(d).wochentag)}</div><div class="sm">${d === jetzt ? te('heute') : istVergangen(d) ? `<button class="link" data-ausblenden>${te('vergangene.ausblenden')}</button>` : '&nbsp;'}</div></div>`}${ring(d)}</div>
+    <div class="cards">${inhalt(d, false)}</div>${schnell(d)}</section>`).join('');
+  b.scrollLeft = links;
+
+  pg.innerHTML = ds.map(d => `<section class="pg${d === null ? ' vor' : ''}" data-tag="${kid(d)}"><div class="pgin">
+    <div class="dh1"><h2>${d === null ? te('bald') : esc(dLang(d))}${d === jetzt ? `<span class="badge">${te('heute')}</span>` : ''}</h2>${ring(d)}</div>
+    ${d === null ? `<p class="hint">${te('bald.hinweis')}</p>` : ''}${inhalt(d, true)}${schnell(d)}</div></section>`).join('');
+  if (st.ansicht === 'tag') pg.scrollLeft = ds.findIndex(d => kid(d) === st.tag) * pg.clientWidth;
+  else if (ersteZeichnung) b.querySelector('.col.today')?.scrollIntoView({ inline: 'start', block: 'nearest' });
+  ersteZeichnung = false;
+
+  for (const [wo, k, wert] of getippt) { const q = document.querySelector(`${wo} [data-quick="${k}"]`); if (q) q.value = wert; }
+  if (fokus) {
+    const q = document.querySelector(`${fokus.wo} [data-quick="${fokus.k}"]`);
+    if (q) { q.focus({ preventScroll: true }); q.setSelectionRange(fokus.a, fokus.e); }
+  }
+}
+
+/** Nach neuen Daten den offenen Eintrag in der Leseansicht auffrischen (das Formular bleibt unberührt). */
+function nachziehen() {
+  if (offen?.art === 'lesen') { const oben = dlg.scrollTop; lesen(offen.id); dlg.scrollTop = oben; }
+}
+
+// ---- Bedienung des Boards ------------------------------------------------------------------------------------
+function ansicht(name) { st.ansicht = name; zeichnen(); }
+function markieren() { document.querySelectorAll('#strip [data-tag]').forEach(k => k.setAttribute('aria-pressed', k.dataset.tag === st.tag)); }
+function gehe(k, weich) {
+  st.tag = k;
+  const pg = $('#pager'), i = tage().findIndex(d => kid(d) === k);
+  pg.scrollTo({ left: i * pg.clientWidth, behavior: weich ? 'smooth' : 'auto' });
+  markieren();
+  document.querySelector(`#strip [data-tag="${k}"]`)?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+}
+function schritt(richtung) {
+  if (st.ansicht === 'tag') {
+    const ds = tage(), i = ds.findIndex(d => kid(d) === st.tag) + richtung;
+    if (i >= 0 && i < ds.length) gehe(kid(ds[i]), true);
+  } else {
+    const b = $('#board'), spalte = b.querySelector('.col');
+    if (spalte) b.scrollBy({ left: richtung * (spalte.offsetWidth + 10), behavior: 'smooth' });
+  }
+}
+function vergangeneZeigen(an) { st.ohneVergangene = !an; merken(); zeichnen(); }
+
+async function schnellAnlegen(feld) {
+  const text = feld.value.trim();
+  if (!text || feld.dataset.sendet) return;
+  feld.dataset.sendet = '1';
+  try {
+    await api('POST', '/eintraege/schnell', { tag: vonKid(feld.dataset.quick), text });
+    feld.value = '';
+  } catch { /* Die Meldung steht schon da; der Text bleibt zum Verbessern stehen. */ }
+  delete feld.dataset.sendet;
+  await laden({ still: true }).catch(() => {});
+}
+
+function aufTaste(e) {
+  const q = e.target.closest('.quick');
+  if (q) { if (e.key === 'Enter') schnellAnlegen(q); return; }
+  const k = e.target.closest('.card');
+  if (k && (e.key === 'Enter' || e.key === ' ') && !e.target.closest('.chk')) { e.preventDefault(); lesen(+k.dataset.id); }
+  else if (e.key === 'ArrowRight') schritt(1);
+  else if (e.key === 'ArrowLeft') schritt(-1);
+}
+function aufKlick(e) {
+  const k = e.target.closest('.card'), h = e.target.closest('[data-hint]');
+  if (e.target.closest('[data-aelter]')) return vergangeneZeigen(true);
+  if (e.target.closest('[data-ausblenden]')) return vergangeneZeigen(false);
+  if (h) return lesen(+h.dataset.hint);
+  if (k && e.target.closest('.chk')) return abhaken(+k.dataset.id);
+  if (k) lesen(+k.dataset.id);
+}
+
+// ---- Dialoge -------------------------------------------------------------------------------------------------
+const dlg = $('#dlg');
+function zeigen(html, seite) {
+  dlg.className = seite ? 'side' : '';
+  dlg.innerHTML = html;
+  if (!dlg.open) dlg.showModal();
+  dlg.scrollTop = 0;
+}
+function oeffnen(titel, html, seite, zu = true) {
+  zeigen(`<div class="dh"><h2>${esc(titel)}</h2>${zu ? `<button class="x" data-zu aria-label="${te('schliessen')}">×</button>` : ''}</div><div class="db">${html}</div>`, seite);
+}
+const zeileLesen = (bild, html) => svg(BILD[bild]) + `<div>${html}</div>`;
+
+function lesen(id) {
+  const e = eintrag(id);
+  if (!e) { if (dlg.open) dlg.close(); return; }
+  const z = [];
+  let wann;
+  if (e.tag === null) wann = e.frist ? t('frist.bis', { datum: dZahl(e.frist) }) : t('bald.ohne');
+  else if (fest(e)) wann = `${t('zeit.spanne', { von: e.zeit.beginn, bis: ende(e.zeit) })} · ${dauer(e.zeit.dauer)}`;
+  else wann = T['tageszeit.' + e.zeit.wert] ?? '';
+  z.push(zeileLesen('zeit', `<b>${e.tag === null ? te('bald') : esc(dLang(e.tag))}</b><small${zuSpaet(e) ? ' class="tm late"' : ''}>${esc(wann)}</small>`));
+  if (e.alle) z.push(zeileLesen('wer', `<b>${te('alle')}</b>`));
+  else if (e.zustaendig.length) z.push(zeileLesen('wer', `<span class="who">${e.zustaendig.map(p => `<span class="p">${kreis(p)}${esc(person(p)?.name ?? '')}</span>`).join('')}</span>`));
+  if (e.ort) z.push(zeileLesen('ort', esc(e.ort)));
+  if (e.notiz) z.push(zeileLesen('notiz', esc(e.notiz).replace(/\n/g, '<br>')));
+  if (e.unterpunkte.length) z.push(zeileLesen('punkte', `<div class="subs">${e.unterpunkte.map(u => `<label><input type="checkbox" data-punkt="${u.id}"${u.erledigt ? ' checked' : ''}><span>${esc(u.text)}</span></label>`).join('')}</div>`));
+  for (const f of plan.felder) if (e.zusatz[f.id]) z.push(zeileLesen('feld', `<small>${esc(f.bezeichnung)}</small>${esc(e.zusatz[f.id])}`));
+  const a = art(e), kopf = [a?.bezeichnung, e.erledigt ? t('erledigt.klein') : ''].filter(Boolean).join(' · ');
+  offen = { art: 'lesen', id };
+  zeigen(`<div class="vh${e.erledigt ? ' done' : ''}"><button class="chk" id="vDone" aria-pressed="${e.erledigt}" aria-label="${te('erledigt')}">${HAKEN}</button>
+    <div><div class="vk">${esc(kopf)}</div><h2 class="vt">${esc(emoji(e))} ${esc(e.titel)}</h2></div>
+    <button class="x" data-zu aria-label="${te('schliessen')}">×</button></div>
+   <div class="db"><div class="vl">${z.join('')}</div>
+    <div class="move"><span class="lb">${te('verschieben')}</span><div class="opts">${alleTage().map(d => `<button class="pill" data-nach="${kid(d)}" aria-pressed="${d === e.tag}">${d === null ? te('bald') : esc(dKurz(d))}</button>`).join('')}</div></div>
+    <div class="foot"><button class="btn quiet" type="button" id="vEdit">${te('bearbeiten')}</button><span class="spacer"></span><button class="btn" type="button" data-zu>${te('fertig')}</button></div></div>`, true);
+  $('#vDone').onclick = () => abhaken(id);
+  $('#vEdit').onclick = () => bearbeiten(id);
+  dlg.querySelectorAll('[data-punkt]').forEach(c => { c.onchange = () => aendern('PATCH', `/eintraege/${id}/unterpunkte/${c.dataset.punkt}`, { erledigt: c.checked }).catch(() => {}); });
+  dlg.querySelectorAll('[data-nach]').forEach(k => { k.onclick = () => aendern('PATCH', '/eintraege/' + id, { tag: vonKid(k.dataset.nach) }).catch(() => {}); });
+}
+
+function bearbeiten(id, tagNeu) {
+  const e = id ? eintrag(id) : {
+    titel: '', tag: vonKid(tagNeu ?? st.tag), zeit: null, frist: null, zustaendig: st.ich ? [st.ich] : [], alle: false,
+    art: plan.event.schnell_art ?? plan.arten[0]?.id ?? null, emoji: '', ort: '', notiz: '', unterpunkte: [], zusatz: {},
+  };
+  if (!e) return;
+  const uhr = fest(e), mehr = e.ort || e.notiz || e.unterpunkte.length || Object.keys(e.zusatz).length;
+  const dauern = [...new Set([...DAUERN, uhr ? e.zeit.dauer : 60])].sort((a, b) => a - b);
+  offen = { art: 'bearbeiten', id };
+  oeffnen(t(id ? 'eintrag.bearbeiten' : 'neu'), `<form id="f" class="db-form">
+   <div class="fld"><label for="e-t">${te('feld.titel')}</label><div class="trow"><button type="button" class="in embtn" id="e-em" aria-label="${te('emoji.waehlen')}" aria-expanded="false"></button><input class="in title-in" id="e-t" value="${esc(e.titel)}" placeholder="${te('feld.titel.frage')}" maxlength="200" required></div>
+    <div class="emgrid" id="emgrid" hidden><button type="button" class="none" data-em="">${te('emoji.keins')}</button>${EMOJIS.map(m => `<button type="button" data-em="${m}">${m}</button>`).join('')}</div></div>
+   <div class="fld"><span class="lb">${te('feld.art')}</span><div class="opts">${plan.arten.map(a => `<label class="opt"><input type="radio" name="art" value="${a.id}"${e.art === a.id ? ' checked' : ''}><span>${esc(a.emoji)} ${esc(a.bezeichnung)}</span></label>`).join('')}</div></div>
+   <div class="row">
+    <div class="fld"><label for="e-tag">${te('feld.tag')}</label><select class="in" id="e-tag">${alleTage().map(d => `<option value="${kid(d)}"${d === e.tag ? ' selected' : ''}>${d === null ? te('bald.wahl') : esc(`${tagAngaben(d).wochentag}, ${dZahl(d)}`)}</option>`).join('')}</select></div>
+    <div class="fld" id="fristF"><label for="e-frist">${te('feld.frist')} <i>· ${te('freiwillig')}</i></label><input class="in" type="date" id="e-frist" value="${e.frist ?? ''}" max="${plan.event.letzter_tag}"></div>
+   </div>
+   <div class="fld" id="zeitF"><span class="lb">${te('feld.zeit')}</span>
+    <div class="opts"><label class="opt"><input type="radio" name="za" id="e-za-t" value="t"${uhr ? '' : ' checked'}><span>${te('zeit.tageszeit')}</span></label><label class="opt"><input type="radio" name="za" id="e-za-u" value="u"${uhr ? ' checked' : ''}><span>${te('zeit.uhrzeit')}</span></label></div>
+    <div class="row" id="zeitT"><select class="in" id="e-tz" aria-label="${te('zeit.tageszeit')}">${GRUPPEN.map(g => `<option value="${g}"${(e.zeit?.wert ?? 'irgendwann') === g ? ' selected' : ''}>${esc(T['tageszeit.' + g] ?? g)}</option>`).join('')}</select></div>
+    <div class="row" id="zeitU"><div class="fld"><input class="in" type="time" id="e-uhr" aria-label="${te('zeit.beginn')}" value="${uhr ? e.zeit.beginn : '12:00'}"></div>
+     <div class="fld"><select class="in" id="e-dauer" aria-label="${te('zeit.dauer')}">${dauern.map(m => `<option value="${m}"${(uhr ? e.zeit.dauer : 60) === m ? ' selected' : ''}>${te('zeit.dauer.wahl', { dauer: dauer(m) })}</option>`).join('')}</select></div></div>
+   </div>
+   <div class="fld"><span class="lb">${te('feld.zustaendig')}</span><div class="opts">
+    <label class="opt"><input type="checkbox" id="e-alle"${e.alle ? ' checked' : ''}><span>${te('alle')}</span></label>
+    ${plan.personen.map(p => `<label class="opt"><input type="checkbox" name="wer" value="${p.id}"${!e.alle && e.zustaendig.includes(p.id) ? ' checked' : ''}><span>${esc(p.name)}</span></label>`).join('')}</div></div>
+   <details class="more" id="e-mehr"${mehr ? ' open' : ''}><summary>${te(plan.felder.length ? 'mehr.felder' : 'mehr')}</summary><div class="stack">
+    <div class="fld"><label for="e-ort">${te('feld.ort')}</label><input class="in" id="e-ort" value="${esc(e.ort)}" maxlength="200"></div>
+    <div class="fld"><label for="e-notiz">${te('feld.notiz')}</label><textarea class="in" id="e-notiz" maxlength="4000">${esc(e.notiz)}</textarea></div>
+    <div class="fld"><span class="lb">${te('feld.unterpunkte')}</span><div class="subs" id="punkte"></div>
+     <input class="in" id="e-punkt" placeholder="${te('unterpunkt.neu')}" aria-label="${te('unterpunkt.name')}" maxlength="200" enterkeyhint="enter"></div>
+    ${plan.felder.length ? `<div class="row">${plan.felder.map(f => `<div class="fld"><label for="e-z-${f.id}">${esc(f.bezeichnung)} <i>· ${te(f.auf_karte ? 'zusatz.karte' : 'zusatz')}</i></label><input class="in" id="e-z-${f.id}" data-feld="${f.id}" value="${esc(e.zusatz[f.id] ?? '')}" maxlength="200"></div>`).join('')}</div>` : ''}
+    </div></details>
+   <div class="foot"><button class="btn" type="submit">${te('speichern')}</button><button class="btn quiet" type="button" id="abbruch">${te('abbrechen')}</button><span class="spacer"></span>${id ? `<button class="link loeschen" type="button" id="weg">${te('loeschen')}</button>` : ''}</div>
+  </form>`, true);
+
+  let eigen = e.emoji;
+  const emZeigen = () => {
+    const gewaehlt = dlg.querySelector('[name=art]:checked');
+    $('#e-em').textContent = eigen || plan.arten.find(a => a.id === +gewaehlt?.value)?.emoji || '';
+    $('#e-em').style.opacity = eigen ? 1 : 0.5;
+  };
+  emZeigen();
+  dlg.querySelectorAll('[name=art]').forEach(k => k.addEventListener('change', emZeigen));
+  $('#e-em').onclick = () => { const g = $('#emgrid'); g.hidden = !g.hidden; $('#e-em').setAttribute('aria-expanded', !g.hidden); };
+  $('#emgrid').onclick = ev => { const k = ev.target.closest('[data-em]'); if (k) { eigen = k.dataset.em; emZeigen(); $('#emgrid').hidden = true; $('#e-em').setAttribute('aria-expanded', 'false'); } };
+  const passend = () => {
+    const bald = $('#e-tag').value === 'bald', u = $('#e-za-u').checked;
+    $('#fristF').hidden = !bald; $('#zeitF').hidden = bald; $('#zeitU').hidden = !u; $('#zeitT').hidden = u;
+  };
+  passend();
+  $('#e-tag').onchange = passend; $('#e-za-u').onchange = passend; $('#e-za-t').onchange = passend;
+  $('#e-alle').onchange = ev => { if (ev.target.checked) dlg.querySelectorAll('[name=wer]').forEach(c => { c.checked = false; }); };
+  dlg.querySelectorAll('[name=wer]').forEach(c => { c.onchange = () => { $('#e-alle').checked = false; }; });
+
+  const punkte = e.unterpunkte.map(u => ({ ...u }));
+  const punkteZeigen = () => {
+    $('#punkte').innerHTML = punkte.map((u, i) => `<div class="zeile"><label><input type="checkbox" data-i="${i}"${u.erledigt ? ' checked' : ''}><span>${esc(u.text)}</span></label><button type="button" class="weg" data-weg="${i}" aria-label="${te('unterpunkt.entfernen', { text: u.text })}">×</button></div>`).join('');
+  };
+  punkteZeigen();
+  $('#punkte').onchange = ev => { const i = ev.target.dataset.i; if (i !== undefined) punkte[+i].erledigt = ev.target.checked; };
+  $('#punkte').onclick = ev => { const k = ev.target.closest('[data-weg]'); if (k) { punkte.splice(+k.dataset.weg, 1); punkteZeigen(); } };
+  const punktDazu = () => { const feld = $('#e-punkt'), text = feld.value.trim(); if (text) { punkte.push({ text, erledigt: false }); punkteZeigen(); feld.value = ''; } };
+  $('#e-punkt').onkeydown = ev => { if (ev.key === 'Enter') { ev.preventDefault(); punktDazu(); } };
+
+  $('#abbruch').onclick = () => (id ? lesen(id) : dlg.close());
+  if (id) {
+    $('#weg').onclick = async ev => {
+      // Erst der zweite Tipp löscht: ein Plan gehört allen.
+      if (!ev.target.dataset.sicher) { ev.target.dataset.sicher = '1'; ev.target.textContent = t('loeschen.sicher'); return; }
+      await aendern('DELETE', '/eintraege/' + id).then(() => dlg.close()).catch(() => {});
+    };
+  }
+  $('#f').onsubmit = async ev => {
+    ev.preventDefault();
+    punktDazu(); // ein noch nicht bestätigter Unterpunkt geht nicht verloren
+    const tag = vonKid($('#e-tag').value), alle = $('#e-alle').checked, gewaehlt = dlg.querySelector('[name=art]:checked');
+    const daten = {
+      titel: $('#e-t').value, emoji: eigen, art: gewaehlt ? +gewaehlt.value : null, tag, alle,
+      zustaendig: alle ? [] : [...dlg.querySelectorAll('[name=wer]:checked')].map(c => +c.value),
+      ort: $('#e-ort').value, notiz: $('#e-notiz').value,
+      unterpunkte: punkte.map(u => (u.id ? { id: u.id, text: u.text, erledigt: u.erledigt } : { text: u.text, erledigt: u.erledigt })),
+      zusatz: Object.fromEntries([...dlg.querySelectorAll('[data-feld]')].map(f => [f.dataset.feld, f.value])),
+    };
+    if (tag === null) daten.frist = $('#e-frist').value || null;
+    else daten.zeit = $('#e-za-u').checked
+      ? { art: 'uhrzeit', beginn: $('#e-uhr').value || '12:00', dauer: +$('#e-dauer').value }
+      : { art: 'tageszeit', wert: $('#e-tz').value };
+    try {
+      if (id) { await aendern('PATCH', '/eintraege/' + id, daten); lesen(id); }
+      else { await aendern('POST', '/eintraege', daten); dlg.close(); }
+    } catch { /* Die Meldung steht schon da; das Formular bleibt offen. */ }
+  };
+  if (!id) $('#e-t').focus();
+}
+
+function filter() {
+  const schalter = (id, name, an, klein = '') => `<label class="sw"><span><b>${te(name)}</b>${klein}</span><input type="checkbox" id="${id}" data-schalter="${id}"${an ? ' checked' : ''}></label>`;
+  offen = { art: 'filter' };
+  oeffnen(t('filter'), schalter('nurMeine', 'filter.meine', st.nurMeine, ichPerson() ? `<br><small class="hint">${te('filter.meine.hinweis', { name: ichPerson().name })}</small>` : '')
+    + schalter('ohneErledigtes', 'filter.erledigtes', st.ohneErledigtes) + schalter('ohneVergangene', 'filter.vergangene', st.ohneVergangene)
+    + `<div class="foot"><span class="spacer"></span><button class="btn" data-zu>${te('fertig')}</button></div>`);
+  dlg.querySelectorAll('[data-schalter]').forEach(c => { c.onchange = () => { st[c.dataset.schalter] = c.checked; merken(); zeichnen(); }; });
+}
+
+/** „Wer bist du?“: beim ersten Öffnen Pflicht, später über den Kreis in der Kopfzeile zum Wechseln. */
+function wer() {
+  offen = { art: 'wer' };
+  oeffnen(t('wer'), `<p class="hint">${te('wer.hinweis')}</p>
+   <div class="people">${plan.personen.map(p => `<button data-ich="${p.id}"><span class="av">${anfang(p.name)}</span>${esc(p.name)}</button>`).join('')}</div>
+   <form class="fld" id="neuF"><label for="neuName">${te('wer.neu')}</label><div class="row"><input class="in neu-name" id="neuName" placeholder="${te('wer.neu.name')}" maxlength="60"><button class="btn" id="neuBtn">${te('wer.eintragen')}</button></div></form>`, false, !!st.ich);
+  const setzen = async id => {
+    st.ich = id; merken();
+    const soll = ichPerson()?.sprache || plan.event.sprache;
+    if (soll !== sprache) await texteLaden(soll).catch(() => {});
+    dlg.close(); zeichnen();
+  };
+  dlg.querySelectorAll('[data-ich]').forEach(k => { k.onclick = () => setzen(+k.dataset.ich); });
+  $('#neuF').onsubmit = async ev => {
+    ev.preventDefault();
+    const name = $('#neuName').value.trim();
+    if (!name) return;
+    try {
+      const antwort = await api('POST', '/personen', { name });
+      await laden({ ganz: true });
+      await setzen(antwort.person.id);
+    } catch { /* Die Meldung steht schon da (z. B. Name vergeben). */ }
+  };
+}
+
+// ---- Start ---------------------------------------------------------------------------------------------------
+$('#vSpan').onclick = () => ansicht('zeitraum');
+$('#vDay').onclick = () => ansicht('tag');
+$('#fBtn').onclick = filter;
+$('#meBtn').onclick = wer;
+$('#fab').onclick = () => bearbeiten(0, st.ansicht === 'tag' ? st.tag : kid(plan.event.tage.includes(heute()) ? heute() : plan.event.tage[0]));
+$('#active').onclick = e => { const k = e.target.closest('[data-aus]'); if (k) { st[k.dataset.aus] = false; merken(); zeichnen(); } };
+$('#strip').onclick = e => {
+  const k = e.target.closest('[data-tag]'), s = e.target.closest('[data-schritt]');
+  if (e.target.closest('[data-aelter]')) vergangeneZeigen(true);
+  else if (k) gehe(k.dataset.tag, true);
+  else if (s) schritt(+s.dataset.schritt);
+};
+for (const id of ['#board', '#pager']) { $(id).addEventListener('click', aufKlick); $(id).addEventListener('keydown', aufTaste); }
+let rollt;
+$('#pager').addEventListener('scroll', () => {
+  clearTimeout(rollt);
+  rollt = setTimeout(() => {
+    const pg = $('#pager'), d = tage()[Math.round(pg.scrollLeft / pg.clientWidth)];
+    if (d !== undefined && st.ansicht === 'tag' && kid(d) !== st.tag) {
+      st.tag = kid(d); markieren();
+      document.querySelector(`#strip [data-tag="${st.tag}"]`)?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+    }
+  }, 120);
+});
+addEventListener('resize', () => { if (plan && st.ansicht === 'tag') { const pg = $('#pager'); pg.scrollLeft = tage().findIndex(d => kid(d) === st.tag) * pg.clientWidth; } });
+dlg.addEventListener('click', e => { if ((e.target === dlg && st.ich) || e.target.closest('[data-zu]')) dlg.close(); });
+dlg.addEventListener('cancel', e => { if (!st.ich) e.preventDefault(); });
+dlg.addEventListener('close', () => { offen = null; if (plan && !st.ich) wer(); });
+
+const frisch = () => { if (plan && !document.hidden) laden({ still: true }).catch(() => {}); };
+setInterval(frisch, ABFRAGE_MS);
+document.addEventListener('visibilitychange', frisch);
+addEventListener('focus', frisch);
+
+laden({ ganz: true, still: true }).then(() => { if (!st.ich) wer(); }).catch(f => {
+  // Unbekannter Link oder kein Netz: Die Meldung des Dienstes (in der Sprache des Geräts) steht statt des Plans da.
+  const h = $('#hinweis');
+  h.textContent = f.meldung || '';
+  h.hidden = !f.meldung;
+});
