@@ -19,6 +19,11 @@ from paula.dienst import app_bauen  # noqa: E402
 from paula.einstellungen import Einstellungen  # noqa: E402
 
 HANDY, TABLET, DESKTOP = (390, 844), (820, 1100), (1280, 900)
+# Ob ein Test-Browser Mitteilungen erlaubt, hängt von seiner Bauart ab (ohne Fenster sind sie gesperrt). Die Tests
+# legen es deshalb selbst fest: noch nicht gefragt; wer fragt, bekommt die Erlaubnis.
+ERLAUBNIS = """(() => { let stand = '%s';
+  Object.defineProperty(Notification, 'permission', { get: () => stand });
+  Notification.requestPermission = async () => (stand = 'granted'); })()"""
 
 
 @pytest.fixture
@@ -45,6 +50,7 @@ async def buehne(aiohttp_server, planer, browser):
             merk = '{"ich": %d}' % daten["personen"][person]
             await kontext.add_init_script(
                 f"if(!localStorage.getItem('paula.{schluessel}'))localStorage.setItem('paula.{schluessel}', '{merk}')")
+        await kontext.add_init_script(ERLAUBNIS % "default")
         seite = await kontext.new_page()
         await seite.clock.set_fixed_time(daten["heute"] + "T10:00:00")
         fehler = []
@@ -1026,7 +1032,7 @@ async def test_erinnerungen_auf_dem_geraet_ein_und_ausschalten(aiohttp_server, p
     server = await aiohttp_server(app_bauen(Einstellungen(daten=":memory:", push_schluessel=geheim, push_kontakt="mailto:paula@example.org"), planer))
     ursprung = f"http://{server.host}:{server.port}"
     kontext = await browser.new_context(viewport={"width": 390, "height": 844}, locale="de-DE", timezone_id="Europe/Berlin")
-    await kontext.grant_permissions(["notifications"], origin=ursprung)
+    await kontext.add_init_script(ERLAUBNIS % "default")
     schluessel = daten["event"]["schluessel"]
     abo = {"endpoint": "https://fcm.googleapis.com/fcm/send/erfunden-geraet",
            "keys": {"p256dh": push.oeffentlich(push.schluessel_erzeugen()), "auth": push.b64(bytes(16))}}
