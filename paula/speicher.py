@@ -10,7 +10,7 @@ import secrets
 import sqlite3
 from datetime import date, datetime, timedelta, timezone
 
-from . import regeln, texte
+from . import push, regeln, texte
 from .regeln import Fehler
 
 HOECHSTENS_TAGE = 60
@@ -74,6 +74,17 @@ SCHEMA = (
     ALTER TABLE verbindungen ADD COLUMN kalender TEXT;
     UPDATE verbindungen SET kalender = lower(hex(randomblob(24)));
     CREATE UNIQUE INDEX verbindungen_kalender ON verbindungen(kalender);
+    """,
+    # Stufe 4 (Erinnerungen): Geräte, die Mitteilungen für eine Person bekommen (Abo beim Push-Dienst des Browsers,
+    # dazu die Zeitzone des Geräts, weil ein Event keine kennt), und was welchem Gerät schon gemeldet wurde.
+    """
+    CREATE TABLE geraete (
+        id INTEGER PRIMARY KEY, person_id INTEGER NOT NULL REFERENCES personen(id) ON DELETE CASCADE,
+        endpunkt TEXT NOT NULL, p256dh TEXT NOT NULL, auth TEXT NOT NULL, zeitzone TEXT NOT NULL,
+        angelegt TEXT NOT NULL, UNIQUE (endpunkt, person_id));
+    CREATE TABLE erinnert (
+        geraet_id INTEGER NOT NULL REFERENCES geraete(id) ON DELETE CASCADE,
+        marke TEXT NOT NULL, am TEXT NOT NULL, PRIMARY KEY (geraet_id, marke));
     """,
 )
 
@@ -461,6 +472,59 @@ class Planer:
         with self._Schreiben(self, event_id) as db:
             db.execute("DELETE FROM personen WHERE id = ?", (person_id,))
             self._aufraeumen(db)
+
+    # ---- Geräte für Erinnerungen ------------------------------------------------------------------------------
+
+    def geraet_anmelden(self, event_id: int, person_id: int, daten: dict) -> None:
+        """Dieses Gerät bekommt ab jetzt die Erinnerungen der Person; wiederholen schadet nicht (frischt die Zeitzone auf).
+
+        Ein Gerät gehört in einem Event zu einer Person: Wer dort den Namen wechselt, nimmt das Gerät mit.
+        """
+        abo = push.abo_lesen(daten)
+        self.person_lesen(event_id, person_id)
+        with self._Schreiben(self, None) as db:
+            db.execute("DELETE FROM geraete WHERE endpunkt = ? AND person_id <> ? AND person_id IN "
+                       "(SELECT id FROM personen WHERE event_id = ?)", (abo["endpunkt"], person_id, event_id))
+            db.execute(
+                "INSERT INTO geraete (person_id, endpunkt, p256dh, auth, zeitzone, angelegt) VALUES (?,?,?,?,?,?) "
+                "ON CONFLICT (endpunkt, person_id) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth, "
+                "zeitzone = excluded.zeitzone",
+                (person_id, abo["endpunkt"], abo["p256dh"], abo["auth"], abo["zeitzone"], _jetzt()))
+
+    def geraet_abmelden(self, event_id: int, daten: dict) -> None:
+        """Das Gerät bekommt für dieses Event keine Erinnerungen mehr."""
+        endpunkt = _nur(daten, {"endpunkt"}).get("endpunkt")
+        if not isinstance(endpunkt, str):
+            raise Fehler("eingabe")
+        self._event(event_id)
+        with self._Schreiben(self, None) as db:
+            db.execute("DELETE FROM geraete WHERE endpunkt = ? AND person_id IN (SELECT id FROM personen WHERE event_id = ?)",
+                       (endpunkt, event_id))
+
+    def geraet_vergessen(self, endpunkt: str) -> None:
+        """Der Push-Dienst kennt das Gerät nicht mehr: überall streichen."""
+        with self._Schreiben(self, None) as db:
+            db.execute("DELETE FROM geraete WHERE endpunkt = ?", (endpunkt,))
+
+    def geraete(self) -> list[dict]:
+        """Alle Geräte mit Person, Event und dem, was ihnen schon gemeldet wurde (für `erinnern.py`)."""
+        gemeldet: dict[int, set[str]] = {}
+        for z in self.db.execute("SELECT geraet_id, marke FROM erinnert"):
+            gemeldet.setdefault(z["geraet_id"], set()).add(z["marke"])
+        return [{
+            "id": z["id"], "endpunkt": z["endpunkt"], "p256dh": z["p256dh"], "auth": z["auth"], "zeitzone": z["zeitzone"],
+            "person": z["person_id"], "event": z["event_id"], "sprache": z["sprache"],
+            "erinnerung_eintrag": bool(z["erinnerung_eintrag"]), "erinnerung_frist": bool(z["erinnerung_frist"]),
+            "gemeldet": gemeldet.get(z["id"], set()),
+        } for z in self.db.execute(
+            "SELECT g.*, p.event_id, p.sprache, p.erinnerung_eintrag, p.erinnerung_frist "
+            "FROM geraete g JOIN personen p ON p.id = g.person_id ORDER BY g.id")]
+
+    def erinnert_merken(self, geraet_id: int, marke: str) -> None:
+        """Hält fest, dass ein Gerät diese Erinnerung bekommen hat; Altes (über zwei Wochen) fällt dabei weg."""
+        with self._Schreiben(self, None) as db:
+            db.execute("INSERT OR IGNORE INTO erinnert (geraet_id, marke, am) VALUES (?,?,?)", (geraet_id, marke, _jetzt()))
+            db.execute("DELETE FROM erinnert WHERE am < ?", ((datetime.now(timezone.utc) - timedelta(days=14)).strftime("%Y-%m-%dT%H:%M:%SZ"),))
 
     # ---- Arten und Zusatzfelder -------------------------------------------------------------------------------
 

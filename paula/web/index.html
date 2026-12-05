@@ -6,7 +6,13 @@
 <meta name="color-scheme" content="light dark">
 <meta name="robots" content="noindex">
 <title>Paula plant</title>
+<meta name="theme-color" content="#F2F4F0" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111614" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-title" content="Paula plant">
 <link rel="icon" href="/app/symbol.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/app/symbol-apple-180.png">
+<!-- Die Beschreibung der installierbaren App gehört zum Event dieser Seite (gleicher Pfad, Zusatz ?manifest). -->
+<link rel="manifest" href="?manifest">
 <link rel="stylesheet" href="/app/app.css">
 </head>
 <body>
@@ -23,6 +29,7 @@
       <button class="ib" id="fBtn"></button>
       <button class="me" id="meBtn"></button>
     </header>
+    <p class="netz" id="netz" hidden><i></i><span></span></p>
     <div class="active" id="active"></div>
     <div class="strip" id="strip"></div>
     <div class="board" id="board" tabindex="0"></div>

@@ -35,13 +35,86 @@ function eventsMerken(liste) {
   try { localStorage.setItem(MERK_EVENTS, JSON.stringify(liste)); } catch { /* Ohne Speicher gibt es nichts zu wechseln. */ }
 }
 function eventMerken() {
+  try { localStorage.setItem(MERK_ZULETZT, SCHLUESSEL); } catch { /* dann startet die App im Event, aus dem sie installiert wurde */ }
   const e = plan.event, liste = gemerkteEvents().filter(x => x.s !== SCHLUESSEL);
   liste.push({ s: SCHLUESSEL, titel: e.titel, von: e.erster_tag, bis: e.letzter_tag });
   eventsMerken(liste.sort((a, b) => (a.von < b.von ? -1 : a.von > b.von ? 1 : 0)));
 }
 function eventVergessen() {
   eventsMerken(gemerkteEvents().filter(x => x.s !== SCHLUESSEL));
-  try { localStorage.removeItem(MERK); } catch { /* nichts zu vergessen */ }
+  try {
+    for (const k of [MERK, MERK_PLAN, MERK_OFFEN]) localStorage.removeItem(k);
+    if (localStorage.getItem(MERK_ZULETZT) === SCHLUESSEL) localStorage.removeItem(MERK_ZULETZT);
+  } catch { /* nichts zu vergessen */ }
+}
+
+// Die installierte App startet im Event, aus dem sie installiert wurde, und springt von dort in das zuletzt geöffnete.
+const MERK_ZULETZT = 'paula.zuletzt';
+const alsApp = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+try {
+  if (alsApp && !sessionStorage.getItem('paula.gestartet')) {
+    sessionStorage.setItem('paula.gestartet', '1');
+    const z = localStorage.getItem(MERK_ZULETZT);
+    if (z && z !== SCHLUESSEL && gemerkteEvents().some(e => e.s === z)) location.replace('/e/' + encodeURIComponent(z));
+  }
+} catch { /* ohne Speicher bleibt es beim Event dieser Seite */ }
+
+// ---- Ohne Netz -----------------------------------------------------------------------------------------------
+// Der zuletzt geladene Plan liegt auf dem Gerät. Haken (Einträge und Unterpunkte) merkt sich die App zuerst und
+// trägt sie dann beim Dienst nach; gelingt das nicht, bleiben sie vorgemerkt, bis das Netz zurück ist.
+const MERK_PLAN = 'paula.plan.' + SCHLUESSEL, MERK_OFFEN = 'paula.offen.' + SCHLUESSEL;
+let ohneNetz = false;
+function planMerken() {
+  try { localStorage.setItem(MERK_PLAN, JSON.stringify(plan)); } catch { /* voller Speicher: dann ohne Vorrat */ }
+}
+function gemerkterPlan() {
+  try { const p = JSON.parse(localStorage.getItem(MERK_PLAN)); return p && p.event && Array.isArray(p.eintraege) ? p : null; } catch { return null; }
+}
+/** Vorgemerkte Haken: {'e<Eintrag>': true, 'u<Eintrag>.<Unterpunkt>': false}; je Ding gilt der letzte Wunsch. */
+function vorgemerkt() {
+  try { return JSON.parse(localStorage.getItem(MERK_OFFEN)) || {}; } catch { return {}; }
+}
+function vormerken(k, wert) {
+  const v = vorgemerkt();
+  if (wert === undefined) delete v[k]; else v[k] = wert;
+  try { localStorage.setItem(MERK_OFFEN, JSON.stringify(v)); } catch { /* dann gilt der Haken nur, wenn er gleich ankommt */ }
+}
+/** Vorgemerkte Haken über den Plan legen, damit sie sichtbar bleiben, bis der Dienst sie kennt. */
+function ueberlagern() {
+  for (const [k, wert] of Object.entries(vorgemerkt())) {
+    const [nr, punkt] = k.slice(1).split('.').map(Number), e = eintrag(nr);
+    if (!e) continue;
+    if (k[0] === 'e') e.erledigt = wert;
+    else { const u = e.unterpunkte.find(x => x.id === punkt); if (u) u.erledigt = wert; }
+  }
+}
+function netzZeigen(ohne = ohneNetz) {
+  ohneNetz = ohne;
+  const z = $('#netz');
+  z.lastElementChild.textContent = t('netz.ohne');
+  z.hidden = !ohne;
+}
+let traegtNach = false;
+async function nachtragen() {
+  if (traegtNach) return;
+  traegtNach = true;
+  try {
+    for (;;) {
+      const [k, wert] = Object.entries(vorgemerkt())[0] || [];
+      if (!k) break;
+      const [nr, punkt] = k.slice(1).split('.');
+      try {
+        await api('PATCH', '/eintraege/' + nr + (k[0] === 'u' ? '/unterpunkte/' + punkt : ''), { erledigt: wert }, true);
+      } catch (f) {
+        if (!f.status || f.status >= 500) return; // kein Netz oder Dienst gestört: später noch einmal
+        // Den Eintrag gibt es nicht mehr: Der Haken entfällt.
+      }
+      if (vorgemerkt()[k] === wert) vormerken(k);
+    }
+    await laden({ still: true }).catch(() => {});
+  } finally {
+    traegtNach = false;
+  }
 }
 
 const alt = gemerkt();
@@ -120,9 +193,11 @@ async function api(methode, pfad = '', daten, still = false) {
   try {
     antwort = await fetch(API + pfad, { method: methode, headers: kopf, cache: 'no-store', body: daten === undefined ? undefined : JSON.stringify(daten) });
   } catch (f) {
-    if (!still) melden(t('fehler.netz'));
+    netzZeigen(true);
+    if (!still) melden(t(plan ? 'netz.nur_haken' : 'fehler.netz'));
     throw f;
   }
+  if (ohneNetz) netzZeigen(false);
   if (antwort.status === 304) return null;
   const inhalt = await antwort.json().catch(() => ({}));
   if (!antwort.ok) {
@@ -137,6 +212,8 @@ async function laden({ ganz = false, still = false } = {}) {
   const neu = await api('GET', plan && !ganz ? '?seit=' + plan.stand : '', undefined, still);
   if (!neu) return false;
   plan = neu;
+  planMerken();
+  ueberlagern();
   eventMerken();
   if (st.ich && !ichPerson()) { st.ich = null; merken(); }
   const soll = ichPerson()?.sprache || plan.event.sprache;
@@ -158,9 +235,10 @@ async function aendern(methode, pfad, daten) {
 async function abhaken(id) {
   const e = eintrag(id);
   if (!e) return;
-  e.erledigt = !e.erledigt; // sofort zeigen, der Dienst bestätigt
+  e.erledigt = !e.erledigt; // sofort zeigen und vormerken; der Dienst bestätigt, sobald er erreichbar ist
+  vormerken('e' + id, e.erledigt);
   zeichnen(); nachziehen();
-  await aendern('PATCH', '/eintraege/' + id, { erledigt: e.erledigt }).catch(() => laden({ ganz: true, still: true }));
+  await nachtragen();
 }
 
 // ---- Bausteine -----------------------------------------------------------------------------------------------
@@ -178,6 +256,7 @@ const BILD = {
   kalender: '<rect x="3.500" y="5" width="17" height="15" rx="3"/><path d="M3.500 10h17M8 3v4M16 3v4"/>',
   claude: '<path d="M4 6.500A2.500 2.500 0 016.500 4h11A2.500 2.500 0 0120 6.500v7a2.500 2.500 0 01-2.500 2.500H11l-4.500 4v-4A2.500 2.500 0 014 13.500z"/>',
   erinnerungen: '<path d="M6 16V11a6 6 0 0112 0v5l1.500 2h-15zM10 20.500h4"/>',
+  installieren: '<rect x="6.500" y="3" width="11" height="18" rx="2.500"/><path d="M12 8v6M9.500 11.500L12 14l2.500-2.500"/>',
   personen: '<circle cx="9" cy="9" r="3"/><circle cx="16.500" cy="10" r="2.300"/><path d="M3.500 19c.500-3 2.700-4.500 5.500-4.500s5 1.500 5.500 4.500M15.500 14.600c2.500 0 4.300 1.300 5 3.900"/>',
   arten: '<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/>',
   felder: '<path d="M4 12.500V5.500A1.500 1.500 0 015.500 4h7l7.500 7.500-8.500 8.500z"/><circle cx="8.500" cy="8.500" r="1.200"/>',
@@ -392,7 +471,13 @@ function lesen(id) {
     <div class="foot"><button class="btn quiet" type="button" id="vEdit">${te('bearbeiten')}</button><span class="spacer"></span><button class="btn" type="button" data-zu>${te('fertig')}</button></div></div>`, true);
   $('#vDone').onclick = () => abhaken(id);
   $('#vEdit').onclick = () => bearbeiten(id);
-  dlg.querySelectorAll('[data-punkt]').forEach(c => { c.onchange = () => aendern('PATCH', `/eintraege/${id}/unterpunkte/${c.dataset.punkt}`, { erledigt: c.checked }).catch(() => {}); });
+  dlg.querySelectorAll('[data-punkt]').forEach(c => { c.onchange = () => {
+    const u = eintrag(id)?.unterpunkte.find(x => x.id === +c.dataset.punkt);
+    if (u) u.erledigt = c.checked;
+    vormerken(`u${id}.${c.dataset.punkt}`, c.checked);
+    zeichnen();
+    nachtragen();
+  }; });
   dlg.querySelectorAll('[data-nach]').forEach(k => { k.onclick = () => aendern('PATCH', '/eintraege/' + id, { tag: vonKid(k.dataset.nach) }).catch(() => {}); });
 }
 
@@ -518,7 +603,7 @@ function einstellungen() {
     punkt('titel', t('events.titel'), t('events.titel.klein', { titel: plan.event.titel, zeitraum: zeitraumText() }))}${
     punkt('personen', t('personen'), kurzliste(plan.personen.map(p => p.name)))}${punkt('arten', t('arten'), kurzliste(plan.arten.map(a => a.bezeichnung)))}${
     punkt('felder', t('felder'), kurzliste(plan.felder.map(f => f.bezeichnung)))}<div class="lb trenner">${te('events.meine')}</div>${
-    punkt('wechseln', t('events.wechseln'), kurzliste(gemerkteEvents().map(e => e.titel)))}${punkt('neu', t('events.neu'), t('events.neu.klein'))}</div>`);
+    punkt('wechseln', t('events.wechseln'), kurzliste(gemerkteEvents().map(e => e.titel)))}${punkt('neu', t('events.neu'), t('events.neu.klein'))}${alsApp ? '' : punkt('installieren', t('installieren'), t('installieren.klein'))}</div>`);
 }
 
 /** Persönliche Adressen für Kalender und Konnektor; sie ändern sich nicht, also je Person nur einmal holen. */
@@ -563,14 +648,89 @@ function claude() {
   adresseZeigen('claude', () => 'konnektor');
 }
 
-function erinnerungen() {
+// Erinnerungen kommen als Mitteilungen des Browsers (Web-Push). Jedes Gerät schaltet sie einmal ein; der Dienst
+// erfährt dabei, wohin er schicken soll und in welcher Zeitzone das Gerät lebt (ein Event kennt keine).
+const pushGeht = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const istApple = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+async function pushAbo() {
+  const helfer = await navigator.serviceWorker.ready;
+  return helfer.pushManager.getSubscription();
+}
+async function geraetMelden(abo) {
+  const a = abo.toJSON();
+  await api('PUT', '/geraet', { endpunkt: a.endpoint, p256dh: a.keys.p256dh, auth: a.keys.auth,
+    zeitzone: Intl.DateTimeFormat().resolvedOptions().timeZone }, true);
+}
+/** Ist dieses Gerät eingeschaltet, erfährt der Dienst bei jedem Start (und nach einem Namenswechsel), für wen es gilt. */
+async function geraetAbgleichen() {
+  if (!st.ich || !pushGeht() || Notification.permission !== 'granted') return;
+  const abo = await pushAbo();
+  if (abo) await geraetMelden(abo);
+}
+async function pushEin() {
+  const { schluessel } = await (await fetch('/api/push', { cache: 'no-cache' })).json();
+  if (!schluessel) return 'fehlt';
+  if (await Notification.requestPermission() !== 'granted') return 'gesperrt';
+  const roh = atob(schluessel.replace(/-/g, '+').replace(/_/g, '/'));
+  const helfer = await navigator.serviceWorker.ready;
+  const abo = await helfer.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(roh, c => c.charCodeAt(0)) });
+  await geraetMelden(abo);
+  return 'an';
+}
+async function pushAus() {
+  const abo = await pushAbo();
+  if (!abo) return;
+  await api('DELETE', '/geraet', { endpunkt: abo.endpoint }, true).catch(() => {});
+  await abo.unsubscribe();
+}
+
+async function erinnerungen(zustand) {
   offen = { art: 'erinnerungen' };
   const ich = ichPerson();
+  if (!zustand) {
+    if (!pushGeht()) zustand = istApple() && !alsApp ? 'iphone' : 'geht_nicht';
+    else if (Notification.permission === 'denied') zustand = 'gesperrt';
+    else zustand = Notification.permission === 'granted' && await pushAbo().catch(() => null) ? 'an' : 'aus';
+    if (offen?.art !== 'erinnerungen') return; // inzwischen woanders
+  }
+  if (['iphone', 'gesperrt', 'geht_nicht', 'fehlt'].includes(zustand)) {
+    oeffnen(t('erinnerungen'), `<p>${te('erinnerungen.' + zustand)}</p>${zustand === 'iphone' ? `<button class="btn los" type="button" data-seite="installieren">${te('erinnerungen.iphone.wie')}</button>` : ''}${zurueck()}`);
+    return;
+  }
   const schalter = feld => `<label class="sw"><span>${te('erinnerungen.' + feld)}</span><input type="checkbox" data-erinnerung="erinnerung_${feld}"${ich['erinnerung_' + feld] ? ' checked' : ''}></label>`;
-  oeffnen(t('erinnerungen'), `${schalter('eintrag')}${schalter('frist')}<p class="hint">${te('erinnerungen.hinweis')}</p>${zurueck()}`);
+  const oben = zustand === 'an'
+    ? `<div class="an"><span>${te('erinnerungen.an')}</span><button class="btn quiet" type="button" id="pushAus">${te('erinnerungen.aus')}</button></div>`
+    : `<button class="btn los" type="button" id="pushEin">${te('erinnerungen.ein')}</button><p class="hint">${te('erinnerungen.ein.hinweis')}</p>`;
+  oeffnen(t('erinnerungen'), `${oben}<hr class="linie">${schalter('eintrag')}${schalter('frist')}<p class="hint">${te('erinnerungen.hinweis')}</p>${zurueck()}`);
   dlg.querySelectorAll('[data-erinnerung]').forEach(c => {
     c.onchange = () => aendern('PATCH', '/personen/' + st.ich, { [c.dataset.erinnerung]: c.checked }).catch(() => { c.checked = !c.checked; });
   });
+  const knopf = $('#pushEin') || $('#pushAus');
+  knopf.onclick = async () => {
+    knopf.disabled = true;
+    try {
+      const neu = knopf.id === 'pushEin' ? await pushEin() : (await pushAus(), 'aus');
+      if (offen?.art === 'erinnerungen') erinnerungen(neu);
+    } catch {
+      melden(t(ohneNetz ? 'netz.nur_haken' : 'erinnerungen.fehler'));
+      knopf.disabled = false;
+    }
+  };
+}
+
+/** „App installieren“: ein Knopf, wo der Browser einen anbietet; sonst der Weg dorthin in Worten. */
+let einbau = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); einbau = e; });
+addEventListener('appinstalled', () => { einbau = null; });
+function installieren() {
+  offen = { art: 'installieren' };
+  const kopf = text => `<div class="symbol"><img src="/app/symbol.svg" alt=""><p>${te(text)}</p></div>`;
+  let html;
+  if (einbau) html = `${kopf('installieren.text')}<button class="btn los" type="button" id="einbauen">${te('installieren.jetzt')}</button>`;
+  else if (istApple()) html = `${kopf('installieren.iphone.text')}<ol class="schritte">${[1, 2, 3].map(n => `<li>${te('installieren.iphone.' + n)}</li>`).join('')}</ol>`;
+  else html = `<p>${te('installieren.sonst')}</p>`;
+  oeffnen(t('installieren'), html + zurueck());
+  if (einbau) $('#einbauen').onclick = async () => { const e = einbau; einbau = null; await e.prompt(); dlg.close(); };
 }
 
 function sprachwahl() {
@@ -756,7 +916,7 @@ function geradeAngelegt() {
   } catch { return false; }
 }
 
-const SEITEN = { wer: () => wer(), kalender, claude, erinnerungen, sprache: sprachwahl, personen: () => personen(), arten: () => arten(), felder: () => felder(),
+const SEITEN = { wer: () => wer(), kalender, claude, erinnerungen: () => erinnerungen(), installieren, sprache: sprachwahl, personen: () => personen(), arten: () => arten(), felder: () => felder(),
   titel: eventTitel, wechseln: eventWechseln, neu: eventNeu };
 
 /** „Wer bist du?“: beim ersten Öffnen Pflicht, später über die Einstellungen zum Wechseln. */
@@ -770,6 +930,7 @@ function wer() {
     const soll = ichPerson()?.sprache || plan.event.sprache;
     if (soll !== sprache) await texteLaden(soll).catch(() => {});
     dlg.close(); zeichnen();
+    geraetAbgleichen().catch(() => {});
   };
   dlg.querySelectorAll('[data-ich]').forEach(k => { k.onclick = () => setzen(+k.dataset.ich); });
   $('#neuF').onsubmit = async ev => {
@@ -853,13 +1014,34 @@ brett.addEventListener('dragend', ziehenEnde);
 dlg.addEventListener('cancel', e => { if (!st.ich) e.preventDefault(); });
 dlg.addEventListener('close', () => { offen = null; if (plan && !st.ich) wer(); });
 
-const frisch = () => { if (plan && !document.hidden) laden({ still: true }).catch(() => {}); };
+const frisch = () => {
+  if (!plan || document.hidden) return;
+  if (Object.keys(vorgemerkt()).length) nachtragen(); else laden({ still: true }).catch(() => {});
+};
 setInterval(frisch, ABFRAGE_MS);
+addEventListener('online', frisch);
+navigator.serviceWorker?.register('/sw.js').catch(() => {}); // ohne ihn läuft die App wie bisher, nur nicht ohne Netz
 document.addEventListener('visibilitychange', frisch);
 addEventListener('focus', frisch);
 
-laden({ ganz: true, still: true }).then(() => { if (!st.ich) wer(); else if (geradeAngelegt()) eventAngelegt(); }).catch(f => {
+const gestartet = () => {
+  if (!st.ich) wer(); else if (geradeAngelegt()) eventAngelegt();
+  if (Object.keys(vorgemerkt()).length) nachtragen();
+  geraetAbgleichen().catch(() => {});
+};
+laden({ ganz: true, still: true }).then(gestartet).catch(async f => {
   if (f.status === 404) eventVergessen(); // das Event gibt es nicht mehr: auch nicht mehr unter „Event wechseln“
+  const vorrat = !f.status && gemerkterPlan();
+  if (vorrat) { // kein Netz: der zuletzt geladene Plan vom Gerät
+    plan = vorrat;
+    ueberlagern();
+    if (st.ich && !ichPerson()) st.ich = null;
+    await texteLaden(ichPerson()?.sprache || plan.event.sprache).catch(() => {});
+    zeichnen();
+    netzZeigen(true);
+    if (!st.ich) wer();
+    return;
+  }
   // Unbekannter Link oder kein Netz: Die Meldung des Dienstes (in der Sprache des Geräts) steht statt des Plans da.
   const h = $('#hinweis');
   h.textContent = f.meldung || '';

@@ -87,7 +87,7 @@ Dabei:
 - Einträge mit allen Feldern oben, Unterpunkten und Zusatzfeldern
 - Konnektor für die Claude-App mit vollem Umfang (lesen, anlegen, ändern, abhaken, Events, Personen, Arten, Zusatzfelder)
 - Kalender-Abo je Person
-- **Erinnerungen** auf dem Handy, wenn ein eigener Eintrag bald ansteht oder eine Frist näherrückt
+- **Erinnerungen** auf dem Handy, wenn ein eigener Eintrag bald ansteht oder eine Frist näherrückt. Paula erinnert selbst, mit festen Zeiten und ohne Einstellung (Entscheidung des Product Owners vom 5.12.2026): mit Uhrzeit 30 Minuten vorher; ohne Uhrzeit und bei Fristen am Morgen des Tages um 8. Jedes Gerät schaltet die Mitteilungen einmal ein
 - **Ohne Netz nutzbar:** letzter Stand bleibt sichtbar, Haken werden nachgetragen, sobald wieder Netz da ist
 - Web-App zum Installieren auf dem Startbildschirm (Progressive Web App)
 - Deutsch und Englisch, je Person wählbar

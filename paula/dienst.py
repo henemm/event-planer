@@ -6,14 +6,17 @@ Zeitraum und Löschen stehen dem Anleger zu (Schutz vor Versehen, keine Sicherhe
 """
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import hmac
 import json
+import logging
 from pathlib import Path
 
+import aiohttp
 from aiohttp import web
 
-from . import kalender, konnektor, texte
+from . import erinnern, kalender, konnektor, push, texte
 from .einstellungen import Einstellungen
 from .regeln import Fehler
 from .speicher import Planer
@@ -25,7 +28,11 @@ SPRACHE = web.RequestKey("sprache", str)
 _STATUS = {"unbekannt": 404, "kein_zugang": 403, "nur_anleger": 403}
 WEB = Path(__file__).parent / "web"  # die Web-App: statische Dateien, vom Dienst selbst ausgeliefert
 # Die Arten der Dateien stehen hier fest (nicht jedes System kennt alle Endungen); anderes liefert der Dienst nicht aus.
-_DATEI_ARTEN = {".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".txt": "text/plain"}
+_DATEI_ARTEN = {".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".txt": "text/plain",
+                ".png": "image/png", ".html": "text/html"}
+# Symbole der installierten App (erzeugt aus symbol.svg, siehe docs/umsetzung.md).
+_SYMBOLE = (("symbol-192.png", "192x192", "any"), ("symbol-512.png", "512x512", "any"), ("symbol-maske-512.png", "512x512", "maskable"))
+ERINNERN_ALLE_S = 60  # so oft schaut der Dienst nach fälligen Erinnerungen
 # Der Link eines Events ist geheim: nichts von fremden Servern laden, die Adresse nicht weitersagen.
 _SEITE_KOEPFE = {
     "Content-Security-Policy": "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
@@ -114,7 +121,40 @@ async def app_seite(anfrage: web.Request) -> web.StreamResponse:
         status = 200
     except Fehler:
         status = 404  # Die App zeigt dann die Meldung der Schnittstelle („Das gibt es nicht (mehr).“).
+    if "manifest" in anfrage.query and status == 200:
+        return _manifest(anfrage)
     return web.FileResponse(WEB / "index.html", status=status, headers=_SEITE_KOEPFE)
+
+
+def _manifest(anfrage: web.Request) -> web.Response:
+    """Beschreibung der installierbaren App (`/e/<s>?manifest`): Sie startet im Event, aus dem heraus sie installiert wurde.
+
+    Die Kennung ist für alle Events dieselbe (eine App, nicht eine je Event); beim Start springt die App selbst in
+    das zuletzt geöffnete Event.
+    """
+    planer = _planer(anfrage)
+    schluessel = anfrage.match_info["schluessel"]
+    sprache = planer.event_lesen(planer.event_zu_schluessel(schluessel))["sprache"]
+    inhalt = {
+        "id": "/", "scope": "/", "start_url": "/e/" + schluessel, "display": "standalone", "lang": sprache,
+        "name": texte.text(sprache, "app.name"), "short_name": texte.text(sprache, "app.name.kurz"),
+        "background_color": "#F2F4F0", "theme_color": "#F2F4F0",
+        "icons": [{"src": "/app/" + datei, "sizes": groesse, "type": "image/png", "purpose": zweck} for datei, groesse, zweck in _SYMBOLE],
+    }
+    return web.json_response(inhalt, content_type="application/manifest+json", headers={"Cache-Control": "no-cache"})
+
+
+async def app_helfer(anfrage: web.Request) -> web.StreamResponse:
+    """Der Service Worker der App (ohne Netz, Mitteilungen). Er liegt ganz oben, damit er für alle Events gilt."""
+    kopf = {"Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "default-src 'self'"}
+    return web.FileResponse(WEB / "sw.js", headers=kopf)
+
+
+async def push_schluessel(anfrage: web.Request) -> web.Response:
+    """Öffentlicher Schlüssel für Mitteilungen; `null`, solange die Instanz keine Erinnerungen verschickt."""
+    geheim = anfrage.app[EINSTELLUNGEN].push_schluessel
+    return web.json_response({"schluessel": push.oeffentlich(geheim) if geheim else None}, headers={"Cache-Control": "no-cache"})
 
 
 async def app_datei(anfrage: web.Request) -> web.StreamResponse:
@@ -123,6 +163,8 @@ async def app_datei(anfrage: web.Request) -> web.StreamResponse:
     pfad = (wurzel / anfrage.match_info["pfad"]).resolve()
     if wurzel not in pfad.parents or pfad.suffix not in _DATEI_ARTEN or not pfad.is_file():
         raise web.HTTPNotFound()
+    if pfad.suffix == ".html":  # das Gerüst der Seite, für den Vorrat ohne Netz; mit denselben strengen Köpfen
+        return web.FileResponse(pfad, headers=_SEITE_KOEPFE)
     art = _DATEI_ARTEN[pfad.suffix]
     kopf = {"Content-Type": art + "; charset=utf-8" if art.startswith("text/") else art,
             "Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff"}
@@ -212,6 +254,19 @@ async def adressen(anfrage):
     })
 
 
+async def geraet_anmelden(anfrage):
+    """Dieses Gerät bekommt die Erinnerungen der handelnden Person (Abo beim Push-Dienst und Zeitzone des Geräts)."""
+    planer, event_id = _event(anfrage)
+    planer.geraet_anmelden(event_id, _wer(anfrage), await _daten(anfrage))
+    return web.json_response({"ok": True})
+
+
+async def geraet_abmelden(anfrage):
+    planer, event_id = _event(anfrage)
+    planer.geraet_abmelden(event_id, await _daten(anfrage))
+    return web.json_response({"ok": True})
+
+
 def _sammlung(name: str, anlegen: str, aendern: str, loeschen: str):
     """Anlegen, Ändern und Löschen für Personen, Arten, Zusatzfelder und Einträge folgen demselben Muster."""
 
@@ -279,6 +334,28 @@ async def kalender_abo(anfrage):
     return web.Response(body=inhalt, headers={**kopf, "Content-Type": "text/calendar; charset=utf-8"})
 
 
+async def _erinnerungen(app: web.Application):
+    """Läuft neben dem Dienst her und verschickt jede Minute, was fällig ist (`erinnern.py`)."""
+    einstellungen, planer = app[EINSTELLUNGEN], app[PLANER]
+
+    async def schleife():
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15)) as sitzung:
+            async def senden(geraet, nutzlast):
+                return await push.senden(sitzung, geraet, nutzlast, einstellungen.push_schluessel, einstellungen.push_kontakt)
+
+            while True:
+                try:
+                    await erinnern.lauf(planer, senden)
+                except Exception:
+                    logging.getLogger("paula.erinnern").exception("Lauf der Erinnerungen gescheitert")
+                await asyncio.sleep(ERINNERN_ALLE_S)
+
+    aufgabe = asyncio.create_task(schleife())
+    yield
+    aufgabe.cancel()
+    await asyncio.gather(aufgabe, return_exceptions=True)
+
+
 def app_bauen(einstellungen: Einstellungen, planer: Planer | None = None) -> web.Application:
     app = web.Application(middlewares=[_fehler], client_max_size=256 * 1024)
     app[EINSTELLUNGEN] = einstellungen
@@ -288,9 +365,13 @@ def app_bauen(einstellungen: Einstellungen, planer: Planer | None = None) -> web
         app[PLANER].schliessen()
 
     app.on_cleanup.append(schliessen)
+    if einstellungen.push_schluessel:
+        app.cleanup_ctx.append(_erinnerungen)
     r = app.router
     r.add_get("/api/gesundheit", gesundheit)
     r.add_get("/api/texte/{sprache}", app_texte)
+    r.add_get("/api/push", push_schluessel)
+    r.add_get("/sw.js", app_helfer)
     r.add_get("/e/{schluessel}", app_seite)
     r.add_get("/app/{pfad:.+}", app_datei)
     r.add_get("/api/betreiber/events", events_lesen)
@@ -303,6 +384,8 @@ def app_bauen(einstellungen: Einstellungen, planer: Planer | None = None) -> web
     r.add_delete(e, eigenes_event_loeschen)
     r.add_post(e + "/events", eigenes_event_anlegen)
     r.add_get(e + "/personen/{id}/adressen", adressen)
+    r.add_put(e + "/geraet", geraet_anmelden)
+    r.add_delete(e + "/geraet", geraet_abmelden)
     for pfad, name, anlegen, aendern, loeschen in (
         ("personen", "person", "person_anlegen", "person_aendern", "person_entfernen"),
         ("arten", "art", "art_anlegen", "art_aendern", "art_loeschen"),

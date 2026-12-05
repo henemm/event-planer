@@ -158,7 +158,7 @@ async def test_web_app_wird_unter_dem_link_des_events_ausgeliefert(fest):
         antwort = await dienst.get("/app/" + datei)
         assert antwort.status == 200 and art in antwort.content_type, datei
         assert antwort.headers["Cache-Control"] == "no-cache"
-    for fremd in ("/app/../dienst.py", "/app/%2e%2e/dienst.py", "/app/index.html", "/app/schriften"):
+    for fremd in ("/app/../dienst.py", "/app/%2e%2e/dienst.py", "/app/schriften", "/app/sw.js.map"):
         assert (await dienst.get(fremd)).status == 404, fremd
 
 
@@ -179,7 +179,7 @@ def test_web_app_enthaelt_keine_fremden_adressen_und_nur_bekannte_textschluessel
     from paula.dienst import WEB
 
     js = (WEB / "app.js").read_text(encoding="utf-8")
-    for datei in ("app.js", "app.css", "index.html"):
+    for datei in ("app.js", "app.css", "index.html", "sw.js"):
         assert not re.search(r"https?://(?!www\.w3\.org/)", (WEB / datei).read_text(encoding="utf-8")), datei
     schluessel = set(re.findall(r"\bte?\('([a-z0-9_.]+)'", js))
     assert len(schluessel) > 60
@@ -224,3 +224,71 @@ async def test_person_legt_eigenes_event_an_aendert_und_loescht_es(fest):
     assert (await dienst.delete(dort, headers=fremd)).status == 403
     assert (await dienst.delete(dort, headers=ich)).status == 200
     assert (await dienst.get(dort)).status == 404 and (await dienst.get(pfad)).status == 200
+
+
+# ---- Ohne Netz, installierbar, Erinnerungen (Paket 6) --------------------------------------------------------------
+
+async def test_helfer_und_vorrat_fuer_ohne_netz(fest):
+    """Der Service Worker liegt ganz oben, und alles, was er bevorratet, liefert der Dienst auch aus."""
+    import re
+
+    dienst, _, _ = fest
+    helfer = await dienst.get("/sw.js")
+    assert helfer.status == 200 and "javascript" in helfer.content_type and helfer.headers["Cache-Control"] == "no-cache"
+    dateien = re.findall(r"'(/(?:app|api)/[^']+[^/'])'", await helfer.text())
+    assert "/app/index.html" in dateien and "/app/app.js" in dateien and "/api/texte/en" in dateien and len(dateien) >= 11
+    for datei in dateien:
+        assert (await dienst.get(datei)).status == 200, datei
+    geruest = await dienst.get("/app/index.html")  # dieselbe Seite wie unter dem Link, mit denselben strengen Köpfen
+    assert "default-src 'self'" in geruest.headers["Content-Security-Policy"] and geruest.headers["Referrer-Policy"] == "no-referrer"
+    # Jede Schrift der App ist im Vorrat.
+    from paula.dienst import WEB
+    assert {"/app/schriften/" + d.name for d in (WEB / "schriften").glob("*.woff2")} <= set(dateien)
+
+
+async def test_installierbare_app_startet_im_event(fest):
+    dienst, pfad, _ = fest
+    seite = pfad.replace("/api/e/", "/e/")
+    assert 'rel="manifest" href="?manifest"' in await (await dienst.get(seite)).text()
+    antwort = await dienst.get(seite + "?manifest")
+    assert antwort.status == 200 and antwort.content_type == "application/manifest+json"
+    m = await antwort.json(content_type=None)
+    assert (m["start_url"], m["scope"], m["id"], m["display"], m["name"]) == (seite, "/", "/", "standalone", "Paula plant")
+    zwecke = set()
+    for symbol in m["icons"]:
+        bild = await dienst.get(symbol["src"])
+        assert bild.status == 200 and bild.content_type == "image/png", symbol
+        zwecke.add(symbol["purpose"])
+    assert zwecke == {"any", "maskable"}
+    assert (await dienst.get("/app/symbol-apple-180.png")).status == 200
+    assert (await dienst.get("/e/gibt-es-nicht?manifest")).status == 404
+
+
+GERAET = {"endpunkt": "https://fcm.googleapis.com/fcm/send/erfunden-1", "auth": "BTBZMqHH6r4Tts7J_aSIgg", "zeitzone": "Europe/Berlin",
+          "p256dh": "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4"}  # Beispiel aus RFC 8291
+
+
+async def test_geraet_fuer_erinnerungen_an_und_abmelden(fest, planer):
+    dienst, pfad, plan = fest
+    ida, karl = ({"X-Paula-Person": str(p["id"])} for p in plan["personen"])
+    assert (await dienst.put(pfad + "/geraet", json=GERAET)).status == 400  # ohne Namen geht es nicht
+    assert (await dienst.put(pfad + "/geraet", headers=ida, json=GERAET)).status == 200
+    assert (await dienst.put(pfad + "/geraet", headers=ida, json=GERAET)).status == 200  # wiederholen schadet nicht
+    assert [(g["person"], g["zeitzone"]) for g in planer.geraete()] == [(plan["personen"][0]["id"], "Europe/Berlin")]
+    assert (await dienst.put(pfad + "/geraet", headers=karl, json={**GERAET, "zeitzone": "America/New_York"})).status == 200
+    assert [(g["person"], g["zeitzone"]) for g in planer.geraete()] == [(plan["personen"][1]["id"], "America/New_York")]  # Namen gewechselt
+    for falsch in ({**GERAET, "endpunkt": "https://boese.example/x"}, {**GERAET, "endpunkt": "http://fcm.googleapis.com/x"},
+                   {**GERAET, "zeitzone": "Mond/Krater"}, {**GERAET, "p256dh": "AAAA"}, {**GERAET, "auth": "AAAA"}, {"endpunkt": GERAET["endpunkt"]}):
+        assert (await dienst.put(pfad + "/geraet", headers=ida, json=falsch)).status == 400, falsch
+    assert (await dienst.get(pfad)).status == 200 and (await (await dienst.get(pfad)).json())["stand"] == plan["stand"]  # kein neuer Stand
+    assert (await dienst.delete(pfad + "/geraet", json={"endpunkt": GERAET["endpunkt"]})).status == 200
+    assert planer.geraete() == []
+
+
+async def test_oeffentlicher_schluessel_fuer_mitteilungen(dienst, aiohttp_client, planer):
+    from paula import push
+
+    assert await (await dienst.get("/api/push")).json() == {"schluessel": None}  # Instanz ohne Erinnerungen
+    geheim = push.schluessel_erzeugen()
+    mit = await aiohttp_client(app_bauen(Einstellungen(daten=":memory:", push_schluessel=geheim, push_kontakt="mailto:paula@example.org"), planer))
+    assert await (await mit.get("/api/push")).json() == {"schluessel": push.oeffentlich(geheim)}

@@ -12,6 +12,8 @@ class Einstellungen:
     port: int = 8717  # PAULA_PORT
     adresse: str = ""  # PAULA_ADRESSE: öffentliche Adresse der Instanz, ohne Schrägstrich am Ende
     betreiber_schluessel: str = ""  # PAULA_BETREIBER_SCHLUESSEL: ohne ihn ist die Betreiber-Schnittstelle gesperrt
+    push_schluessel: str = ""  # PAULA_PUSH_SCHLUESSEL: privater Schlüssel für Mitteilungen (python -m paula push-schluessel); ohne ihn keine Erinnerungen
+    push_kontakt: str = ""  # PAULA_PUSH_KONTAKT: Ansprechadresse für die Push-Dienste der Browser, als mailto:… oder https://…
 
 
 def laden(umgebung=None) -> Einstellungen:
@@ -23,4 +25,6 @@ def laden(umgebung=None) -> Einstellungen:
         port=int(u.get("PAULA_PORT", vorgabe.port)),
         adresse=u.get("PAULA_ADRESSE", "").rstrip("/"),
         betreiber_schluessel=u.get("PAULA_BETREIBER_SCHLUESSEL", ""),
+        push_schluessel=u.get("PAULA_PUSH_SCHLUESSEL", ""),
+        push_kontakt=u.get("PAULA_PUSH_KONTAKT", ""),
     )
