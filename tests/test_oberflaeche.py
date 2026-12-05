@@ -108,7 +108,8 @@ async def test_neue_person_eintragen_und_namen_wechseln(buehne):
     await expect(seite.locator("#dlg")).to_be_hidden()
     await expect(seite.locator("#meBtn .av")).to_have_text("G")
     assert "Greta" in [p["name"] for p in buehne["planer"].personen(buehne["nr"])]
-    await seite.click("#meBtn")  # derselbe Dialog dient zum Wechseln, jetzt mit Schließen-Knopf
+    await seite.click("#meBtn")  # Einstellungen; derselbe Dialog dient zum Wechseln, jetzt mit Schließen-Knopf
+    await seite.locator("#dlg .menu button", has_text="Namen wechseln").click()
     await expect(seite.locator("#dlg .people button")).to_have_count(5)
     await seite.locator("#dlg .people button", has_text="Tom").click()
     await expect(seite.locator("#meBtn .av")).to_have_text("T")
@@ -560,9 +561,9 @@ async def test_englisch_fuer_eine_person(buehne):
     await expect(seite.locator("html")).to_have_attribute("lang", "en")
     await expect(seite.locator("#zeitraum")).to_have_text("Wed 23 to Sun 27 December · Paula plant")
     await expect(heute.locator(".card", has_text="Spaziergang").locator(".tm")).to_have_text("14:00 · 1.5 h")
-    await expect(heute.locator(".quick")).to_have_attribute("placeholder", "+ Entry, e.g. “15:00 coffee”")
+    await expect(heute.locator(".quick")).to_have_attribute("placeholder", "+ Add entry, e.g. “15:00 coffee”")
     await seite.click("#fBtn")
-    await expect(seite.locator("#dlg .sw b")).to_have_text(["Only mine", "Hide done entries", "Hide past days"])
+    await expect(seite.locator("#dlg .sw b")).to_have_text(["Only mine", "Hide completed", "Hide past days"])
 
 
 async def test_dunkel_folgt_dem_geraet(buehne):
@@ -570,3 +571,130 @@ async def test_dunkel_folgt_dem_geraet(buehne):
     await expect(seite.locator("#pager .card").first).to_be_visible()
     assert await seite.evaluate("getComputedStyle(document.body).backgroundColor") == "rgb(17, 22, 20)"
     assert await seite.evaluate("getComputedStyle(document.querySelector('#pager .card:not(.done)')).backgroundColor") == "rgb(29, 37, 35)"
+
+
+# ---- Einstellungen ---------------------------------------------------------------------------------------------
+
+async def menue(seite, punkt):
+    await seite.click("#meBtn")
+    await expect(seite.locator("#dlg h2")).to_have_text("Einstellungen")
+    await seite.locator("#dlg .menu button", has_text=punkt).click()
+
+
+@pytest.mark.parametrize("groesse", [HANDY, TABLET, DESKTOP])
+async def test_einstellungen_menue_und_zurueck(buehne, groesse):
+    seite = await buehne["oeffnen"](groesse)
+    await expect(seite.locator("#meBtn")).to_have_attribute("aria-label", "Einstellungen")
+    await seite.click("#meBtn")
+    await expect(seite.locator("#dlg .menu b")).to_have_text(
+        ["Ida", "Kalender abonnieren", "Mit Claude verbinden", "Erinnerungen", "Sprache"])
+    await expect(seite.locator("#dlg .menu small")).to_have_text([
+        "Namen wechseln", "Das Event in der eigenen Kalender-App sehen", "Den Planer im Gespräch bedienen",
+        "Hinweise auf dem Handy", "Deutsch"])
+    await seite.locator("#dlg .menu button", has_text="Erinnerungen").click()
+    await expect(seite.locator("#dlg h2")).to_have_text("Erinnerungen")
+    await seite.locator("#dlg button", has_text="Zurück").click()
+    await expect(seite.locator("#dlg h2")).to_have_text("Einstellungen")
+    await kein_seitliches_rollen(seite)
+    assert "style=" not in await seite.inner_html("#dlg")
+    await seite.click("#dlg .x")
+    await expect(seite.locator("#dlg")).to_be_hidden()
+    assert not seite.fehler
+
+
+async def test_kalender_abonnieren_adresse_kopieren(buehne):
+    seite = await buehne["oeffnen"](DESKTOP)
+    await seite.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    await menue(seite, "Kalender abonnieren")
+    await expect(seite.locator("#dlg .hint")).to_have_text(
+        "Der Kalender hält sich von selbst aktuell. Im Kalender erscheinen Programm und Essen.")
+    kalender = buehne["planer"].adressen(buehne["nr"], buehne["personen"]["Ida"])["kalender"]
+    await expect(seite.locator("#adresse")).to_have_text(re.compile(rf"^http://[^/]+/kalender/{kalender}/alles\.ics$"))
+    await seite.click("#kopieren")
+    await expect(seite.locator("#kopieren")).to_have_text("Kopiert")
+    assert (await seite.evaluate("navigator.clipboard.readText()")).endswith(f"/kalender/{kalender}/alles.ics")
+    await seite.locator("#dlg .opt", has_text="Nur meins").click()
+    await expect(seite.locator("#adresse")).to_have_text(re.compile(rf"/kalender/{kalender}/meins\.ics$"))
+    await expect(seite.locator("#kopieren")).to_have_text("Adresse kopieren")
+    await seite.click("#kopieren")
+    assert (await seite.evaluate("navigator.clipboard.readText()")).endswith("/meins.ics")
+    assert not seite.fehler
+
+
+async def test_mit_claude_verbinden_zeigt_die_adresse_der_person(buehne):
+    seite = await buehne["oeffnen"](HANDY, person="Karl")
+    await seite.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    await menue(seite, "Mit Claude verbinden")
+    await expect(seite.locator("#dlg .hint")).to_contain_text("weiß, dass Karl spricht")
+    verbindung = buehne["planer"].adressen(buehne["nr"], buehne["personen"]["Karl"])["verbindung"]
+    await expect(seite.locator("#adresse")).to_have_text(re.compile(rf"/mcp/{verbindung}$"))
+    await seite.click("#kopieren")
+    assert (await seite.evaluate("navigator.clipboard.readText()")).endswith(f"/mcp/{verbindung}")
+    await kein_seitliches_rollen(seite)
+
+
+async def test_erinnerungen_schalter_werden_je_person_gespeichert(buehne):
+    seite = await buehne["oeffnen"](TABLET, person="Tom")
+    await menue(seite, "Erinnerungen")
+    schalter = seite.locator("#dlg .sw input")
+    await expect(schalter).to_have_count(2)
+    await expect(schalter.nth(0)).to_be_checked()
+    await seite.locator("#dlg .sw", has_text="Wenn eine Frist näherrückt").click()
+
+    def tom():
+        return buehne["planer"].person_lesen(buehne["nr"], buehne["personen"]["Tom"])
+    await warte_bis(lambda: tom()["erinnerung_frist"] is False)
+    assert tom()["erinnerung_eintrag"] is True
+    assert buehne["planer"].person_lesen(buehne["nr"], buehne["personen"]["Ida"])["erinnerung_frist"] is True
+    await seite.locator("#dlg button", has_text="Zurück").click()
+    await seite.locator("#dlg .menu button", has_text="Erinnerungen").click()
+    await expect(seite.locator("#dlg .sw input").nth(1)).not_to_be_checked()
+
+
+async def test_sprache_wechseln_gilt_fuer_die_person(buehne):
+    seite = await buehne["oeffnen"](DESKTOP, person="Lea")
+    await menue(seite, "Sprache")
+    await seite.locator("#dlg .opt", has_text="English").click()
+    await expect(seite.locator("#dlg h2")).to_have_text("Language")
+    await expect(seite.locator("#dlg .foot button")).to_have_text("Back")
+    await expect(spalte(seite, buehne["heute"]).locator(".ch .sm")).to_have_text("Today")
+    assert buehne["planer"].person_lesen(buehne["nr"], buehne["personen"]["Lea"])["sprache"] == "en"
+    assert buehne["planer"].person_lesen(buehne["nr"], buehne["personen"]["Ida"])["sprache"] == "de"
+    await seite.locator("#dlg .foot button").click()
+    await expect(seite.locator("#dlg .menu b")).to_have_text(
+        ["Lea", "Subscribe to calendar", "Connect to Claude", "Reminders", "Language"])
+    await expect(seite.locator("#dlg .menu small").last).to_have_text("English")
+    assert not seite.fehler
+
+
+# ---- Ziehen ----------------------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("groesse", [TABLET, DESKTOP])
+async def test_karte_auf_andere_spalte_ziehen_verschiebt(buehne, groesse):
+    seite = await buehne["oeffnen"](groesse)
+    heute, morgen = spalte(seite, buehne["heute"]), spalte(seite, eintrag(buehne, "Festessen")["tag"])
+    karte = heute.locator(".card", has_text="Tisch decken")
+    await expect(karte).to_have_attribute("draggable", "true")
+    await karte.drag_to(morgen.locator(".ch"))
+    await expect(morgen.locator(".card", has_text="Tisch decken")).to_be_visible()
+    await expect(heute.locator(".card", has_text="Tisch decken")).to_have_count(0)
+    assert eintrag(buehne, "Tisch decken")["tag"] == eintrag(buehne, "Festessen")["tag"]
+    await expect(seite.locator("#board .col.over")).to_have_count(0)
+    await expect(seite.locator("#dlg")).to_be_hidden()  # Ziehen öffnet die Karte nicht
+    assert not seite.fehler
+
+
+async def test_ziehen_nach_moeglichst_bald_nimmt_die_zeit_weg(buehne):
+    seite = await buehne["oeffnen"](DESKTOP)
+    await spalte(seite, buehne["heute"]).locator(".card", has_text="Bescherung").drag_to(spalte(seite, "bald").locator(".cards"))
+    await expect(spalte(seite, "bald").locator(".card", has_text="Bescherung")).to_be_visible()
+    assert eintrag(buehne, "Bescherung")["tag"] is None
+    assert eintrag(buehne, "Bescherung")["zeit"] is None
+
+
+async def test_handy_und_tag_ansicht_ohne_ziehen(buehne):
+    seite = await buehne["oeffnen"](HANDY)
+    await seite.click("#vSpan")
+    await expect(seite.locator("#board .card").first).to_be_visible()
+    await expect(seite.locator("#board .card[draggable]")).to_have_count(0)
+    await expect(seite.locator("#pager .card[draggable]")).to_have_count(0)

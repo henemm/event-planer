@@ -234,3 +234,7 @@ html{overflow-x:hidden;-webkit-text-size-adjust:100%}
 .seite-hinweis{padding:40px 4px;font-size:16px}
 @media (prefers-reduced-motion:reduce){ *{scroll-behavior:auto!important;transition:none!important} }
 .db-form{display:contents}
+.card.zieht{opacity:.45}
+.card[draggable=true]{-webkit-user-drag:element}
+.addr span{overflow-wrap:anywhere;user-select:all;-webkit-user-select:all}
+.addr span:empty::before{content:"…"}
