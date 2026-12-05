@@ -86,6 +86,6 @@ Neue Bibliothek: in `requirements.in` eintragen, in frischer Umgebung installier
 
 ## Hinweise für die nächsten Pakete
 
-- **Konnektor (4):** Werkzeuge bilden die Methoden von `Planer` ab (auch `schnell_art_setzen`); `person_zu_verbindung` sagt, wer spricht. Die Adresse, die die Web-App unter „Mit Claude verbinden“ zeigt, ist `<Adresse der Instanz>/mcp/<Verbindungsschlüssel>`; genau dort muss der Konnektor antworten. Umfang und Wortlaute: `docs/produkt.md`, Abschnitt zum Konnektor; Vorbild für die Mechanik ist `henemm/frieda-reist`.
+- **Konnektor (4):** Werkzeuge bilden die Methoden von `Planer` ab (auch `schnell_art_setzen`); `person_zu_verbindung` sagt, wer spricht. Die Adresse, die die Web-App unter „Mit Claude verbinden“ zeigt, ist `<Adresse der Instanz>/mcp/<Verbindungsschlüssel>`; genau dort muss der Konnektor antworten. Umfang: `docs/produkt.md` (Grundsätze, „Erste Version: Umfang“); Vorbild für die Mechanik ist `henemm/frieda-reist`.
 - **Kalender (5):** `person_zu_kalender`; Regeln stehen in `docs/produkt.md`, Abschnitt Kalender. Feste Kennung je Eintrag, damit Änderungen ersetzen statt verdoppeln.
 - **Erinnerungen (6):** Abos der Geräte als neue Schema-Stufe; die Schalter je Person gibt es schon.
