@@ -1,7 +1,8 @@
 """Die Schnittstelle des Dienstes (HTTP, JSON). Sie reicht nur an `Planer` weiter.
 
 Zugang, bewusst einfach: Wer den Link eines Events hat (`/api/e/<schlüssel>`), ist dabei. Wer gerade handelt,
-sagt der Kopf `X-Paula-Person` (Nummer der Person). Events anlegen darf nur der Betreiber mit seinem Schlüssel.
+sagt der Kopf `X-Paula-Person` (Nummer der Person). Wer bei einem Event dabei ist, legt eigene Events an; Titel,
+Zeitraum und Löschen stehen dem Anleger zu (Schutz vor Versehen, keine Sicherheit). Der Betreiber darf alles.
 """
 from __future__ import annotations
 
@@ -20,7 +21,7 @@ PLANER = web.AppKey("planer", Planer)
 EINSTELLUNGEN = web.AppKey("einstellungen", Einstellungen)
 WER = web.RequestKey("wer", object)  # Nummer der handelnden Person oder None
 SPRACHE = web.RequestKey("sprache", str)
-_STATUS = {"unbekannt": 404, "kein_zugang": 403}
+_STATUS = {"unbekannt": 404, "kein_zugang": 403, "nur_anleger": 403}
 WEB = Path(__file__).parent / "web"  # die Web-App: statische Dateien, vom Dienst selbst ausgeliefert
 # Die Arten der Dateien stehen hier fest (nicht jedes System kennt alle Endungen); anderes liefert der Dienst nicht aus.
 _DATEI_ARTEN = {".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".txt": "text/plain"}
@@ -166,11 +167,34 @@ async def stand(anfrage):
     return web.json_response(planer.stand(event_id))
 
 
+def _wer(anfrage: web.Request) -> int:
+    """Die handelnde Person; ohne sie geht nicht, was einer Person zugerechnet wird."""
+    if anfrage[WER] is None:
+        raise Fehler("wer_fehlt")
+    return anfrage[WER]
+
+
 async def einstellung_setzen(anfrage):
-    """Einstellungen des Events, die alle Beteiligten ändern dürfen: die Art der Schnelleingabe."""
+    """Die Art der Schnelleingabe dürfen alle Beteiligten ändern, Titel und Zeitraum nur der Anleger."""
     planer, event_id = _event(anfrage)
-    event = planer.schnell_art_setzen(event_id, await _daten(anfrage))
+    daten = await _daten(anfrage)
+    if "schnell_art" in daten:
+        event = planer.schnell_art_setzen(event_id, daten)
+    else:
+        event = planer.event_aendern_durch(event_id, _wer(anfrage), daten)
     return _antwort(planer, event_id, event=event)
+
+
+async def eigenes_event_anlegen(anfrage):
+    """Wer dabei ist, legt ein eigenes Event an und ist dort sofort dabei (`ich` ist die Nummer im neuen Event)."""
+    planer, event_id = _event(anfrage)
+    return web.json_response({"event": planer.event_anlegen_durch(event_id, _wer(anfrage), await _daten(anfrage))}, status=201)
+
+
+async def eigenes_event_loeschen(anfrage):
+    planer, event_id = _event(anfrage)
+    planer.event_loeschen_durch(event_id, _wer(anfrage))
+    return web.json_response({"ok": True})
 
 
 async def adressen(anfrage):
@@ -257,6 +281,8 @@ def app_bauen(einstellungen: Einstellungen, planer: Planer | None = None) -> web
     e = "/api/e/{schluessel}"
     r.add_get(e, stand)
     r.add_patch(e, einstellung_setzen)
+    r.add_delete(e, eigenes_event_loeschen)
+    r.add_post(e + "/events", eigenes_event_anlegen)
     r.add_get(e + "/personen/{id}/adressen", adressen)
     for pfad, name, anlegen, aendern, loeschen in (
         ("personen", "person", "person_anlegen", "person_aendern", "person_entfernen"),

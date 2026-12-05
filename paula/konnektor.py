@@ -1,7 +1,8 @@
 """Der Konnektor für die Claude-App (MCP über HTTP): die zweite Tür neben der Web-App.
 
-Jede Person hat eine eigene Verbindungsadresse (`/mcp/<Verbindungsschlüssel>`); daran erkennt der Planer Event und
-Person. Unter dem Schlüssel des Betreibers antwortet stattdessen der Betreiber-Konnektor (Events anlegen, ändern,
+Jede Person hat eine eigene Verbindungsadresse (`/mcp/<Verbindungsschlüssel>`); daran erkennt der Planer, wer
+spricht. An einer Verbindung hängen alle Events der Person; welches gemeint ist, sagt die Angabe `in_event`
+(nötig nur bei mehr als einem Event). Unter dem Schlüssel des Betreibers antwortet stattdessen der Betreiber-Konnektor (Events anlegen, ändern,
 löschen). Die Werkzeuge rufen dieselben Methoden von `Planer` auf wie die Web-Schnittstelle; hier wird nur übersetzt:
 Namen statt Nummern hinein, kurzer Text heraus. Alle Namen, Beschreibungen und Ausgaben stehen im Textkatalog
 (`konnektor.…`), in der Sprache der Person.
@@ -33,6 +34,7 @@ ANGABEN = {
     "sprache": {"type": "string", "enum": list(regeln.SPRACHEN)}, "bezeichnung": _TEXT, "im_kalender": _JA_NEIN,
     "schnelleingabe": _JA_NEIN, "feld": _TEXT, "auf_karte": _JA_NEIN, "erinnerung_eintrag": _JA_NEIN,
     "erinnerung_frist": _JA_NEIN, "event": _ZAHL, "erster_tag": _TEXT, "letzter_tag": _TEXT, "personen": _NAMEN,
+    "in_event": {"type": ["integer", "string"]}, "adresse": _TEXT, "anleger": _TEXT,
 }
 _EINTRAG = ["titel", "tag", "uhrzeit", "dauer", "tageszeit", "frist", "zustaendig", "alle", "art", "emoji", "ort",
             "notiz", "unterpunkte", "zusatz"]
@@ -57,27 +59,37 @@ WERKZEUGE = (
     ("feld_aendern", ["feld", "bezeichnung", "auf_karte"], ["feld"], "aendern"),
     ("feld_loeschen", ["feld"], ["feld"], "loeschen"),
     ("einstellungen", ["name", "sprache", "erinnerung_eintrag", "erinnerung_frist"], [], "aendern"),
+    ("meine_events", [], [], "lesen"),
+    ("mein_event_anlegen", ["titel", "erster_tag", "letzter_tag", "personen"], ["titel", "erster_tag", "letzter_tag"], "aendern"),
+    ("mein_event_aendern", ["titel", "erster_tag", "letzter_tag"], [], "aendern"),
+    ("mein_event_loeschen", [], ["in_event"], "loeschen"),
+    ("event_aufnehmen", ["adresse"], ["adresse"], "aendern"),
 )
+# Diese Werkzeuge gelten für die ganze Verbindung; alle anderen bekommen die Angabe `in_event` dazu.
+OHNE_EVENT = {"meine_events", "mein_event_anlegen", "event_aufnehmen"}
+WERKZEUGE = tuple((name, angaben if name in OHNE_EVENT else [*angaben, "in_event"], pflicht, wirkung)
+                  for name, angaben, pflicht, wirkung in WERKZEUGE)
 BETREIBER_WERKZEUGE = (
     ("events_lesen", [], [], "lesen"),
     ("event_anlegen", ["titel", "erster_tag", "letzter_tag", "personen", "sprache"], ["titel", "erster_tag", "letzter_tag"], "aendern"),
-    ("event_aendern", ["event", "titel", "erster_tag", "letzter_tag"], ["event"], "aendern"),
+    ("event_aendern", ["event", "titel", "erster_tag", "letzter_tag", "anleger"], ["event"], "aendern"),
     ("event_loeschen", ["event"], ["event"], "loeschen"),
 )
 
 
 @dataclass
 class Zugang:
-    """Wer über den Konnektor spricht: eine Person eines Events oder der Betreiber (ohne Event)."""
+    """Wer über den Konnektor spricht: eine Person (mit allen Events ihrer Verbindung) oder der Betreiber."""
     planer: Planer
     sprache: str
     wurzel: str  # öffentliche Adresse der Instanz, für Links und Kalender-Adressen
-    event_id: int | None = None
+    stamm: tuple[int, int] | None = None  # Event und Person, über die die Verbindung gefunden wurde
+    event_id: int | None = None  # das Event, um das es im laufenden Aufruf geht, und die Person dort
     person_id: int | None = None
 
     @property
     def betreiber(self) -> bool:
-        return self.event_id is None
+        return self.stamm is None
 
     def t(self, schluessel: str, /, **angaben) -> str:
         return texte.text(self.sprache, "konnektor." + schluessel, **angaben)
@@ -88,7 +100,42 @@ def zugang(planer: Planer, schluessel: str, betreiber_schluessel: str, wurzel: s
     if betreiber_schluessel and hmac.compare_digest(schluessel.encode(), betreiber_schluessel.encode()):
         return Zugang(planer, texte.VORGABE, wurzel)
     event_id, person_id = planer.person_zu_verbindung(schluessel)
-    return Zugang(planer, planer.person_lesen(event_id, person_id)["sprache"], wurzel, event_id, person_id)
+    return Zugang(planer, planer.person_lesen(event_id, person_id)["sprache"], wurzel, (event_id, person_id), event_id, person_id)
+
+
+def _events_kurz(z: Zugang, events: list[dict]) -> str:
+    return "; ".join(z.t("aus.event_kurz", nummer=e["id"], titel=e["titel"], von=e["erster_tag"], bis=e["letzter_tag"]) for e in events)
+
+
+def _event_waehlen(z: Zugang, werte: dict) -> None:
+    """Legt fest, um welches Event der Verbindung es in diesem Aufruf geht.
+
+    Bei einem einzigen Event ist es dieses. Bei mehreren sagt es die Angabe `in_event` (Nummer oder Titel); fehlt
+    sie, hilft nur noch die Nummer eines Eintrags (sie gibt es über alle Events hinweg nur einmal).
+    """
+    meine = z.planer.meine_events(*z.stamm)
+    wahl = werte.pop("in_event", None)
+    if isinstance(wahl, str):
+        wahl = wahl.strip().lstrip("#").strip()
+    if wahl in (None, ""):
+        treffer = meine if len(meine) == 1 else [e for e in meine if _hat_eintrag(z, e, werte.get("nummer"))]
+        if len(treffer) != 1:
+            raise Fehler("event_waehlen", events=_events_kurz(z, meine))
+    else:
+        if isinstance(wahl, str) and wahl.isascii() and wahl.isdigit():
+            wahl = int(wahl)
+        treffer = [e for e in meine if e["id"] == wahl or (isinstance(wahl, str) and e["titel"].casefold() == wahl.casefold())]
+        if len(treffer) != 1:
+            raise Fehler("event_unbekannt", events=_events_kurz(z, meine))
+    z.event_id, z.person_id = treffer[0]["id"], treffer[0]["ich"]
+
+
+def _hat_eintrag(z: Zugang, event: dict, nummer) -> bool:
+    try:
+        z.planer.eintrag_lesen(event["id"], _nummer(nummer))
+        return True
+    except Fehler:
+        return False
 
 
 # ---- Werkzeugliste in der Sprache der Person ---------------------------------------------------------------------
@@ -459,6 +506,41 @@ def _einstellungen(z, a):
                alles=kalender + "/alles.ics", meins=kalender + "/meins.ics")
 
 
+# ---- Eigene Events einer Person ------------------------------------------------------------------------------------
+
+def _mein_event_text(z: Zugang, event: dict) -> str:
+    anleger = _eins(z.planer.personen(event["id"]), event["anleger"])
+    if anleger and anleger["id"] == event.get("ich"):
+        wer = z.t("aus.anleger_ich")
+    else:
+        wer = anleger["name"] if anleger else z.t("aus.anleger_betreiber")
+    return _event_text(z, event) + "\n" + z.t("aus.angelegt_von", wer=wer)
+
+
+def _meine_events(z, a):
+    return "\n\n".join(_mein_event_text(z, e) for e in z.planer.meine_events(*z.stamm))
+
+
+def _mein_event_anlegen(z, a):
+    return z.t("aus.angelegt") + "\n" + _mein_event_text(z, z.planer.event_anlegen_durch(*z.stamm, a)) + "\n" + z.t("aus.event_neu")
+
+
+def _mein_event_aendern(z, a):
+    event = z.planer.event_aendern_durch(z.event_id, z.person_id, a)
+    return z.t("aus.geaendert") + "\n" + _mein_event_text(z, {**event, "ich": z.person_id})
+
+
+def _mein_event_loeschen(z, a):
+    event = z.planer.event_lesen(z.event_id)
+    z.planer.event_loeschen_durch(z.event_id, z.person_id)
+    return z.t("aus.geloescht", was=event["titel"])
+
+
+def _event_aufnehmen(z, a):
+    neue = z.planer.event_aufnehmen(*z.stamm, a["adresse"])
+    return z.t("aus.aufgenommen") + "\n\n" + "\n\n".join(_mein_event_text(z, e) for e in neue)
+
+
 # ---- Werkzeuge des Betreibers ------------------------------------------------------------------------------------
 
 def _event_text(z: Zugang, event: dict) -> str:
@@ -468,7 +550,7 @@ def _event_text(z: Zugang, event: dict) -> str:
 
 
 def _events_lesen(z, a):
-    return "\n\n".join(_event_text(z, e) for e in z.planer.events()) or z.t("aus.keine_events")
+    return "\n\n".join(_mein_event_text(z, e) for e in z.planer.events()) or z.t("aus.keine_events")
 
 
 def _event_anlegen(z, a):
@@ -476,7 +558,10 @@ def _event_anlegen(z, a):
 
 
 def _event_aendern(z, a):
-    return z.t("aus.geaendert") + "\n" + _event_text(z, z.planer.event_aendern(_nummer(a.pop("event")), a))
+    nummer = _nummer(a.pop("event"))
+    if "anleger" in a:  # Name einer Person des Events; leer heißt: wieder nur der Betreiber
+        a["anleger"] = _finden(z.planer.personen(nummer), "name", a["anleger"], "person_unbekannt")["id"] if a["anleger"] else None
+    return z.t("aus.geaendert") + "\n" + _mein_event_text(z, z.planer.event_aendern(nummer, a))
 
 
 def _event_loeschen(z, a):
@@ -492,6 +577,8 @@ def aufrufen(z: Zugang, name, eingabe) -> tuple[str, bool]:
     """Ein Werkzeug ausführen: (Text für das Gespräch, ist es eine Fehlermeldung?)."""
     try:
         intern, werte = _intern(z.betreiber, name, eingabe)
+        if not z.betreiber and intern not in OHNE_EVENT:
+            _event_waehlen(z, werte)
         return _AUSFUEHREN[intern](z, werte), False
     except Fehler as f:
         return texte.text(z.sprache, "fehler." + f.code, **f.angaben), True
@@ -500,13 +587,14 @@ def aufrufen(z: Zugang, name, eingabe) -> tuple[str, bool]:
 # ---- Protokoll (JSON-RPC, eine Antwort je Anfrage) -----------------------------------------------------------------
 
 def anweisung(z: Zugang) -> str:
-    """Was Claude zu Beginn erfährt: welcher Planer, welches Event, wer spricht."""
+    """Was Claude zu Beginn erfährt: welcher Planer, wer spricht, welche Events an der Verbindung hängen."""
     if z.betreiber:
-        return z.t("anweisung.betreiber", events=z.t("werkzeug.events_lesen.name"))
-    event = z.planer.event_lesen(z.event_id)
-    name = z.planer.person_lesen(z.event_id, z.person_id)["name"]
-    return z.t("anweisung", titel=event["titel"], von=event["erster_tag"], bis=event["letzter_tag"], name=name,
-               plan=z.t("werkzeug.plan.name"), bald=z.t("wert.bald"))
+        return z.t("anweisung.betreiber", events=z.t("werkzeug.events_lesen.name"), anleger=z.t("angabe.anleger.name"))
+    name = z.planer.person_lesen(*z.stamm)["name"]
+    return z.t("anweisung", name=name, events=_events_kurz(z, z.planer.meine_events(*z.stamm)),
+               plan=z.t("werkzeug.plan.name"), bald=z.t("wert.bald"), event=z.t("angabe.in_event.name"),
+               meine_events=z.t("werkzeug.meine_events.name"), anlegen=z.t("werkzeug.mein_event_anlegen.name"),
+               aufnehmen=z.t("werkzeug.event_aufnehmen.name"))
 
 
 def antwort(z: Zugang, nachricht) -> dict | None:
