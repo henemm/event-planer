@@ -6,13 +6,14 @@ Zeitraum und Löschen stehen dem Anleger zu (Schutz vor Versehen, keine Sicherhe
 """
 from __future__ import annotations
 
+import hashlib
 import hmac
 import json
 from pathlib import Path
 
 from aiohttp import web
 
-from . import konnektor, texte
+from . import kalender, konnektor, texte
 from .einstellungen import Einstellungen
 from .regeln import Fehler
 from .speicher import Planer
@@ -206,6 +207,8 @@ async def adressen(anfrage):
         "konnektor": f"{wurzel}/mcp/{schluessel['verbindung']}",
         "kalender_alles": f"{wurzel}/kalender/{schluessel['kalender']}/alles.ics",
         "kalender_meins": f"{wurzel}/kalender/{schluessel['kalender']}/meins.ics",
+        "kalender_alle_alles": f"{wurzel}/kalender/{schluessel['kalender_alle']}/alles.ics",
+        "kalender_alle_meins": f"{wurzel}/kalender/{schluessel['kalender_alle']}/meins.ics",
     })
 
 
@@ -260,6 +263,22 @@ async def mcp(anfrage):
     return web.json_response(antwort, headers={"Cache-Control": "no-store"})
 
 
+async def kalender_abo(anfrage):
+    """Das Kalender-Abo einer Person für ein Event oder für alle ihre Events (`kalender.py`): `alles.ics` oder `meins.ics`.
+
+    Der Schlüssel in der Adresse sagt, wessen Kalender es ist; ein unbekannter bekommt 404. Kalender-Apps fragen
+    regelmäßig nach; hat sich nichts geändert, genügt ihnen die Antwort 304 (ETag).
+    """
+    planer = _planer(anfrage)
+    paare, alle_events = planer.personen_zu_kalender(anfrage.match_info["schluessel"])
+    inhalt = kalender.erzeugen(planer, paare, anfrage.match_info["welcher"] == "meins", alle_events).encode()
+    marke = '"' + hashlib.sha256(inhalt).hexdigest()[:32] + '"'
+    kopf = {"ETag": marke, "Cache-Control": "private, no-cache", "X-Content-Type-Options": "nosniff"}
+    if anfrage.headers.get("If-None-Match") == marke:
+        return web.Response(status=304, headers=kopf)
+    return web.Response(body=inhalt, headers={**kopf, "Content-Type": "text/calendar; charset=utf-8"})
+
+
 def app_bauen(einstellungen: Einstellungen, planer: Planer | None = None) -> web.Application:
     app = web.Application(middlewares=[_fehler], client_max_size=256 * 1024)
     app[EINSTELLUNGEN] = einstellungen
@@ -297,4 +316,5 @@ def app_bauen(einstellungen: Einstellungen, planer: Planer | None = None) -> web
     r.add_post(e + "/eintraege/schnell", schnelleingabe)
     r.add_patch(e + "/eintraege/{id}/unterpunkte/{punkt}", unterpunkt_setzen)
     r.add_post("/mcp/{schluessel}", mcp)
+    r.add_get("/kalender/{schluessel}/{welcher:alles|meins}.ics", kalender_abo)
     return app

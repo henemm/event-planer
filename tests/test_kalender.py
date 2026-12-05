@@ -1,0 +1,270 @@
+"""Das Kalender-Abo: zuerst die Erzeugung ohne HTTP, dann der echte Weg über den Dienst. Alle Daten sind erfunden."""
+import re
+
+import pytest
+
+from paula import kalender
+from paula.dienst import app_bauen
+from paula.einstellungen import Einstellungen
+
+
+def lesen(text: str) -> list[dict]:
+    """Kalendertext in Einträge zerlegen: je Eintrag ein Wörterbuch Feld → Wert (Umbrüche zusammengefügt)."""
+    assert text.endswith("\r\n") and "\n" not in text.replace("\r\n", "")
+    assert all(len(z.encode()) <= 75 for z in text.split("\r\n"))
+    zeilen = text.replace("\r\n ", "").split("\r\n")
+    assert zeilen[0] == "BEGIN:VCALENDAR" and zeilen[-2] == "END:VCALENDAR"
+    eintraege, offen = [], None
+    for zeile in zeilen:
+        if zeile == "BEGIN:VEVENT":
+            offen = {}
+        elif zeile == "END:VEVENT":
+            eintraege.append(offen)
+            offen = None
+        elif offen is not None:
+            feld, wert = zeile.split(":", 1)
+            offen[feld] = wert
+    return eintraege
+
+
+def abo(planer, event_id: int, person_id: int, nur_meins: bool) -> str:
+    """Das Abo einer Person für ein Event."""
+    return kalender.erzeugen(planer, [(event_id, person_id)], nur_meins)
+
+
+def kopf(text: str, feld: str) -> str:
+    return re.search(rf"^{re.escape(feld)}:(.*)\r$", text, re.MULTILINE).group(1)
+
+
+@pytest.fixture
+def plan(fest):
+    """Das Beispiel-Event mit Arten nach Bezeichnung: (Planer, Nummer des Events, Personen, Arten)."""
+    planer, event, personen = fest
+    arten = {a["emoji"]: a["id"] for a in planer.arten(event["id"])}
+    return planer, event["id"], personen, {"programm": arten["🎉"], "essen": arten["🍽️"], "einkauf": arten["🛒"], "aufgabe": arten["📌"]}
+
+
+def test_uhrzeit_steht_mit_beginn_und_dauer_als_ortszeit(plan):
+    planer, nr, wer, art = plan
+    e = planer.eintrag_anlegen(nr, {"titel": "Bescherung", "tag": "2026-12-24", "art": art["programm"], "alle": True,
+                                    "zeit": {"art": "uhrzeit", "beginn": "17:00", "dauer": 90}, "ort": "Wohnzimmer"})
+    text = abo(planer, nr, wer["Ida"], False)
+    (termin,) = lesen(text)
+    # Ohne Zeitzone und ohne „Z“: 17:00 bleibt in jeder Kalender-App 17:00.
+    assert termin["DTSTART"] == "20261224T170000" and termin["DTEND"] == "20261224T183000"
+    assert termin["SUMMARY"] == "🎉 Bescherung" and termin["LOCATION"] == "Wohnzimmer"
+    assert termin["UID"] == kalender.kennung(e["id"]) and "TRANSP" not in termin
+    assert re.fullmatch(r"\d{8}T\d{6}Z", termin["DTSTAMP"])
+    assert kopf(text, "X-WR-CALNAME") == "Weihnachten bei Ida" and "TZID" not in text
+
+
+def test_uhrzeit_ueber_mitternacht_endet_am_folgetag(plan):
+    planer, nr, wer, art = plan
+    planer.eintrag_anlegen(nr, {"titel": "Feuerzangenbowle", "tag": "2026-12-27", "art": art["programm"],
+                                "zeit": {"art": "uhrzeit", "beginn": "23:30", "dauer": 120}})
+    (termin,) = lesen(abo(planer, nr, wer["Ida"], False))
+    assert (termin["DTSTART"], termin["DTEND"]) == ("20261227T233000", "20261228T013000")
+
+
+def test_tageszeit_ist_ganztaegig_mit_angabe_im_titel(plan):
+    planer, nr, wer, art = plan
+    planer.eintrag_anlegen(nr, {"titel": "Plätzchen backen", "tag": "2026-12-23", "art": art["programm"], "zeit": {"art": "tageszeit", "wert": "nachmittag"}})
+    planer.eintrag_anlegen(nr, {"titel": "Spaziergang", "tag": "2026-12-23", "art": art["programm"]})  # „irgendwann“
+    backen, gehen = lesen(abo(planer, nr, wer["Ida"], False))
+    assert backen["SUMMARY"] == "🎉 Plätzchen backen (nachmittags)" and gehen["SUMMARY"] == "🎉 Spaziergang"
+    assert backen["DTSTART;VALUE=DATE"] == "20261223" and backen["DTEND;VALUE=DATE"] == "20261224"
+    assert backen["TRANSP"] == "TRANSPARENT" and "DTSTART" not in backen
+
+
+def test_ganztaegig_ueber_den_jahreswechsel(planer):
+    event = planer.event_anlegen({"titel": "Silvester", "erster_tag": "2026-12-30", "letzter_tag": "2027-01-01", "personen": ["Ida"]})
+    planer.eintrag_anlegen(event["id"], {"titel": "Raclette", "tag": "2026-12-31", "art": planer.arten(event["id"])[1]["id"],
+                                         "zeit": {"art": "tageszeit", "wert": "abend"}})
+    (termin,) = lesen(abo(planer, event["id"], planer.personen(event["id"])[0]["id"], False))
+    assert (termin["DTSTART;VALUE=DATE"], termin["DTEND;VALUE=DATE"]) == ("20261231", "20270101")
+
+
+def test_moeglichst_bald_nur_mit_frist_und_am_tag_der_frist(plan):
+    planer, nr, wer, art = plan
+    planer.art_aendern(nr, art["einkauf"], {"im_kalender": True})
+    planer.eintrag_anlegen(nr, {"titel": "Getränke bestellen", "tag": None, "art": art["einkauf"], "frist": "2026-12-20"})
+    planer.eintrag_anlegen(nr, {"titel": "Kerzen kaufen", "tag": None, "art": art["einkauf"]})
+    (termin,) = lesen(abo(planer, nr, wer["Ida"], False))
+    assert termin["SUMMARY"] == "🛒 Getränke bestellen (spätestens heute)"
+    assert (termin["DTSTART;VALUE=DATE"], termin["DTEND;VALUE=DATE"]) == ("20261220", "20261221")
+
+
+def test_nur_freigegebene_arten(plan):
+    planer, nr, wer, art = plan
+    planer.eintrag_anlegen(nr, {"titel": "Gans abholen", "tag": "2026-12-23", "art": art["aufgabe"]})
+    planer.eintrag_anlegen(nr, {"titel": "Ohne Art", "tag": "2026-12-23"})
+    planer.eintrag_anlegen(nr, {"titel": "Frühstück", "tag": "2026-12-23", "art": art["essen"]})
+    assert [t["SUMMARY"] for t in lesen(abo(planer, nr, wer["Ida"], False))] == ["🍽️ Frühstück"]
+    planer.art_aendern(nr, art["aufgabe"], {"im_kalender": True})
+    planer.art_aendern(nr, art["essen"], {"im_kalender": False})
+    assert [t["SUMMARY"] for t in lesen(abo(planer, nr, wer["Ida"], False))] == ["📌 Gans abholen"]
+
+
+def test_nur_meins_sind_eigene_eintraege_und_die_fuer_alle(plan):
+    planer, nr, wer, art = plan
+    for titel, mehr in (("Für Ida", {"zustaendig": [wer["Ida"]]}), ("Für Karl", {"zustaendig": [wer["Karl"]]}),
+                        ("Für beide", {"zustaendig": [wer["Ida"], wer["Karl"]]}), ("Für alle", {"alle": True}), ("Für niemanden", {})):
+        planer.eintrag_anlegen(nr, {"titel": titel, "tag": "2026-12-25", "art": art["programm"], **mehr})
+    meins = abo(planer, nr, wer["Ida"], True)
+    assert {t["SUMMARY"] for t in lesen(meins)} == {"🎉 Für Ida", "🎉 Für beide", "🎉 Für alle"}
+    assert kopf(meins, "X-WR-CALNAME") == "Weihnachten bei Ida (nur meins)"
+    assert len(lesen(abo(planer, nr, wer["Ida"], False))) == 5
+
+
+def test_eigenes_emoji_erledigt_und_beschreibung(plan):
+    planer, nr, wer, art = plan
+    feld = planer.feld_anlegen(nr, {"bezeichnung": "Wer bringt mit", "auf_karte": False})["id"]
+    planer.eintrag_anlegen(nr, {
+        "titel": "Baum schmücken; mit Kugeln, Lametta", "tag": "2026-12-24", "art": art["programm"], "emoji": "🎄", "erledigt": True,
+        "zustaendig": [wer["Karl"], wer["Lea"]], "notiz": "Kiste steht im Keller.\nLeiter nicht vergessen", "zusatz": {str(feld): "Lea"},
+        "unterpunkte": [{"text": "Lichterkette", "erledigt": True}, {"text": "Stern"}]})
+    (termin,) = lesen(abo(planer, nr, wer["Ida"], False))
+    assert termin["SUMMARY"] == "✓ 🎄 Baum schmücken\\; mit Kugeln\\, Lametta"
+    assert termin["DESCRIPTION"] == ("Für: Karl\\, Lea\\nWer bringt mit: Lea\\n\\nKiste steht im Keller.\\nLeiter nicht vergessen"
+                                     "\\n\\n☑ Lichterkette\\n☐ Stern")
+    planer.eintrag_anlegen(nr, {"titel": "Essen", "tag": "2026-12-24", "art": art["essen"], "alle": True})
+    assert lesen(abo(planer, nr, wer["Ida"], False))[1]["DESCRIPTION"] == "Für alle"
+
+
+def test_texte_in_der_sprache_der_person(plan):
+    planer, nr, wer, art = plan
+    planer.person_aendern(nr, wer["Tom"], {"sprache": "en"})
+    planer.art_aendern(nr, art["aufgabe"], {"im_kalender": True})
+    planer.eintrag_anlegen(nr, {"titel": "Brunch", "tag": "2026-12-26", "art": art["essen"], "alle": True, "zeit": {"art": "tageszeit", "wert": "vormittag"}})
+    planer.eintrag_anlegen(nr, {"titel": "Wrap gifts", "tag": None, "art": art["aufgabe"], "frist": "2026-12-23"})
+    text = abo(planer, nr, wer["Tom"], True)
+    assert [t["SUMMARY"] for t in lesen(text)] == ["🍽️ Brunch (in the morning)"]
+    assert lesen(text)[0]["DESCRIPTION"] == "For everyone" and kopf(text, "X-WR-CALNAME") == "Weihnachten bei Ida (only mine)"
+    assert lesen(abo(planer, nr, wer["Tom"], False))[0]["SUMMARY"] == "📌 Wrap gifts (due today)"
+
+
+def test_aenderung_ersetzt_statt_zu_verdoppeln(plan):
+    planer, nr, wer, art = plan
+    e = planer.eintrag_anlegen(nr, {"titel": "Kaffee", "tag": "2026-12-25", "art": art["essen"], "zeit": {"art": "uhrzeit", "beginn": "15:00"}})
+    (vorher,) = lesen(abo(planer, nr, wer["Ida"], False))
+    planer.eintrag_aendern(nr, e["id"], {"titel": "Kaffee und Stollen", "tag": "2026-12-26", "zeit": {"art": "tageszeit", "wert": "nachmittag"}})
+    (nachher,) = lesen(abo(planer, nr, wer["Ida"], False))
+    assert vorher["UID"] == nachher["UID"] and nachher["SUMMARY"] == "🍽️ Kaffee und Stollen (nachmittags)"
+    planer.eintrag_loeschen(nr, e["id"])
+    assert lesen(abo(planer, nr, wer["Ida"], False)) == []
+
+
+def test_lange_zeilen_werden_umbrochen_ohne_zeichen_zu_teilen(plan):
+    planer, nr, wer, art = plan
+    titel = "Großes Fest 🎉🎄 " * 9
+    planer.eintrag_anlegen(nr, {"titel": titel, "tag": "2026-12-25", "art": art["programm"]})
+    text = abo(planer, nr, wer["Ida"], False)
+    text.encode()  # jede Zeile für sich gültig, geprüft in lesen()
+    assert lesen(text)[0]["SUMMARY"] == "🎉 " + titel.strip()
+
+
+def test_abo_fuer_alle_eigenen_events(plan):
+    planer, nr, wer, art = plan
+    planer.eintrag_anlegen(nr, {"titel": "Bescherung", "tag": "2026-12-24", "art": art["programm"], "zustaendig": [wer["Karl"]]})
+    fest = planer.event_anlegen_durch(nr, wer["Ida"], {"titel": "Sommerfest", "erster_tag": "2027-07-03", "letzter_tag": "2027-07-04"})
+    grillen = planer.eintrag_anlegen(fest["id"], {"titel": "Grillen", "tag": "2027-07-03", "art": planer.arten(fest["id"])[1]["id"],
+                                                 "zustaendig": [fest["ich"]], "zeit": {"art": "uhrzeit", "beginn": "18:00"}})
+    paare, alle = planer.personen_zu_kalender(planer.adressen(nr, wer["Ida"])["kalender_alle"])
+    assert alle and paare == [(nr, wer["Ida"]), (fest["id"], fest["ich"])]
+    text = kalender.erzeugen(planer, paare, False, alle)
+    assert [(t["SUMMARY"], t["DESCRIPTION"]) for t in lesen(text)] == [
+        ("🎉 Bescherung", "Event: Weihnachten bei Ida\\nFür: Karl"), ("🍽️ Grillen", "Event: Sommerfest\\nFür: Ida")]
+    assert kopf(text, "X-WR-CALNAME") == "Paula plant"
+    meins = kalender.erzeugen(planer, paare, True, alle)
+    assert [t["UID"] for t in lesen(meins)] == [kalender.kennung(grillen["id"])] and kopf(meins, "X-WR-CALNAME") == "Paula plant (nur meins)"
+    # Das Abo eines Events bleibt daneben bestehen und zeigt nur dieses Event, ohne die Zeile zum Event.
+    einzeln, nicht_alle = planer.personen_zu_kalender(planer.adressen(nr, wer["Ida"])["kalender"])
+    assert not nicht_alle and [t["DESCRIPTION"] for t in lesen(kalender.erzeugen(planer, einzeln, False))] == ["Für: Karl"]
+    # Karl hängt an einer anderen Verbindung: Sein Abo für alle Events kennt das Sommerfest nicht.
+    assert planer.personen_zu_kalender(planer.adressen(nr, wer["Karl"])["kalender_alle"]) == ([(nr, wer["Karl"])], True)
+
+
+def test_abo_fuer_alle_folgt_aufgenommenen_und_geloeschten_events(plan):
+    planer, nr, wer, art = plan
+    anderes = planer.event_anlegen({"titel": "Geburtstag", "erster_tag": "2027-03-01", "letzter_tag": "2027-03-01", "personen": ["Ida"]})
+    dort = planer.personen(anderes["id"])[0]["id"]
+    alt = planer.adressen(anderes["id"], dort)
+    planer.event_aufnehmen(nr, wer["Ida"], alt["verbindung"])
+    schluessel = planer.adressen(nr, wer["Ida"])["kalender_alle"]
+    assert planer.adressen(anderes["id"], dort)["kalender_alle"] == schluessel
+    assert planer.personen_zu_kalender(schluessel)[0] == [(nr, wer["Ida"]), (anderes["id"], dort)]
+    # Die Adresse der aufgenommenen Verbindung gilt nicht mehr, das Abo des einzelnen Events schon.
+    from paula.regeln import Fehler
+    with pytest.raises(Fehler):
+        planer.personen_zu_kalender(alt["kalender_alle"])
+    assert planer.personen_zu_kalender(alt["kalender"]) == ([(anderes["id"], dort)], False)
+    planer.event_loeschen(anderes["id"])
+    assert planer.personen_zu_kalender(schluessel)[0] == [(nr, wer["Ida"])]
+
+
+def test_schema_stufe_3_gibt_bestehenden_verbindungen_einen_kalender(tmp_path):
+    import sqlite3
+
+    from paula import speicher
+    pfad = str(tmp_path / "alt.db")
+    db = sqlite3.connect(pfad, isolation_level=None)
+    db.executescript("BEGIN;" + speicher.SCHEMA[0] + speicher.SCHEMA[1] + "PRAGMA user_version = 2; COMMIT;")
+    db.execute("INSERT INTO events (schluessel, titel, erster_tag, letzter_tag, sprache, erstellt) VALUES ('e','Alt','2026-01-01','2026-01-02','de','x')")
+    for nummer in (1, 2):
+        db.execute("INSERT INTO verbindungen (id, schluessel) VALUES (?, ?)", (nummer, f"v{nummer}"))
+        db.execute("INSERT INTO personen (event_id, name, sprache, verbindung, kalender, verbindung_id) VALUES (1, ?, 'de', ?, ?, ?)",
+                   (f"Person {nummer}", f"v{nummer}", f"k{nummer}", nummer))
+    db.close()
+    planer = speicher.Planer(pfad)
+    eins, zwei = (planer.adressen(1, n) for n in (1, 2))
+    assert eins["kalender"] == "k1" and len(eins["kalender_alle"]) >= 32 and eins["kalender_alle"] != zwei["kalender_alle"]
+    assert planer.personen_zu_kalender(zwei["kalender_alle"]) == ([(1, 2)], True)
+    planer.schliessen()
+
+
+# ---- über den echten HTTP-Weg ------------------------------------------------------------------------------------
+
+@pytest.fixture
+async def dienst(aiohttp_client, planer):
+    return await aiohttp_client(app_bauen(Einstellungen(daten=":memory:", adresse="https://paula.example"), planer))
+
+
+async def test_abo_ueber_http(dienst, plan):
+    planer, nr, wer, art = plan
+    planer.eintrag_anlegen(nr, {"titel": "Bescherung", "tag": "2026-12-24", "art": art["programm"], "zustaendig": [wer["Karl"]],
+                                "zeit": {"art": "uhrzeit", "beginn": "17:00", "dauer": 90}})
+    schluessel = (await (await dienst.get(f"/api/e/{planer.event_lesen(nr)['schluessel']}/personen/{wer['Ida']}/adressen")).json())
+    pfad = schluessel["kalender_alles"].removeprefix("https://paula.example")
+    antwort = await dienst.get(pfad)
+    assert antwort.status == 200 and antwort.headers["Content-Type"] == "text/calendar; charset=utf-8"
+    assert [t["SUMMARY"] for t in lesen((await antwort.read()).decode())] == ["🎉 Bescherung"]
+    meins = await dienst.get(schluessel["kalender_meins"].removeprefix("https://paula.example"))
+    assert meins.status == 200 and lesen((await meins.read()).decode()) == []
+    # Das Abo für alle eigenen Events: eigene Adresse, dieselben Einträge, mit der Zeile zum Event.
+    assert schluessel["kalender_alle_alles"] != schluessel["kalender_alles"]
+    alle = await dienst.get(schluessel["kalender_alle_alles"].removeprefix("https://paula.example"))
+    assert alle.status == 200 and lesen((await alle.read()).decode())[0]["DESCRIPTION"] == "Event: Weihnachten bei Ida\\nFür: Karl"
+    alle_meins = await dienst.get(schluessel["kalender_alle_meins"].removeprefix("https://paula.example"))
+    assert alle_meins.status == 200 and lesen((await alle_meins.read()).decode()) == []
+
+
+async def test_abo_unveraendert_ist_304_und_nach_aenderung_neu(dienst, plan):
+    planer, nr, wer, art = plan
+    pfad = f"/kalender/{planer.adressen(nr, wer['Ida'])['kalender']}/alles.ics"
+    marke = (await dienst.get(pfad)).headers["ETag"]
+    assert (await dienst.get(pfad, headers={"If-None-Match": marke})).status == 304
+    planer.eintrag_anlegen(nr, {"titel": "Frühstück", "tag": "2026-12-24", "art": art["essen"]})
+    neu = await dienst.get(pfad, headers={"If-None-Match": marke})
+    assert neu.status == 200 and neu.headers["ETag"] != marke
+
+
+async def test_abo_unbekannt_ist_404(dienst, plan):
+    planer, nr, wer, art = plan
+    schluessel = planer.adressen(nr, wer["Ida"])
+    assert (await dienst.get("/kalender/gibt-es-nicht/alles.ics")).status == 404
+    assert (await dienst.get(f"/kalender/{schluessel['kalender']}/anderes.ics")).status == 404
+    # Weder der Link des Events noch die Verbindungsadresse öffnen einen Kalender.
+    assert (await dienst.get(f"/kalender/{planer.event_lesen(nr)['schluessel']}/alles.ics")).status == 404
+    assert (await dienst.get(f"/kalender/{schluessel['verbindung']}/alles.ics")).status == 404
+    planer.person_entfernen(nr, wer["Ida"])
+    assert (await dienst.get(f"/kalender/{schluessel['kalender']}/alles.ics")).status == 404

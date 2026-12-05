@@ -68,6 +68,13 @@ SCHEMA = (
     ALTER TABLE events ADD COLUMN anleger INTEGER REFERENCES personen(id) ON DELETE SET NULL;
     ALTER TABLE events ADD COLUMN anleger_email TEXT NOT NULL DEFAULT '';
     """,
+    # Stufe 3 (Kalender-Abo für alle eigenen Events): eigener geheimer Schlüssel je Verbindung, getrennt von dem der
+    # Verbindungsadresse, damit eine Kalender-App nie den Zugang zum Konnektor in die Hand bekommt.
+    """
+    ALTER TABLE verbindungen ADD COLUMN kalender TEXT;
+    UPDATE verbindungen SET kalender = lower(hex(randomblob(24)));
+    CREATE UNIQUE INDEX verbindungen_kalender ON verbindungen(kalender);
+    """,
 )
 
 _EINTRAG_FELDER = {
@@ -171,11 +178,24 @@ class Planer:
         z = self._eins("SELECT event_id, id FROM personen WHERE kalender = ?", schluessel)
         return z["event_id"], z["id"]
 
+    def personen_zu_kalender(self, schluessel: str) -> tuple[list[tuple[int, int]], bool]:
+        """Kalenderadresse: (Event, Person) je Event, das dazugehört, und ob es das Abo für alle eigenen Events ist.
+
+        Der Schlüssel einer Person führt zu einem Event, der einer Verbindung zu allen Events, die an ihr hängen
+        (in der Reihenfolge von `meine_events`); ein später aufgenommenes oder angelegtes Event kommt von selbst dazu.
+        """
+        zeilen = self.db.execute(
+            "SELECT p.event_id, p.id FROM verbindungen v JOIN personen p ON p.verbindung_id = v.id"
+            " JOIN events e ON e.id = p.event_id WHERE v.kalender = ? ORDER BY e.erster_tag, e.id", (schluessel,)).fetchall()
+        if zeilen:
+            return [(z["event_id"], z["id"]) for z in zeilen], True
+        return [self.person_zu_kalender(schluessel)], False
+
     def adressen(self, event_id: int, person_id: int) -> dict:
         """Die geheimen Schlüssel einer Person; daraus baut der Dienst Verbindungs- und Kalenderadresse."""
-        z = self._eins("SELECT v.schluessel AS verbindung, p.kalender FROM personen p JOIN verbindungen v ON v.id = p.verbindung_id"
-                       " WHERE p.event_id = ? AND p.id = ?", event_id, person_id)
-        return {"verbindung": z["verbindung"], "kalender": z["kalender"]}
+        z = self._eins("SELECT v.schluessel AS verbindung, p.kalender, v.kalender AS kalender_alle FROM personen p"
+                       " JOIN verbindungen v ON v.id = p.verbindung_id WHERE p.event_id = ? AND p.id = ?", event_id, person_id)
+        return {"verbindung": z["verbindung"], "kalender": z["kalender"], "kalender_alle": z["kalender_alle"]}
 
     # ---- Events ------------------------------------------------------------------------------------------------
     # Ohne „_durch“: Handlungen des Betreibers (er darf alles). Mit „_durch“: Handlungen einer Person; Titel,
@@ -389,7 +409,8 @@ class Planer:
         name = regeln.text_lesen(name, 60, "name", pflicht=True)
         self._name_frei(db, event_id, name)
         if verbindung_id is None:
-            verbindung_id = db.execute("INSERT INTO verbindungen (schluessel) VALUES (?)", (secrets.token_urlsafe(24),)).lastrowid
+            verbindung_id = db.execute("INSERT INTO verbindungen (schluessel, kalender) VALUES (?,?)",
+                                       (secrets.token_urlsafe(24), secrets.token_urlsafe(24))).lastrowid
         return db.execute(
             "INSERT INTO personen (event_id, name, sprache, verbindung, kalender, verbindung_id) VALUES (?,?,?,?,?,?)",
             (event_id, name, sprache, secrets.token_urlsafe(8), secrets.token_urlsafe(24), verbindung_id),

@@ -546,10 +546,15 @@ function kalender() {
   offen = { art: 'kalender' };
   const arten = plan.arten.filter(a => a.im_kalender).map(a => a.bezeichnung);
   const hinweis = arten.length ? t('kalender.hinweis', { arten: new Intl.ListFormat(sprache, { type: 'conjunction' }).format(arten) }) : t('kalender.hinweis.ohne');
-  oeffnen(t('kalender'), `<p class="hint">${esc(hinweis)}</p>
-   <div class="opts">${wahl('abo', 'kalender_alles', t('kalender.alles'), true)}${wahl('abo', 'kalender_meins', t('kalender.meins'), false)}</div>${adressFeld()}${zurueck()}`);
-  adresseZeigen('kalender', () => dlg.querySelector('[name=abo]:checked').value)
-    .then(setzen => { if (setzen) dlg.querySelectorAll('[name=abo]').forEach(k => { k.onchange = setzen; }); });
+  oeffnen(t('kalender'), `<p class="hint" id="kalHinweis">${esc(hinweis)}</p>
+   <div class="opts">${wahl('umfang', 'kalender', t('kalender.dieses'), true)}${wahl('umfang', 'kalender_alle', t('kalender.alle'), false)}</div>
+   <div class="opts">${wahl('abo', 'alles', t('kalender.alles'), true)}${wahl('abo', 'meins', t('kalender.meins'), false)}</div>${adressFeld()}${zurueck()}`);
+  const gewaehlt = name => dlg.querySelector(`[name=${name}]:checked`).value;
+  adresseZeigen('kalender', () => `${gewaehlt('umfang')}_${gewaehlt('abo')}`).then(setzen => {
+    if (setzen) dlg.querySelectorAll('.opt input').forEach(k => {
+      k.onchange = () => { $('#kalHinweis').textContent = gewaehlt('umfang') === 'kalender' ? hinweis : t('kalender.alle.hinweis'); setzen(); };
+    });
+  });
 }
 
 function claude() {
