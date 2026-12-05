@@ -1,0 +1,25 @@
+# Systemdienst für Paula plant (docs/betrieb.md). Kopie nach /etc/systemd/system/paula.service;
+# __BENUTZER__ und __ORDNER__ ersetzen (Benutzer, unter dem Paula läuft, und Ordner der Instanz, etwa /srv/paula).
+[Unit]
+Description=Paula plant
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=__BENUTZER__
+Group=__BENUTZER__
+WorkingDirectory=__ORDNER__/software
+# Alle Einstellungen der Instanz, Datei mit Rechten 600, nie im Repo
+EnvironmentFile=__ORDNER__/einstellungen.env
+ExecStart=__ORDNER__/python/bin/python -m paula
+Restart=on-failure
+RestartSec=5
+MemoryMax=512M
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=__ORDNER__/daten
+
+[Install]
+WantedBy=multi-user.target

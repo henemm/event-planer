@@ -1,0 +1,29 @@
+# Einstellungen einer Instanz von Paula plant (docs/betrieb.md). Kopie nach <ORDNER>/einstellungen.env, Rechte 600.
+# Form: je Zeile NAME=wert, ohne Leerzeichen um „=“ und ohne Anführungszeichen. Diese Vorlage liegt im öffentlichen Repo:
+# Hier stehen nur Platzhalter; die echten Werte gibt es nur in der Kopie auf dem Server.
+
+# Datenbank (eine SQLite-Datei) und wo der Dienst lauscht; der Server davor (nginx) reicht von außen hierher durch.
+PAULA_DATEN=/srv/paula/daten/paula.sqlite
+PAULA_HOST=127.0.0.1
+PAULA_PORT=8717
+
+# Öffentliche Adresse der Instanz, mit https und ohne Schrägstrich am Ende. Daraus entstehen alle Links.
+PAULA_ADRESSE=https://paula.example.org
+
+# Admin-Schlüssel: Zugang zur Seite <ADRESSE>/admin und zum Admin-Konnektor <ADRESSE>/mcp/<Schlüssel>.
+# Lang und zufällig, weil er in einer Adresse steht. Erzeugen: python3 -c "import secrets; print(secrets.token_urlsafe(32))"
+PAULA_BETREIBER_SCHLUESSEL=
+
+# Mitteilungen (Erinnerungen). Schlüssel einmal erzeugen mit: <PYTHON> -m paula push-schluessel
+# Danach nie mehr wechseln, sonst verlieren alle Geräte ihre Erinnerungen. Kontakt: mailto:… oder https://…
+PAULA_PUSH_SCHLUESSEL=
+PAULA_PUSH_KONTAKT=mailto:admin@example.org
+
+# Mails („Link verloren?“) über einen SMTP-Zugang, etwa beim Mail-Dienst Brevo (Bereich „SMTP & API“):
+# Server smtp-relay.brevo.com, Port 587, Benutzer ist der dort genannte SMTP-Login, Passwort ein dort erzeugter SMTP-Schlüssel.
+# Der Absender muss eine bei Brevo bestätigte Adresse oder Domain sein.
+PAULA_SMTP_SERVER=smtp-relay.brevo.com
+PAULA_SMTP_PORT=587
+PAULA_SMTP_BENUTZER=
+PAULA_SMTP_PASSWORT=
+PAULA_ABSENDER=paula@example.org

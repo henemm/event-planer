@@ -920,7 +920,7 @@ async def test_titel_und_zeitraum_aendert_nur_wer_angelegt_hat(buehne):
     # Im Event des Betreibers steht dort der Betreiber.
     erstes = await buehne["oeffnen"](HANDY)
     await menue(erstes, "Titel und Zeitraum")
-    await expect(erstes.locator("#dlg .hint").nth(1)).to_have_text("Titel und Zeitraum ändert der Betreiber.")
+    await expect(erstes.locator("#dlg .hint").nth(1)).to_have_text("Titel und Zeitraum ändert der Admin.")
     await kein_seitliches_rollen(erstes)
 
     seite = await als("Ida")
@@ -1074,3 +1074,79 @@ async def test_installierte_app_springt_in_das_zuletzt_geoeffnete_event(buehne, 
     assert seite.url.endswith("/e/" + anderes["schluessel"])
     await seite.click("#meBtn")
     await expect(seite.locator("#dlg .menu b").last).to_have_text("Neues Event")  # installiert: kein „App installieren“ mehr
+
+
+# ---- Seiten ohne Event (Paket 7) -----------------------------------------------------------------------------------
+
+@pytest.fixture
+async def ohne_event(aiohttp_server, planer, browser, tmp_path):
+    """Dienst mit Beispiel-Event, Betreiber-Schlüssel und Postfach-Datei; öffnet eine Seite ohne Event."""
+    daten = beispiel.anlegen(planer)
+    ida = daten["personen"]["Ida"]
+    planer.event_anlegen_durch(daten["event"]["id"], ida, {
+        "titel": "Silvester am See", "erster_tag": "2026-12-31", "letzter_tag": "2027-01-01", "email": "ida@beispiel.example"})
+    postfach = tmp_path / "mails.jsonl"
+    einstellungen = Einstellungen(daten=":memory:", betreiber_schluessel="betreiber-geheim", mail_datei=str(postfach))
+    server = await aiohttp_server(app_bauen(einstellungen, planer))
+
+    async def oeffnen(pfad, groesse=HANDY, sprache="de-DE"):
+        kontext = await browser.new_context(viewport={"width": groesse[0], "height": groesse[1]}, locale=sprache)
+        seite = await kontext.new_page()
+        seite.fehler = []
+        seite.on("pageerror", lambda f: seite.fehler.append(str(f)))
+        await seite.goto(f"http://{server.host}:{server.port}{pfad}")
+        return seite
+
+    return {"oeffnen": oeffnen, "postfach": postfach, "planer": planer}
+
+
+async def test_link_erneut_schicken(ohne_event):
+    seite = await ohne_event["oeffnen"]("/")
+    await expect(seite.get_by_role("heading", name="Link verloren?")).to_be_visible()
+    await seite.get_by_label("E-Mail-Adresse").fill("keine-adresse")
+    await seite.get_by_role("button", name="Links schicken").click()
+    await expect(seite.get_by_role("alert")).to_have_text("Die E-Mail-Adresse ist ungültig.")
+    await seite.get_by_label("E-Mail-Adresse").fill("ida@beispiel.example")
+    await seite.get_by_role("button", name="Links schicken").click()
+    await expect(seite.get_by_role("heading", name="Schau in dein Postfach")).to_be_visible()
+    await warte_bis(lambda: ohne_event["postfach"].exists())
+    assert "Silvester am See" in ohne_event["postfach"].read_text(encoding="utf-8")
+    await seite.get_by_role("button", name="Andere Adresse").click()
+    await expect(seite.get_by_label("E-Mail-Adresse")).to_have_value("ida@beispiel.example")
+    await kein_seitliches_rollen(seite)
+    assert not seite.fehler
+    englisch = await ohne_event["oeffnen"]("/link", sprache="en-GB")
+    await expect(englisch.get_by_role("heading", name="Lost your link?")).to_be_visible()
+
+
+async def test_betreiber_seite(ohne_event):
+    seite = await ohne_event["oeffnen"]("/admin", groesse=TABLET)
+    await seite.get_by_label("Admin-Schlüssel").fill("falsch")
+    await seite.get_by_role("button", name="Anmelden").click()
+    await expect(seite.get_by_role("alert")).to_have_text("Der Schlüssel passt nicht.")
+    await seite.get_by_label("Admin-Schlüssel").fill("betreiber-geheim")
+    await seite.get_by_role("button", name="Anmelden").click()
+    await expect(seite.get_by_role("heading", name="Weihnachtstage")).to_be_visible()
+    await expect(seite.get_by_text("angelegt von Ida")).to_be_visible()
+    await seite.get_by_text("Neues Event").click()
+    await seite.get_by_label("Titel").fill("Gartenfest")
+    await seite.get_by_label("Erster Tag").fill("2027-06-12")
+    await seite.get_by_label("Letzter Tag").fill("2027-06-13")
+    await seite.get_by_label("Personen (freiwillig)").fill("Ida, Karl")
+    await seite.get_by_role("button", name="Anlegen", exact=True).click()
+    await expect(seite.get_by_role("heading", name="Gartenfest ist angelegt")).to_be_visible()
+    event = next(e for e in ohne_event["planer"].events() if e["titel"] == "Gartenfest")
+    assert [p["name"] for p in ohne_event["planer"].personen(event["id"])] == ["Ida", "Karl"]
+    await expect(seite.locator("#neu .addr span")).to_have_text(re.compile(r"/e/" + re.escape(event["schluessel"]) + "$"))
+    # Das Gerät bleibt angemeldet; Löschen braucht einen zweiten Tipp.
+    await seite.reload()
+    eintrag = seite.locator(".betreiber-event", has=seite.get_by_role("heading", name="Gartenfest"))
+    await eintrag.get_by_role("button", name="Löschen").click()
+    assert any(e["titel"] == "Gartenfest" for e in ohne_event["planer"].events())
+    await eintrag.get_by_role("button", name="Wirklich löschen?").click()
+    await expect(seite.get_by_role("heading", name="Gartenfest")).to_have_count(0)
+    assert not any(e["titel"] == "Gartenfest" for e in ohne_event["planer"].events())
+    await seite.get_by_role("button", name="Abmelden").click()
+    await expect(seite.get_by_label("Admin-Schlüssel")).to_be_visible()
+    await kein_seitliches_rollen(seite)
+    assert not seite.fehler
