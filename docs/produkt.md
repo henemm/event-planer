@@ -1,7 +1,7 @@
-# Event-Planer: Produktbild
+# Paula plant: Produktbild
 
-Arbeitstitel „Event-Planer“; der Name wird in der Designphase gewählt.
-Stand: Ergebnis der Abstimmung mit dem Product Owner vom 5.12.2026.
+Der Planer heißt „Paula plant“ (Wahl des Product Owners in der Designphase; Arbeitstitel war „Event-Planer“).
+Stand: Abstimmung und Designphase mit dem Product Owner vom 5.12.2026. Das Aussehen steht in `docs/design.md`.
 
 ## Wozu
 
@@ -29,12 +29,13 @@ Die Grundmechanik folgt Frieda Reist (Konnektor, Kalender-Abo, Web-App zum Insta
 ## Das Board
 
 - **Jeder Tag des Events ist eine Spalte**, mit Wochentag und Datum im Kopf; es soll wie ein Kalender wirken.
-- **Spalte „Vorher“** vor dem ersten Tag: alles, was vor dem Event erledigt sein muss und keinen festen Tag hat, auf Wunsch mit Frist.
+- **Spalte „Möglichst bald“** vor dem ersten Tag: alles ohne festen Tag, das so früh wie möglich erledigt sein soll, auf Wunsch mit einer Frist („spätestens bis“). Die Frist darf vor dem Event oder an einem Tag des Events liegen. Am Tag der Frist zeigt die Tagesspalte oben einen Hinweis auf den noch offenen Eintrag.
 - **Ansichten:** gesamter Zeitraum (alle Spalten nebeneinander) oder ein einzelner Tag.
 - **Filter:** nur meine Einträge; Erledigtes ausblenden; vergangene Tage ausblenden (so voreingestellt).
 - **Verschieben** eines Eintrags auf einen anderen Tag durch Ziehen.
 - **Abhaken** mit einem Tipp direkt auf der Karte.
-- Innerhalb einer Spalte stehen die Einträge in der Reihenfolge des Tages: möglichst früh, vormittags, feste Uhrzeiten an ihrer Stelle, nachmittags, abends; ohne Zeitangabe („irgendwann“) am Ende.
+- Innerhalb einer Tagesspalte stehen die Einträge in der Reihenfolge des Tages: möglichst früh, vormittags, feste Uhrzeiten an ihrer Stelle, nachmittags, abends; ohne Zeitangabe („irgendwann“) am Ende. In „Möglichst bald“ zählt die Frist: die früheste zuerst, Einträge ohne Frist am Ende.
+- **Antippen einer Karte** zeigt zuerst eine ruhige Leseansicht nur mit den ausgefüllten Angaben; das Formular mit allen Feldern öffnet sich erst über „Bearbeiten“.
 
 ## Der Eintrag
 
@@ -43,22 +44,23 @@ Jeder Eintrag hat dieselben festen Felder, dazu die Zusatzfelder des Events.
 | Feld | Auf der Karte | Bemerkung |
 |---|---|---|
 | Titel | ja | Pflicht |
-| Tag | Spalte | ein Tag des Events oder „Vorher“ |
-| Zeit | ja | entweder Uhrzeit mit Dauer oder eine grobe Tageszeit: möglichst früh, vormittags, nachmittags, abends, irgendwann |
+| Tag | Spalte | ein Tag des Events oder „Möglichst bald“ |
+| Zeit | ja | entweder Uhrzeit mit Dauer oder eine grobe Tageszeit: möglichst früh, vormittags, nachmittags, abends, irgendwann; entfällt in „Möglichst bald“ |
 | Zuständige | ja | keine, eine oder mehrere Personen; „alle“ ist möglich |
-| Art | Farbe | z. B. Programm, Essen, Einkauf, Aufgabe; je Event frei benennbar |
+| Art | Emoji vor dem Titel | z. B. Programm, Essen, Einkauf, Aufgabe; je Event frei benennbar |
+| Emoji | vor dem Titel | freiwillig; ersetzt bei diesem Eintrag das Emoji der Art, auch im Kalender |
 | Erledigt | Haken | jeder Eintrag ist abhakbar, auch Termine |
 | Ort | nein | |
 | Notiz | nein | |
 | Unterpunkte | Zähler (2/5) | kleine Liste zum Abhaken, z. B. Einkaufsliste |
-| Frist | ja, in „Vorher“ | nur für Einträge in der Spalte „Vorher“ |
+| Frist | ja, in „Möglichst bald“ | freiwillig, nur für Einträge in der Spalte „Möglichst bald“ („spätestens bis“) |
 | Zusatzfelder | einstellbar | je Event eigene Felder (z. B. „Kosten“, „Wer bringt mit“); je Feld ist festgelegt, ob es auf der Karte steht |
 
 Eine Uhrzeit hat immer eine Dauer (Vorgabe eine Stunde), weil der Kalendereintrag sie braucht.
 
 ## Arten
 
-Eine Art gehört zum Event und legt fest: Bezeichnung, Farbe und ob ihre Einträge im Kalender erscheinen.
+Eine Art gehört zum Event und legt fest: Bezeichnung, Emoji und ob ihre Einträge im Kalender erscheinen. Arten haben keine Farbe (Entscheidung des Product Owners: das Board soll ruhig bleiben).
 Ein neues Event bringt einen kleinen Satz üblicher Arten mit, der sich ändern lässt.
 
 ## Kalender
@@ -66,13 +68,15 @@ Ein neues Event bringt einen kleinen Satz üblicher Arten mit, der sich ändern 
 - Jede Person kann den Kalender des Events in ihrer Kalender-App abonnieren und wählt dabei: alles oder nur meins (Einträge, für die sie zuständig ist, und Einträge für alle).
 - Im Abo stehen nur Einträge der Arten, die für den Kalender freigegeben sind.
 - Einträge mit Uhrzeit stehen mit Beginn und Dauer im Kalender, Einträge mit grober Tageszeit als ganztägige Termine mit der Angabe im Titel.
+- Das Emoji des Eintrags (das eigene, sonst das der Art) steht im Kalender vor dem Titel.
+- Einträge aus „Möglichst bald“ erscheinen im Kalender nur, wenn sie eine Frist haben: als ganztägiger Termin am Tag der Frist.
 - Änderungen im Planer ersetzen den Kalendereintrag, statt ihn zu verdoppeln.
 
 ## Erste Version: Umfang
 
 Dabei:
 
-- Board mit Tages-Spalten, Spalte „Vorher“, Ansichten, Filter, Ziehen, Abhaken
+- Board mit Tages-Spalten, Spalte „Möglichst bald“, Ansichten, Filter, Ziehen, Abhaken
 - Einträge mit allen Feldern oben, Unterpunkten und Zusatzfeldern
 - Konnektor für die Claude-App mit vollem Umfang (lesen, anlegen, ändern, abhaken, Events, Personen, Arten, Zusatzfelder)
 - Kalender-Abo je Person
