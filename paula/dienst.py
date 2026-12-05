@@ -11,7 +11,7 @@ from pathlib import Path
 
 from aiohttp import web
 
-from . import texte
+from . import konnektor, texte
 from .einstellungen import Einstellungen
 from .regeln import Fehler
 from .speicher import Planer
@@ -82,6 +82,11 @@ def _event(anfrage: web.Request) -> tuple[Planer, int]:
         except Fehler:
             pass  # Die Person wurde inzwischen entfernt: weiter ohne Namen.
     return planer, event_id
+
+
+def _wurzel(anfrage: web.Request) -> str:
+    """Öffentliche Adresse der Instanz (aus den Einstellungen, sonst die des Aufrufs)."""
+    return anfrage.app[EINSTELLUNGEN].adresse or f"{anfrage.scheme}://{anfrage.host}"
 
 
 def _antwort(planer: Planer, event_id: int, status: int = 200, **inhalt) -> web.Response:
@@ -172,7 +177,7 @@ async def adressen(anfrage):
     """Persönliche Adressen für Konnektor und Kalender-Abo, gebaut aus der Adresse der Instanz."""
     planer, event_id = _event(anfrage)
     schluessel = planer.adressen(event_id, _nummer(anfrage, "id"))
-    wurzel = anfrage.app[EINSTELLUNGEN].adresse or f"{anfrage.scheme}://{anfrage.host}"
+    wurzel = _wurzel(anfrage)
     return web.json_response({
         "konnektor": f"{wurzel}/mcp/{schluessel['verbindung']}",
         "kalender_alles": f"{wurzel}/kalender/{schluessel['kalender']}/alles.ics",
@@ -213,6 +218,24 @@ async def unterpunkt_setzen(anfrage):
     return _antwort(planer, event_id, eintrag=eintrag)
 
 
+async def mcp(anfrage):
+    """Der Konnektor für die Claude-App: eine Nachricht (JSON-RPC) hinein, eine Antwort heraus (`konnektor.py`).
+
+    Der Schlüssel in der Adresse sagt, wer spricht; ein unbekannter bekommt 404 wie jede andere unbekannte Adresse.
+    """
+    zugang = konnektor.zugang(_planer(anfrage), anfrage.match_info["schluessel"],
+                              anfrage.app[EINSTELLUNGEN].betreiber_schluessel, _wurzel(anfrage))
+    anfrage[SPRACHE] = zugang.sprache
+    try:
+        nachricht = await anfrage.json()
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        raise Fehler("eingabe") from None
+    antwort = konnektor.antwort(zugang, nachricht)
+    if antwort is None:
+        return web.Response(status=202)  # Mitteilung ohne Kennung: angenommen, nichts zu sagen
+    return web.json_response(antwort, headers={"Cache-Control": "no-store"})
+
+
 def app_bauen(einstellungen: Einstellungen, planer: Planer | None = None) -> web.Application:
     app = web.Application(middlewares=[_fehler], client_max_size=256 * 1024)
     app[EINSTELLUNGEN] = einstellungen
@@ -247,4 +270,5 @@ def app_bauen(einstellungen: Einstellungen, planer: Planer | None = None) -> web
         r.add_delete(f"{e}/{pfad}/{{id}}", weg)
     r.add_post(e + "/eintraege/schnell", schnelleingabe)
     r.add_patch(e + "/eintraege/{id}/unterpunkte/{punkt}", unterpunkt_setzen)
+    r.add_post("/mcp/{schluessel}", mcp)
     return app

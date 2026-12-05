@@ -1,0 +1,333 @@
+"""Der Konnektor für die Claude-App, geprüft über den echten HTTP-Weg des Dienstes. Alle Daten sind erfunden."""
+import re
+
+import pytest
+
+from paula import konnektor, texte
+from paula.dienst import app_bauen
+from paula.einstellungen import Einstellungen
+from tests import beispiel
+
+BETREIBER = "betreiber-geheim"
+T1, T2, T3 = "2026-12-23", "2026-12-24", "2026-12-25"
+
+
+class Gespraech:
+    """Spricht wie die Claude-App mit dem Konnektor einer Adresse."""
+
+    def __init__(self, dienst, schluessel):
+        self.dienst, self.pfad, self.zaehler = dienst, "/mcp/" + schluessel, 0
+
+    async def frage(self, methode, /, **params):
+        self.zaehler += 1
+        antwort = await self.dienst.post(self.pfad, json={"jsonrpc": "2.0", "id": self.zaehler, "method": methode, "params": params})
+        assert antwort.status == 200
+        daten = await antwort.json()
+        assert daten["jsonrpc"] == "2.0" and daten["id"] == self.zaehler
+        return daten
+
+    async def ruf(self, name, /, fehler=False, **angaben):
+        ergebnis = (await self.frage("tools/call", name=name, arguments=angaben))["result"]
+        assert ergebnis["isError"] is fehler, ergebnis
+        return ergebnis["content"][0]["text"]
+
+
+@pytest.fixture
+async def dienst(aiohttp_client, planer):
+    einstellungen = Einstellungen(daten=":memory:", adresse="https://paula.example", betreiber_schluessel=BETREIBER)
+    return await aiohttp_client(app_bauen(einstellungen, planer))
+
+
+@pytest.fixture
+def fest(planer):
+    """Das Beispiel-Event (Weihnachtstage, vier Personen): Event, Personen nach Namen, Einträge nach Titel."""
+    daten = beispiel.anlegen(planer)
+    daten["nr"] = daten["event"]["id"]
+    daten["eintrag"] = lambda titel: next(e for e in planer.eintraege(daten["nr"]) if e["titel"] == titel)
+    return daten
+
+
+@pytest.fixture
+def ida(dienst, planer, fest):
+    return Gespraech(dienst, planer.adressen(fest["nr"], fest["personen"]["Ida"])["verbindung"])
+
+
+@pytest.fixture
+def betreiber(dienst):
+    return Gespraech(dienst, BETREIBER)
+
+
+# ---- Kataloge ----------------------------------------------------------------------------------------------------
+
+def test_jedes_werkzeug_ist_in_beiden_sprachen_beschrieben():
+    for sprache, katalog in texte.KATALOGE.items():
+        for betreiber, liste in ((False, konnektor.WERKZEUGE), (True, konnektor.BETREIBER_WERKZEUGE)):
+            werkzeuge = konnektor.werkzeuge(sprache, betreiber)
+            namen = [w["name"] for w in werkzeuge]
+            assert len(namen) == len(liste) == len(set(namen))
+            for (intern, angaben, pflicht, _), w in zip(liste, werkzeuge):
+                assert re.fullmatch(r"[a-z0-9_]{1,64}", w["name"])
+                assert w["title"] and len(w["description"]) > 20
+                eigenschaften = w["inputSchema"]["properties"]
+                assert len(eigenschaften) == len(angaben)  # keine zwei Angaben mit demselben Namen
+                assert all(re.fullmatch(r"[a-z0-9_]{1,64}", a) and e["description"] for a, e in eigenschaften.items())
+                assert set(w["inputSchema"]["required"]) <= set(eigenschaften) and len(w["inputSchema"]["required"]) == len(pflicht)
+        # Nichts im Katalog, das kein Werkzeug und keine Angabe (mehr) braucht.
+        bekannt = {n for n, *_ in konnektor.WERKZEUGE + konnektor.BETREIBER_WERKZEUGE}
+        for schluessel in katalog:
+            teile = schluessel.split(".")
+            if teile[:2] == ["konnektor", "werkzeug"]:
+                assert teile[2] in bekannt and teile[3] in ("name", "titel", "text")
+            if teile[:2] == ["konnektor", "angabe"]:
+                assert teile[2] in konnektor.ANGABEN and teile[3] in ("name", "text")
+    assert all(a in konnektor.ANGABEN for _, angaben, *_ in konnektor.WERKZEUGE + konnektor.BETREIBER_WERKZEUGE for a in angaben)
+
+
+# ---- Zugang und Protokoll ----------------------------------------------------------------------------------------
+
+async def test_unbekannter_schluessel_bekommt_keinen_zugang(dienst, fest):
+    for schluessel in ("gibt-es-nicht", fest["event"]["schluessel"]):  # auch der Link des Events öffnet den Konnektor nicht
+        antwort = await dienst.post("/mcp/" + schluessel, json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+        assert antwort.status == 404 and (await antwort.json())["fehler"] == "unbekannt"
+    assert (await dienst.get("/mcp/gibt-es-nicht")).status == 405
+
+
+async def test_ohne_betreiber_schluessel_gibt_es_keinen_betreiber_konnektor(aiohttp_client, planer):
+    offen = await aiohttp_client(app_bauen(Einstellungen(daten=":memory:"), planer))
+    for schluessel in ("x", BETREIBER):
+        assert (await offen.post("/mcp/" + schluessel, json={"jsonrpc": "2.0", "id": 1, "method": "ping"})).status == 404
+
+
+async def test_adresse_der_web_app_fuehrt_zum_konnektor(dienst, fest):
+    kopf = {"X-Paula-Person": str(fest["personen"]["Tom"])}
+    pfad = f"/api/e/{fest['event']['schluessel']}/personen/{fest['personen']['Tom']}/adressen"
+    adresse = (await (await dienst.get(pfad, headers=kopf)).json())["konnektor"]
+    assert adresse.startswith("https://paula.example/mcp/")
+    tom = Gespraech(dienst, adresse.rsplit("/", 1)[1])
+    assert "es spricht Tom." in (await tom.frage("initialize", protocolVersion="2025-06-18"))["result"]["instructions"]
+
+
+async def test_anmeldung_sagt_wer_spricht(ida):
+    ergebnis = (await ida.frage("initialize", protocolVersion="2025-06-18", capabilities={}))["result"]
+    assert ergebnis["protocolVersion"] == "2025-06-18" and ergebnis["capabilities"] == {"tools": {}}
+    assert ergebnis["serverInfo"]["title"] == "Paula plant"
+    assert "„Weihnachtstage“" in ergebnis["instructions"] and "es spricht Ida" in ergebnis["instructions"]
+    assert "plan_lesen" in ergebnis["instructions"]
+    assert (await ida.frage("initialize", protocolVersion="1999-01-01"))["result"]["protocolVersion"] == konnektor.PROTOKOLLE[0]
+    assert (await ida.frage("ping"))["result"] == {}
+    # Mitteilungen ohne Kennung bekommen keine Antwort, Unbekanntes eine Fehlermeldung des Protokolls.
+    antwort = await ida.dienst.post(ida.pfad, json={"jsonrpc": "2.0", "method": "notifications/initialized"})
+    assert antwort.status == 202 and await antwort.text() == ""
+    assert (await ida.frage("resources/list"))["error"]["code"] == -32601
+    assert (await ida.frage("tools/call", name="gibt_es_nicht", arguments={}))["error"]["code"] == -32602
+    assert (await (await ida.dienst.post(ida.pfad, json=[1])).json())["error"]["code"] == -32600
+    kaputt = await ida.dienst.post(ida.pfad, data="{", headers={"Content-Type": "application/json"})
+    assert kaputt.status == 400
+
+
+async def test_werkzeugliste_in_der_sprache_der_person(ida, betreiber, planer, fest):
+    namen = [w["name"] for w in (await ida.frage("tools/list"))["result"]["tools"]]
+    assert len(namen) == len(konnektor.WERKZEUGE) and "plan_lesen" in namen and "event_anlegen" not in namen
+    planer.person_aendern(fest["nr"], fest["personen"]["Ida"], {"sprache": "en"})
+    werkzeuge = {w["name"]: w for w in (await ida.frage("tools/list"))["result"]["tools"]}
+    assert "read_plan" in werkzeuge and "part_of_day" in werkzeuge["add_entry"]["inputSchema"]["properties"]
+    assert werkzeuge["add_entry"]["inputSchema"]["properties"]["part_of_day"]["enum"][0] == "early"
+    assert werkzeuge["delete_entry"]["annotations"] == {"readOnlyHint": False, "destructiveHint": True}
+    assert "You are talking to Ida" in await ida.ruf("read_plan")
+    assert "Es spricht" not in await ida.ruf("plan_lesen")  # die deutschen Namen gelten weiter, die Antwort ist englisch
+    assert [w["name"] for w in (await betreiber.frage("tools/list"))["result"]["tools"]] == [
+        "events_ansehen", "event_anlegen", "event_aendern", "event_loeschen"]
+
+
+# ---- Lesen -------------------------------------------------------------------------------------------------------
+
+async def test_plan_lesen(ida, planer, fest):
+    plan = await ida.ruf("plan_lesen")
+    assert plan.startswith("Weihnachtstage, 2026-12-23 bis 2026-12-27. Es spricht Ida.")
+    assert plan.index("\nMöglichst bald\n") < plan.index("\nMittwoch, 2026-12-23\n") < plan.index("\nSonntag, 2026-12-27\n")
+    gans = fest["eintrag"]("Gans in den Ofen")
+    zeile = next(z for z in plan.splitlines() if "Gans in den Ofen" in z)
+    assert zeile.startswith(f"#{gans['id']} ○ 10:00–14:00 ") and zeile.endswith(" Gans in den Ofen (Essen; Karl; 1/3)")
+    assert next(z for z in plan.splitlines() if "Leergut" in z).split(" ")[2] != "irgendwann"  # „irgendwann“ steht nicht in der Zeile
+    tag = await ida.ruf("plan_lesen", tag=T3)
+    assert "Freitag, 2026-12-25" in tag and "Festessen" in tag and "Brunch" not in tag and "Möglichst bald" not in tag
+    assert tag.index("Gans in den Ofen") < tag.index("Festessen") < tag.index("Spieleabend") < tag.index("Abwasch")
+    assert "(Programm; alle)" in next(z for z in tag.splitlines() if "Festessen" in z)
+    bald = await ida.ruf("plan_lesen", tag="bald")
+    assert "Möglichst bald" in bald and "Festessen" not in bald
+    meins = await ida.ruf("plan_lesen", nur_meins=True)
+    assert "Rotkohl und Klöße" in meins and "Festessen" in meins and "Abwasch" not in meins
+    for e in planer.eintraege(fest["nr"]):
+        if e["tag"] == T3:
+            planer.eintrag_aendern(fest["nr"], e["id"], {"erledigt": True})
+    assert "✓" in await ida.ruf("plan_lesen", tag=T3)
+    assert (await ida.ruf("plan_lesen", tag=T3, nur_offen=True)).endswith("Freitag, 2026-12-25\nNichts eingetragen.")
+    assert await ida.ruf("plan_lesen", fehler=True, tag="2027-01-01") == "Dieser Tag gehört nicht zum Event."
+    assert await ida.ruf("plan_lesen", fehler=True, tag="morgen") == "Das Datum ist ungültig."
+    assert await ida.ruf("plan_lesen", fehler=True, unbekannt=1) == "Die Angaben konnten nicht gelesen werden."
+
+
+async def test_frist_steht_am_tag_als_hinweis(ida):
+    await ida.ruf("eintrag_anlegen", titel="Baum schmücken", frist=T2)
+    tag = await ida.ruf("plan_lesen", tag=T2)
+    assert "Frist an diesem Tag, noch offen:\n#" in tag and "spätestens Donnerstag, 2026-12-24 Baum schmücken" in tag
+
+
+async def test_eintrag_lesen_und_event_ansehen(ida, fest):
+    gans = await ida.ruf("eintrag_lesen", nummer=fest["eintrag"]("Gans in den Ofen")["id"])
+    assert "Wann: Freitag, 2026-12-25, 10:00–14:00" in gans and "Art: Essen" in gans and "Zuständig: Karl" in gans
+    assert "Unterpunkte:\n  1. ✓ Füllen\n  2. ○ Zunähen\n  3. ○ Alle 30 Minuten begießen" in gans
+    assert "Kosten: 25 €" in await ida.ruf("eintrag_lesen", nummer=fest["eintrag"]("Brunch")["id"])
+    assert await ida.ruf("eintrag_lesen", fehler=True, nummer=99999) == "Das gibt es nicht (mehr)."
+    assert await ida.ruf("eintrag_lesen", fehler=True) == "Die Angaben konnten nicht gelesen werden."
+    event = await ida.ruf("event_ansehen")
+    assert "Personen: Ida, Karl, Tom, Lea" in event and "Essen (im Kalender)" in event
+    assert "Die Schnelleingabe vergibt: Aufgabe" in event and "- Kosten (steht auf der Karte)" in event and "- Wer bringt mit\n" in event + "\n"
+
+
+# ---- Einträge ----------------------------------------------------------------------------------------------------
+
+async def test_eintrag_anlegen_mit_namen_statt_nummern(ida, planer, fest):
+    text = await ida.ruf("eintrag_anlegen", titel="Plätzchen backen", tag=T1, uhrzeit="15:00", dauer=90, zustaendig=["tom", "Lea"],
+                         art="essen", ort="Küche", notiz="Rezept von Oma", unterpunkte=["Teig", "Ausstechen"],
+                         zusatzfelder={"Kosten": "12 €"})
+    assert text.startswith("Angelegt:\n#") and "Wann: Mittwoch, 2026-12-23, 15:00–16:30" in text
+    assert "Zuständig: Tom, Lea" in text and "Kosten: 12 €" in text and "  2. ○ Ausstechen" in text
+    e = fest["eintrag"]("Plätzchen backen")
+    assert e["zeit"] == {"art": "uhrzeit", "beginn": "15:00", "dauer": 90} and e["ort"] == "Küche"
+    assert e["zustaendig"] == sorted([fest["personen"]["Tom"], fest["personen"]["Lea"]])
+    grob = await ida.ruf("eintrag_anlegen", titel="Spaziergang", tag=T2, tageszeit="nachmittag", alle=True)
+    assert "Wann: Donnerstag, 2026-12-24, nachmittags" in grob and "Zuständig: alle" in grob
+    bald = await ida.ruf("eintrag_anlegen", titel="Geschenke einpacken", frist="2026-12-20")
+    assert "Wann: Möglichst bald, spätestens Sonntag, 2026-12-20" in bald
+    for angaben, meldung in (
+        ({"titel": "X", "zustaendig": ["Unbekannt"]}, "Diese Person gehört nicht zum Event."),
+        ({"titel": "X", "art": "Gibt es nicht"}, "Diese Art gibt es in diesem Event nicht."),
+        ({"titel": "X", "zusatzfelder": {"Farbe": "rot"}}, "Dieses Zusatzfeld gibt es in diesem Event nicht."),
+        ({"titel": "X", "tag": T1, "uhrzeit": "15:00", "tageszeit": "abend"}, "Die Zeitangabe ist ungültig."),
+        ({"titel": "X", "tag": T1, "tageszeit": "mittags"}, "Die Zeitangabe ist ungültig."),
+        ({"titel": "X", "tag": T1, "uhrzeit": "25:00"}, "Die Uhrzeit ist ungültig."),
+        ({"titel": " "}, "Bitte einen Titel angeben."),
+        ({"titel": "X", "tag": "2027-01-01"}, "Dieser Tag gehört nicht zum Event."),
+    ):
+        assert await ida.ruf("eintrag_anlegen", fehler=True, **angaben) == meldung
+
+
+async def test_schnelleingabe(ida, fest):
+    text = await ida.ruf("schnelleingabe", text="15:00 Kaffee", tag=T2)
+    assert "Wann: Donnerstag, 2026-12-24, 15:00–16:00" in text and "Art: Aufgabe" in text and "Zuständig: Ida" in text
+    assert fest["eintrag"]("Kaffee")["zustaendig"] == [fest["personen"]["Ida"]]
+    assert "Wann: Möglichst bald" in await ida.ruf("schnelleingabe", text="Kerzen kaufen")
+    assert "Wann: Möglichst bald" in await ida.ruf("schnelleingabe", text="Servietten kaufen", tag="bald")
+    assert await ida.ruf("schnelleingabe", fehler=True, text="") == "Bitte einen Titel angeben."
+
+
+async def test_eintrag_aendern_und_verschieben(ida, planer, fest):
+    nummer = fest["eintrag"]("Gans in den Ofen")["id"]
+    text = await ida.ruf("eintrag_aendern", nummer=nummer, titel="Gans braten", uhrzeit="11:00", zustaendig=["Ida", "Karl"],
+                         unterpunkte=["Füllen", "Begießen"], zusatzfelder={"Kosten": "40 €"})
+    assert text.startswith("Geändert:") and "11:00–15:00" in text  # die Dauer bleibt
+    assert "  1. ✓ Füllen\n  2. ○ Begießen" in text and "Zuständig: Ida, Karl" in text and "Kosten: 40 €" in text
+    assert "11:00–11:30" in await ida.ruf("eintrag_aendern", nummer=nummer, dauer=30)
+    assert "möglichst früh" in await ida.ruf("eintrag_aendern", nummer=nummer, tageszeit="früh")
+    assert await ida.ruf("eintrag_aendern", fehler=True, nummer=nummer, dauer=30) == "Die Zeitangabe ist ungültig."
+    verschoben = await ida.ruf("eintrag_aendern", nummer=nummer, tag=T2)
+    assert "Wann: Donnerstag, 2026-12-24, möglichst früh" in verschoben
+    bald = await ida.ruf("eintrag_aendern", nummer=nummer, tag="bald", frist=T1, art="", zusatzfelder={"Kosten": ""})
+    assert "Wann: Möglichst bald, spätestens Mittwoch, 2026-12-23" in bald and "Art:" not in bald and "Kosten" not in bald
+    assert "spätestens" not in await ida.ruf("eintrag_aendern", nummer=nummer, frist="")
+    e = planer.eintrag_lesen(fest["nr"], nummer)
+    assert e["titel"] == "Gans braten" and e["tag"] is None and e["art"] is None and [p["erledigt"] for p in e["unterpunkte"]] == [True, False]
+    assert await ida.ruf("eintrag_aendern", fehler=True, nummer="1") == "Die Angaben konnten nicht gelesen werden."
+
+
+async def test_abhaken_und_unterpunkte(ida, planer, fest):
+    nummer = fest["eintrag"]("Gans in den Ofen")["id"]
+    assert (await ida.ruf("eintrag_abhaken", nummer=nummer)).startswith(f"Abgehakt:\n#{nummer} ✓")
+    assert planer.eintrag_lesen(fest["nr"], nummer)["erledigt"]
+    assert (await ida.ruf("eintrag_abhaken", nummer=nummer, erledigt=False)).startswith(f"Wieder offen:\n#{nummer} ○")
+    assert "  2. ✓ Zunähen" in await ida.ruf("unterpunkt_abhaken", nummer=nummer, unterpunkt=2)
+    assert "  3. ✓ Alle 30 Minuten begießen" in await ida.ruf("unterpunkt_abhaken", nummer=nummer, unterpunkt="alle 30 minuten begießen")
+    assert "  1. ○ Füllen" in await ida.ruf("unterpunkt_abhaken", nummer=nummer, unterpunkt=1, erledigt=False)
+    assert [p["erledigt"] for p in planer.eintrag_lesen(fest["nr"], nummer)["unterpunkte"]] == [False, True, True]
+    assert await ida.ruf("unterpunkt_abhaken", fehler=True, nummer=nummer, unterpunkt=9) == "Das gibt es nicht (mehr)."
+    assert await ida.ruf("unterpunkt_abhaken", fehler=True, nummer=nummer, unterpunkt="Salzen") == "Das gibt es nicht (mehr)."
+
+
+async def test_eintrag_loeschen(ida, planer, fest):
+    nummer = fest["eintrag"]("Abwasch")["id"]
+    stand = planer.stand_nummer(fest["nr"])
+    assert await ida.ruf("eintrag_loeschen", nummer=nummer) == "Gelöscht: Abwasch"
+    assert planer.stand_nummer(fest["nr"]) == stand + 1  # die Web-App der anderen bemerkt die Änderung
+    assert await ida.ruf("eintrag_loeschen", fehler=True, nummer=nummer) == "Das gibt es nicht (mehr)."
+
+
+# ---- Personen, Arten, Zusatzfelder, Einstellungen ----------------------------------------------------------------
+
+async def test_personen_verwalten(ida, planer, fest):
+    assert await ida.ruf("person_hinzufuegen", name="Greta", sprache="en") == "Angelegt: Greta"
+    assert await ida.ruf("person_aendern", person="greta", name="Tante Greta", sprache="de") == "Geändert: Tante Greta"
+    assert [(p["name"], p["sprache"]) for p in planer.personen(fest["nr"])][-1] == ("Tante Greta", "de")
+    assert await ida.ruf("person_hinzufuegen", fehler=True, name="Karl") == "Diesen Namen gibt es in diesem Event schon."
+    assert await ida.ruf("person_entfernen", person="Tante Greta") == "Entfernt: Tante Greta"
+    assert await ida.ruf("person_entfernen", fehler=True, person="Tante Greta") == "Diese Person gehört nicht zum Event."
+
+
+async def test_wer_entfernt_wurde_hat_keinen_zugang_mehr(ida, dienst, planer, fest):
+    tom = Gespraech(dienst, planer.adressen(fest["nr"], fest["personen"]["Tom"])["verbindung"])
+    assert await ida.ruf("person_entfernen", person="Tom") == "Entfernt: Tom"
+    assert (await dienst.post(tom.pfad, json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"})).status == 404
+
+
+async def test_arten_verwalten(ida, planer, fest):
+    assert await ida.ruf("art_anlegen", bezeichnung="Ausflug", emoji="🥾", im_kalender=False, fuer_schnelleingabe=True) == "Angelegt: Ausflug"
+    ausflug = planer.arten(fest["nr"])[-1]
+    assert (ausflug["emoji"], ausflug["im_kalender"]) == ("🥾", False) and planer.event_lesen(fest["nr"])["schnell_art"] == ausflug["id"]
+    assert await ida.ruf("art_aendern", art="ausflug", bezeichnung="Unterwegs", im_kalender=True, fuer_schnelleingabe=False) == "Geändert: Unterwegs"
+    assert planer.arten(fest["nr"])[-1]["im_kalender"] and planer.event_lesen(fest["nr"])["schnell_art"] is None
+    assert await ida.ruf("art_aendern", art="Essen", fuer_schnelleingabe=True) == "Geändert: Essen"
+    assert "Die Schnelleingabe vergibt: Essen" in await ida.ruf("event_ansehen")
+    assert await ida.ruf("art_anlegen", fehler=True, bezeichnung="essen") == "Diese Bezeichnung gibt es in diesem Event schon."
+    assert await ida.ruf("art_loeschen", art="Unterwegs") == "Gelöscht: Unterwegs"
+    assert await ida.ruf("art_loeschen", fehler=True, art="Unterwegs") == "Diese Art gibt es in diesem Event nicht."
+
+
+async def test_zusatzfelder_verwalten(ida, planer, fest):
+    assert await ida.ruf("zusatzfeld_anlegen", bezeichnung="Dauer der Fahrt", auf_karte=True) == "Angelegt: Dauer der Fahrt"
+    assert await ida.ruf("zusatzfeld_aendern", zusatzfeld="dauer der fahrt", bezeichnung="Fahrzeit", auf_karte=False) == "Geändert: Fahrzeit"
+    assert planer.felder(fest["nr"])[-1] == {"id": planer.felder(fest["nr"])[-1]["id"], "bezeichnung": "Fahrzeit", "auf_karte": False}
+    assert await ida.ruf("zusatzfeld_loeschen", zusatzfeld="Kosten") == "Gelöscht: Kosten"
+    assert fest["eintrag"]("Brunch")["zusatz"] == {}
+    assert await ida.ruf("zusatzfeld_loeschen", fehler=True, zusatzfeld="Kosten") == "Dieses Zusatzfeld gibt es in diesem Event nicht."
+
+
+async def test_meine_einstellungen(ida, planer, fest):
+    text = await ida.ruf("meine_einstellungen")
+    kalender = planer.adressen(fest["nr"], fest["personen"]["Ida"])["kalender"]
+    assert text.startswith("Name: Ida\nSprache: Deutsch\n") and f"https://paula.example/kalender/{kalender}/meins.ics" in text
+    geaendert = await ida.ruf("meine_einstellungen", sprache="en", erinnerung_frist=False, name="Ida B.")
+    assert geaendert.startswith("Name: Ida B.\nLanguage: English\n") and "getting close: off" in geaendert
+    person = planer.person_lesen(fest["nr"], fest["personen"]["Ida"])
+    assert (person["sprache"], person["erinnerung_frist"], person["erinnerung_eintrag"]) == ("en", False, True)
+    assert await ida.ruf("my_settings", fehler=True, language="fr") == "This language does not exist."
+
+
+# ---- Betreiber ---------------------------------------------------------------------------------------------------
+
+async def test_betreiber_verwaltet_events(betreiber, planer):
+    assert "Konnektor des Betreibers" in (await betreiber.frage("initialize"))["result"]["instructions"]
+    assert await betreiber.ruf("events_ansehen") == "Noch kein Event angelegt."
+    text = await betreiber.ruf("event_anlegen", titel="Sommerfest", erster_tag="2027-07-02", letzter_tag="2027-07-04", personen=["Mia", "Jon"])
+    event = planer.events()[0]
+    assert text == f"Angelegt:\n#{event['id']} Sommerfest, 2027-07-02 bis 2027-07-04\nPersonen: Mia, Jon\nLink für alle: https://paula.example/e/{event['schluessel']}"
+    assert "Gartenfest, 2027-07-02 bis 2027-07-03" in await betreiber.ruf("event_aendern", event=event["id"], titel="Gartenfest", letzter_tag="2027-07-03")
+    assert "Gartenfest" in await betreiber.ruf("events_ansehen")
+    assert await betreiber.ruf("event_anlegen", fehler=True, titel="X", erster_tag="2027-07-02", letzter_tag="2027-07-01") == "Der letzte Tag darf nicht vor dem ersten liegen."
+    assert await betreiber.ruf("event_loeschen", event=event["id"]) == "Gelöscht: Gartenfest"
+    assert await betreiber.ruf("event_loeschen", fehler=True, event=event["id"]) == "Das gibt es nicht (mehr)."
+    # Werkzeuge einer Person gibt es beim Betreiber nicht, und umgekehrt.
+    assert (await betreiber.frage("tools/call", name="plan_lesen", arguments={}))["error"]["code"] == -32602
+
+
+async def test_person_kann_keine_events_verwalten(ida):
+    assert (await ida.frage("tools/call", name="event_loeschen", arguments={"event": 1}))["error"]["code"] == -32602

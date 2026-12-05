@@ -1,0 +1,543 @@
+"""Der Konnektor für die Claude-App (MCP über HTTP): die zweite Tür neben der Web-App.
+
+Jede Person hat eine eigene Verbindungsadresse (`/mcp/<Verbindungsschlüssel>`); daran erkennt der Planer Event und
+Person. Unter dem Schlüssel des Betreibers antwortet stattdessen der Betreiber-Konnektor (Events anlegen, ändern,
+löschen). Die Werkzeuge rufen dieselben Methoden von `Planer` auf wie die Web-Schnittstelle; hier wird nur übersetzt:
+Namen statt Nummern hinein, kurzer Text heraus. Alle Namen, Beschreibungen und Ausgaben stehen im Textkatalog
+(`konnektor.…`), in der Sprache der Person.
+"""
+from __future__ import annotations
+
+import hmac
+from dataclasses import dataclass
+from datetime import date
+
+from . import regeln, texte
+from .regeln import Fehler
+from .speicher import Planer
+
+PROTOKOLLE = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
+VERSION = "1"
+
+# Angaben der Werkzeuge (interner Name → Form). Name und Beschreibung je Sprache: konnektor.angabe.<name>.name/.text
+_TEXT = {"type": "string"}
+_JA_NEIN = {"type": "boolean"}
+_ZAHL = {"type": "integer"}
+_NAMEN = {"type": "array", "items": {"type": "string"}}
+ANGABEN = {
+    "nummer": _ZAHL, "titel": _TEXT, "tag": _TEXT, "welcher_tag": _TEXT, "uhrzeit": _TEXT, "dauer": _ZAHL,
+    "tageszeit": _TEXT, "frist": _TEXT, "zustaendig": _NAMEN, "alle": _JA_NEIN, "art": _TEXT, "emoji": _TEXT,
+    "ort": _TEXT, "notiz": _TEXT, "unterpunkte": _NAMEN, "zusatz": {"type": "object", "additionalProperties": _TEXT},
+    "erledigt": _JA_NEIN, "text": _TEXT, "nur_meins": _JA_NEIN, "nur_offen": _JA_NEIN,
+    "unterpunkt": {"type": ["integer", "string"]}, "person": _TEXT, "name": _TEXT,
+    "sprache": {"type": "string", "enum": list(regeln.SPRACHEN)}, "bezeichnung": _TEXT, "im_kalender": _JA_NEIN,
+    "schnelleingabe": _JA_NEIN, "feld": _TEXT, "auf_karte": _JA_NEIN, "erinnerung_eintrag": _JA_NEIN,
+    "erinnerung_frist": _JA_NEIN, "event": _ZAHL, "erster_tag": _TEXT, "letzter_tag": _TEXT, "personen": _NAMEN,
+}
+_EINTRAG = ["titel", "tag", "uhrzeit", "dauer", "tageszeit", "frist", "zustaendig", "alle", "art", "emoji", "ort",
+            "notiz", "unterpunkte", "zusatz"]
+# Werkzeuge: (interner Name, Angaben, Pflichtangaben, Wirkung). Texte je Sprache: konnektor.werkzeug.<name>.…
+WERKZEUGE = (
+    ("plan", ["welcher_tag", "nur_meins", "nur_offen"], [], "lesen"),
+    ("eintrag_lesen", ["nummer"], ["nummer"], "lesen"),
+    ("eintrag_anlegen", _EINTRAG, ["titel"], "aendern"),
+    ("schnelleingabe", ["text", "tag"], ["text"], "aendern"),
+    ("eintrag_aendern", ["nummer", *_EINTRAG, "erledigt"], ["nummer"], "aendern"),
+    ("eintrag_abhaken", ["nummer", "erledigt"], ["nummer"], "aendern"),
+    ("unterpunkt_abhaken", ["nummer", "unterpunkt", "erledigt"], ["nummer", "unterpunkt"], "aendern"),
+    ("eintrag_loeschen", ["nummer"], ["nummer"], "loeschen"),
+    ("uebersicht", [], [], "lesen"),
+    ("person_anlegen", ["name", "sprache"], ["name"], "aendern"),
+    ("person_aendern", ["person", "name", "sprache"], ["person"], "aendern"),
+    ("person_entfernen", ["person"], ["person"], "loeschen"),
+    ("art_anlegen", ["bezeichnung", "emoji", "im_kalender", "schnelleingabe"], ["bezeichnung"], "aendern"),
+    ("art_aendern", ["art", "bezeichnung", "emoji", "im_kalender", "schnelleingabe"], ["art"], "aendern"),
+    ("art_loeschen", ["art"], ["art"], "loeschen"),
+    ("feld_anlegen", ["bezeichnung", "auf_karte"], ["bezeichnung"], "aendern"),
+    ("feld_aendern", ["feld", "bezeichnung", "auf_karte"], ["feld"], "aendern"),
+    ("feld_loeschen", ["feld"], ["feld"], "loeschen"),
+    ("einstellungen", ["name", "sprache", "erinnerung_eintrag", "erinnerung_frist"], [], "aendern"),
+)
+BETREIBER_WERKZEUGE = (
+    ("events_lesen", [], [], "lesen"),
+    ("event_anlegen", ["titel", "erster_tag", "letzter_tag", "personen", "sprache"], ["titel", "erster_tag", "letzter_tag"], "aendern"),
+    ("event_aendern", ["event", "titel", "erster_tag", "letzter_tag"], ["event"], "aendern"),
+    ("event_loeschen", ["event"], ["event"], "loeschen"),
+)
+
+
+@dataclass
+class Zugang:
+    """Wer über den Konnektor spricht: eine Person eines Events oder der Betreiber (ohne Event)."""
+    planer: Planer
+    sprache: str
+    wurzel: str  # öffentliche Adresse der Instanz, für Links und Kalender-Adressen
+    event_id: int | None = None
+    person_id: int | None = None
+
+    @property
+    def betreiber(self) -> bool:
+        return self.event_id is None
+
+    def t(self, schluessel: str, /, **angaben) -> str:
+        return texte.text(self.sprache, "konnektor." + schluessel, **angaben)
+
+
+def zugang(planer: Planer, schluessel: str, betreiber_schluessel: str, wurzel: str) -> Zugang:
+    """Der Schlüssel aus der Adresse entscheidet; ein unbekannter bekommt keinen Zugang (`Fehler("unbekannt")`)."""
+    if betreiber_schluessel and hmac.compare_digest(schluessel.encode(), betreiber_schluessel.encode()):
+        return Zugang(planer, texte.VORGABE, wurzel)
+    event_id, person_id = planer.person_zu_verbindung(schluessel)
+    return Zugang(planer, planer.person_lesen(event_id, person_id)["sprache"], wurzel, event_id, person_id)
+
+
+# ---- Werkzeugliste in der Sprache der Person ---------------------------------------------------------------------
+
+def _k(sprache: str, schluessel: str) -> str:
+    return texte.text(sprache, "konnektor." + schluessel)
+
+
+def werkzeuge(sprache: str, betreiber: bool = False) -> list[dict]:
+    """Die Werkzeuge, wie die Claude-App sie sieht: Namen, Beschreibungen und Angaben aus dem Textkatalog."""
+    liste = []
+    for name, angaben, pflicht, wirkung in BETREIBER_WERKZEUGE if betreiber else WERKZEUGE:
+        eigenschaften = {}
+        for angabe in angaben:
+            form = dict(ANGABEN[angabe], description=_k(sprache, f"angabe.{angabe}.text"))
+            if angabe == "tageszeit":
+                form["enum"] = [_k(sprache, "wert." + w) for w in regeln.TAGESZEITEN]
+            eigenschaften[_k(sprache, f"angabe.{angabe}.name")] = form
+        liste.append({
+            "name": _k(sprache, f"werkzeug.{name}.name"),
+            "title": _k(sprache, f"werkzeug.{name}.titel"),
+            "description": _k(sprache, f"werkzeug.{name}.text"),
+            "inputSchema": {"type": "object", "properties": eigenschaften, "additionalProperties": False,
+                            "required": [_k(sprache, f"angabe.{a}.name") for a in pflicht]},
+            "annotations": {"readOnlyHint": wirkung == "lesen", "destructiveHint": wirkung == "loeschen"},
+        })
+    return liste
+
+
+def _intern(betreiber: bool, name, eingabe) -> tuple[str, dict]:
+    """Namen von Werkzeug und Angaben zurück in die internen; beide Sprachen gelten (die Person kann sie wechseln)."""
+    if eingabe is None:
+        eingabe = {}
+    if not isinstance(eingabe, dict):
+        raise Fehler("eingabe")
+    for intern, angaben, pflicht, _ in BETREIBER_WERKZEUGE if betreiber else WERKZEUGE:
+        if name not in {_k(s, f"werkzeug.{intern}.name") for s in texte.KATALOGE}:
+            continue
+        namen = {_k(s, f"angabe.{a}.name"): a for a in angaben for s in texte.KATALOGE}
+        if set(eingabe) - set(namen):
+            raise Fehler("eingabe")
+        werte = {namen[k]: v for k, v in eingabe.items()}
+        if any(a not in werte for a in pflicht):
+            raise Fehler("eingabe")
+        return intern, werte
+    raise LookupError(name)
+
+
+def _wort(schluessel: str, wert) -> bool:
+    """Ist `wert` das Wort des Katalogs für `konnektor.wert.<schluessel>` (in einer der Sprachen)?"""
+    return isinstance(wert, str) and wert.strip().casefold() in {_k(s, "wert." + schluessel).casefold() for s in texte.KATALOGE}
+
+
+# ---- Ausgabe: kurzer Text für das Gespräch -----------------------------------------------------------------------
+
+def _tag_text(z: Zugang, tag: str) -> str:
+    return z.t("aus.tag", wochentag=z.t(f"wochentag.{date.fromisoformat(tag).weekday()}"), tag=tag)
+
+
+def _zeit_text(z: Zugang, e: dict, kurz: bool = False) -> str:
+    """Uhrzeit von–bis, grobe Tageszeit oder Frist; in der kurzen Zeile bleibt „irgendwann“ weg."""
+    if e["tag"] is None:
+        return z.t("aus.frist", tag=_tag_text(z, e["frist"])) if e["frist"] else ""
+    zeit = e["zeit"]
+    if zeit["art"] == "uhrzeit":
+        ende = regeln.minuten(zeit["beginn"]) + zeit["dauer"]
+        return f"{zeit['beginn']}–{ende // 60 % 24:02d}:{ende % 60:02d}"
+    return "" if kurz and zeit["wert"] == "irgendwann" else texte.text(z.sprache, "tageszeit." + zeit["wert"])
+
+
+def _marke(erledigt: bool) -> str:
+    return "✓" if erledigt else "○"
+
+
+def _titel(s: dict, e: dict) -> str:
+    art = _eins(s["arten"], e["art"])
+    emoji = e["emoji"] or (art["emoji"] if art else "")
+    return f"{emoji} {e['titel']}" if emoji else e["titel"]
+
+
+def _eins(liste: list[dict], nummer) -> dict | None:
+    return next((d for d in liste if d["id"] == nummer), None)
+
+
+def _wer(z: Zugang, s: dict, e: dict) -> str:
+    if e["alle"]:
+        return z.t("aus.alle")
+    return ", ".join(p["name"] for p in s["personen"] if p["id"] in e["zustaendig"])
+
+
+def _zeile(z: Zugang, s: dict, e: dict) -> str:
+    """Ein Eintrag in einer Zeile, wie auf der Karte: Nummer, Haken, Zeit, Titel, das Wichtigste in Klammern."""
+    art = _eins(s["arten"], e["art"])
+    fertig = sum(p["erledigt"] for p in e["unterpunkte"])
+    klammer = [art["bezeichnung"] if art else "", _wer(z, s, e), e["ort"],
+               f"{fertig}/{len(e['unterpunkte'])}" if e["unterpunkte"] else ""]
+    klammer = "; ".join(k for k in klammer if k)
+    teile = [f"#{e['id']}", _marke(e["erledigt"]), _zeit_text(z, e, kurz=True), _titel(s, e), f"({klammer})" if klammer else ""]
+    return " ".join(t for t in teile if t)
+
+
+def _eintrag_text(z: Zugang, e: dict) -> str:
+    """Ein Eintrag mit allen ausgefüllten Angaben, wie die Leseansicht."""
+    s = z.planer.stand(z.event_id)
+    art = _eins(s["arten"], e["art"])
+    wann = z.t("aus.bald") if e["tag"] is None else _tag_text(z, e["tag"])
+    zeilen = [f"#{e['id']} {_marke(e['erledigt'])} {_titel(s, e)}",
+              z.t("aus.feld.tag", wert=", ".join(t for t in (wann, _zeit_text(z, e)) if t))]
+    for feld, wert in (("art", art["bezeichnung"] if art else ""), ("zustaendig", _wer(z, s, e)), ("ort", e["ort"]), ("notiz", e["notiz"])):
+        if wert:
+            zeilen.append(z.t("aus.feld." + feld, wert=wert))
+    zeilen += [f"{f['bezeichnung']}: {e['zusatz'][str(f['id'])]}" for f in s["felder"] if str(f["id"]) in e["zusatz"]]
+    if e["unterpunkte"]:
+        zeilen.append(z.t("aus.feld.unterpunkte"))
+        zeilen += [f"  {n}. {_marke(p['erledigt'])} {p['text']}" for n, p in enumerate(e["unterpunkte"], 1)]
+    return "\n".join(zeilen)
+
+
+def _ja_nein(z: Zugang, wert: bool) -> str:
+    return z.t("aus.ja" if wert else "aus.nein")
+
+
+# ---- Eingabe: Namen und Wörter aus dem Gespräch in die Form von `Planer` ------------------------------------------
+
+def _nummer(wert) -> int:
+    if isinstance(wert, bool) or not isinstance(wert, int):
+        raise Fehler("eingabe")
+    return wert
+
+
+def _finden(liste: list[dict], feld: str, wert, code: str) -> dict:
+    """Person, Art oder Zusatzfeld über den Namen finden (Groß- und Kleinschreibung egal)."""
+    if isinstance(wert, str):
+        for ding in liste:
+            if ding[feld].casefold() == wert.strip().casefold():
+                return ding
+    raise Fehler(code)
+
+
+def _tag(wert):
+    """Ein Tag als JJJJ-MM-TT; das Wort für „Möglichst bald“ (oder nichts) heißt: ohne festen Tag."""
+    return None if wert is None or _wort("bald", wert) else wert
+
+
+def _eintrag_daten(z: Zugang, a: dict, bisher: dict | None = None) -> dict:
+    s = z.planer.stand(z.event_id)
+    d = {feld: a[feld] for feld in ("titel", "emoji", "ort", "notiz", "alle", "erledigt") if feld in a}
+    if "tag" in a:
+        d["tag"] = _tag(a["tag"])
+    if "frist" in a:
+        d["frist"] = a["frist"] or None
+    alt = bisher["zeit"] if bisher and bisher["zeit"] and bisher["zeit"]["art"] == "uhrzeit" else None
+    if "uhrzeit" in a and "tageszeit" in a:
+        raise Fehler("zeit")
+    if "uhrzeit" in a:
+        d["zeit"] = {"art": "uhrzeit", "beginn": a["uhrzeit"], "dauer": a.get("dauer", alt["dauer"] if alt else regeln.DAUER_VORGABE)}
+    elif "tageszeit" in a:
+        wert = next((w for w in regeln.TAGESZEITEN if _wort(w, a["tageszeit"])), None)
+        if wert is None:
+            raise Fehler("zeit")
+        d["zeit"] = {"art": "tageszeit", "wert": wert}
+    elif "dauer" in a:
+        if not alt:
+            raise Fehler("zeit")
+        d["zeit"] = {**alt, "dauer": a["dauer"]}
+    if "zustaendig" in a:
+        if not isinstance(a["zustaendig"], list):
+            raise Fehler("eingabe")
+        d["zustaendig"] = [_finden(s["personen"], "name", name, "person_unbekannt")["id"] for name in a["zustaendig"]]
+    if "art" in a:
+        d["art"] = _finden(s["arten"], "bezeichnung", a["art"], "art_unbekannt")["id"] if a["art"] else None
+    if "zusatz" in a:
+        if not isinstance(a["zusatz"], dict):
+            raise Fehler("eingabe")
+        d["zusatz"] = {str(_finden(s["felder"], "bezeichnung", k, "feld_unbekannt")["id"]): v for k, v in a["zusatz"].items()}
+    if "unterpunkte" in a:
+        if not isinstance(a["unterpunkte"], list) or not all(isinstance(p, str) for p in a["unterpunkte"]):
+            raise Fehler("unterpunkte")
+        # Die Liste ersetzt die alte; ein Punkt mit demselben Text behält seinen Haken.
+        frei = list(bisher["unterpunkte"]) if bisher else []
+        d["unterpunkte"] = []
+        for text in a["unterpunkte"]:
+            gleich = next((p for p in frei if p["text"].casefold() == text.strip().casefold()), None)
+            if gleich:
+                frei.remove(gleich)
+            d["unterpunkte"].append({"id": gleich["id"]} if gleich else {"text": text})
+    return d
+
+
+# ---- Werkzeuge einer Person ----------------------------------------------------------------------------------------
+
+def _plan(z: Zugang, a: dict) -> str:
+    s = z.planer.stand(z.event_id)
+    event, eintraege = s["event"], s["eintraege"]
+    if a.get("nur_meins"):
+        eintraege = [e for e in eintraege if e["alle"] or z.person_id in e["zustaendig"]]
+    if a.get("nur_offen"):
+        eintraege = [e for e in eintraege if not e["erledigt"]]
+    gefragt = "welcher_tag" in a and a["welcher_tag"] not in (None, "")
+    if not gefragt:
+        spalten = [None, *event["tage"]]
+    elif _wort("bald", a["welcher_tag"]):
+        spalten = [None]
+    else:
+        tag = regeln.tag_lesen(a["welcher_tag"])
+        if tag not in event["tage"]:
+            raise Fehler("tag_ausserhalb")
+        spalten = [tag]
+    zeilen = [_kopf(z, event)]
+    for spalte in spalten:
+        hier = [e for e in eintraege if e["tag"] == spalte]
+        # Wie im Board: Am Tag einer Frist steht oben der Hinweis auf noch Offenes aus „Möglichst bald“.
+        fristen = [e for e in eintraege if spalte and e["tag"] is None and e["frist"] == spalte and not e["erledigt"]]
+        if not hier and not fristen and not gefragt:
+            continue
+        zeilen += ["", z.t("aus.bald") if spalte is None else _tag_text(z, spalte)]
+        if fristen:
+            zeilen += [z.t("aus.frist_am_tag"), *(_zeile(z, s, e) for e in fristen)]
+        zeilen += [_zeile(z, s, e) for e in hier] or ([] if fristen else [z.t("aus.leer")])
+    if len(zeilen) == 1:
+        zeilen += ["", z.t("aus.leer")]
+    return "\n".join(zeilen)
+
+
+def _kopf(z: Zugang, event: dict) -> str:
+    name = z.planer.person_lesen(z.event_id, z.person_id)["name"]
+    return z.t("aus.kopf", titel=event["titel"], von=event["erster_tag"], bis=event["letzter_tag"], name=name)
+
+
+def _eintrag_lesen(z, a):
+    return _eintrag_text(z, z.planer.eintrag_lesen(z.event_id, _nummer(a["nummer"])))
+
+
+def _eintrag_anlegen(z, a):
+    return z.t("aus.angelegt") + "\n" + _eintrag_text(z, z.planer.eintrag_anlegen(z.event_id, _eintrag_daten(z, a)))
+
+
+def _schnelleingabe(z, a):
+    eintrag = z.planer.schnelleingabe(z.event_id, {"tag": _tag(a.get("tag")), "text": a["text"]}, z.person_id)
+    return z.t("aus.angelegt") + "\n" + _eintrag_text(z, eintrag)
+
+
+def _eintrag_aendern(z, a):
+    nummer = _nummer(a.pop("nummer"))
+    bisher = z.planer.eintrag_lesen(z.event_id, nummer)
+    eintrag = z.planer.eintrag_aendern(z.event_id, nummer, _eintrag_daten(z, a, bisher))
+    return z.t("aus.geaendert") + "\n" + _eintrag_text(z, eintrag)
+
+
+def _eintrag_abhaken(z, a):
+    erledigt = a.get("erledigt", True)
+    eintrag = z.planer.eintrag_aendern(z.event_id, _nummer(a["nummer"]), {"erledigt": erledigt})
+    return z.t("aus.abgehakt" if eintrag["erledigt"] else "aus.wieder_offen") + "\n" + _eintrag_text(z, eintrag)
+
+
+def _unterpunkt_abhaken(z, a):
+    nummer, welcher = _nummer(a["nummer"]), a["unterpunkt"]
+    punkte = z.planer.eintrag_lesen(z.event_id, nummer)["unterpunkte"]
+    if isinstance(welcher, int) and not isinstance(welcher, bool) and 1 <= welcher <= len(punkte):
+        punkt = punkte[welcher - 1]
+    else:
+        punkt = _finden(punkte, "text", welcher, "unbekannt")
+    eintrag = z.planer.unterpunkt_setzen(z.event_id, nummer, punkt["id"], {"erledigt": a.get("erledigt", True)})
+    return z.t("aus.geaendert") + "\n" + _eintrag_text(z, eintrag)
+
+
+def _eintrag_loeschen(z, a):
+    eintrag = z.planer.eintrag_lesen(z.event_id, _nummer(a["nummer"]))
+    z.planer.eintrag_loeschen(z.event_id, eintrag["id"])
+    return z.t("aus.geloescht", was=eintrag["titel"])
+
+
+def _uebersicht(z, a):
+    s = z.planer.stand(z.event_id)
+    schnell = _eins(s["arten"], s["event"]["schnell_art"])
+    zeilen = [_kopf(z, s["event"]), "", z.t("aus.personen", wert=", ".join(p["name"] for p in s["personen"]) or z.t("aus.keine")), "", z.t("aus.arten")]
+    zeilen += [f"- {art['emoji']} {art['bezeichnung']}".replace("  ", " ") + " ("
+               + z.t("aus.im_kalender" if art["im_kalender"] else "aus.nicht_im_kalender") + ")" for art in s["arten"]]
+    zeilen.append(z.t("aus.schnell", wert=schnell["bezeichnung"] if schnell else z.t("aus.keine")))
+    zeilen += ["", z.t("aus.felder")]
+    zeilen += [f"- {f['bezeichnung']}" + (" (" + z.t("aus.auf_karte") + ")" if f["auf_karte"] else "") for f in s["felder"]] or ["- " + z.t("aus.keine")]
+    return "\n".join(zeilen)
+
+
+def _person(z, name) -> dict:
+    return _finden(z.planer.personen(z.event_id), "name", name, "person_unbekannt")
+
+
+def _person_anlegen(z, a):
+    return z.t("aus.angelegt_was", was=z.planer.person_anlegen(z.event_id, a)["name"])
+
+
+def _person_aendern(z, a):
+    person = _person(z, a.pop("person"))
+    return z.t("aus.geaendert_was", was=z.planer.person_aendern(z.event_id, person["id"], a)["name"])
+
+
+def _person_entfernen(z, a):
+    person = _person(z, a["person"])
+    z.planer.person_entfernen(z.event_id, person["id"])
+    return z.t("aus.entfernt_was", was=person["name"])
+
+
+def _art(z, bezeichnung) -> dict:
+    return _finden(z.planer.arten(z.event_id), "bezeichnung", bezeichnung, "art_unbekannt")
+
+
+def _art_schnell(z, art: dict, schnell) -> None:
+    """„Die Schnelleingabe vergibt diese Art“ ein- oder ausschalten (wie der Schalter in der Verwaltung)."""
+    if schnell is None:
+        return
+    if not isinstance(schnell, bool):
+        raise Fehler("eingabe")
+    jetzt = z.planer.event_lesen(z.event_id)["schnell_art"]
+    if schnell and jetzt != art["id"]:
+        z.planer.schnell_art_setzen(z.event_id, {"schnell_art": art["id"]})
+    elif not schnell and jetzt == art["id"]:
+        z.planer.schnell_art_setzen(z.event_id, {"schnell_art": None})
+
+
+def _art_anlegen(z, a):
+    schnell = a.pop("schnelleingabe", None)
+    art = z.planer.art_anlegen(z.event_id, a)
+    _art_schnell(z, art, schnell)
+    return z.t("aus.angelegt_was", was=art["bezeichnung"])
+
+
+def _art_aendern(z, a):
+    art, schnell = _art(z, a.pop("art")), a.pop("schnelleingabe", None)
+    if a:
+        art = z.planer.art_aendern(z.event_id, art["id"], a)
+    _art_schnell(z, art, schnell)
+    return z.t("aus.geaendert_was", was=art["bezeichnung"])
+
+
+def _art_loeschen(z, a):
+    art = _art(z, a["art"])
+    z.planer.art_loeschen(z.event_id, art["id"])
+    return z.t("aus.geloescht", was=art["bezeichnung"])
+
+
+def _feld(z, bezeichnung) -> dict:
+    return _finden(z.planer.felder(z.event_id), "bezeichnung", bezeichnung, "feld_unbekannt")
+
+
+def _feld_anlegen(z, a):
+    return z.t("aus.angelegt_was", was=z.planer.feld_anlegen(z.event_id, a)["bezeichnung"])
+
+
+def _feld_aendern(z, a):
+    feld = _feld(z, a.pop("feld"))
+    return z.t("aus.geaendert_was", was=z.planer.feld_aendern(z.event_id, feld["id"], a)["bezeichnung"])
+
+
+def _feld_loeschen(z, a):
+    feld = _feld(z, a["feld"])
+    z.planer.feld_loeschen(z.event_id, feld["id"])
+    return z.t("aus.geloescht", was=feld["bezeichnung"])
+
+
+def _einstellungen(z, a):
+    if a:
+        z.sprache = z.planer.person_aendern(z.event_id, z.person_id, a)["sprache"]
+    person = z.planer.person_lesen(z.event_id, z.person_id)
+    kalender = f"{z.wurzel}/kalender/{z.planer.adressen(z.event_id, z.person_id)['kalender']}"
+    return z.t("aus.einstellungen", name=person["name"], sprache=z.t("sprache." + person["sprache"]),
+               eintrag=_ja_nein(z, person["erinnerung_eintrag"]), frist=_ja_nein(z, person["erinnerung_frist"]),
+               alles=kalender + "/alles.ics", meins=kalender + "/meins.ics")
+
+
+# ---- Werkzeuge des Betreibers ------------------------------------------------------------------------------------
+
+def _event_text(z: Zugang, event: dict) -> str:
+    namen = ", ".join(p["name"] for p in z.planer.personen(event["id"])) or z.t("aus.keine")
+    return z.t("aus.event", nummer=event["id"], titel=event["titel"], von=event["erster_tag"], bis=event["letzter_tag"],
+               personen=namen, link=f"{z.wurzel}/e/{event['schluessel']}")
+
+
+def _events_lesen(z, a):
+    return "\n\n".join(_event_text(z, e) for e in z.planer.events()) or z.t("aus.keine_events")
+
+
+def _event_anlegen(z, a):
+    return z.t("aus.angelegt") + "\n" + _event_text(z, z.planer.event_anlegen(a))
+
+
+def _event_aendern(z, a):
+    return z.t("aus.geaendert") + "\n" + _event_text(z, z.planer.event_aendern(_nummer(a.pop("event")), a))
+
+
+def _event_loeschen(z, a):
+    event = z.planer.event_lesen(_nummer(a["event"]))
+    z.planer.event_loeschen(event["id"])
+    return z.t("aus.geloescht", was=event["titel"])
+
+
+_AUSFUEHREN = {name: globals()["_" + name] for name, *_ in WERKZEUGE + BETREIBER_WERKZEUGE}
+
+
+def aufrufen(z: Zugang, name, eingabe) -> tuple[str, bool]:
+    """Ein Werkzeug ausführen: (Text für das Gespräch, ist es eine Fehlermeldung?)."""
+    try:
+        intern, werte = _intern(z.betreiber, name, eingabe)
+        return _AUSFUEHREN[intern](z, werte), False
+    except Fehler as f:
+        return texte.text(z.sprache, "fehler." + f.code, **f.angaben), True
+
+
+# ---- Protokoll (JSON-RPC, eine Antwort je Anfrage) -----------------------------------------------------------------
+
+def anweisung(z: Zugang) -> str:
+    """Was Claude zu Beginn erfährt: welcher Planer, welches Event, wer spricht."""
+    if z.betreiber:
+        return z.t("anweisung.betreiber", events=z.t("werkzeug.events_lesen.name"))
+    event = z.planer.event_lesen(z.event_id)
+    name = z.planer.person_lesen(z.event_id, z.person_id)["name"]
+    return z.t("anweisung", titel=event["titel"], von=event["erster_tag"], bis=event["letzter_tag"], name=name,
+               plan=z.t("werkzeug.plan.name"), bald=z.t("wert.bald"))
+
+
+def antwort(z: Zugang, nachricht) -> dict | None:
+    """Antwort auf eine Nachricht der Claude-App; Mitteilungen ohne Kennung bekommen keine."""
+    if not isinstance(nachricht, dict) or not isinstance(nachricht.get("method"), str):
+        return {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": texte.text(z.sprache, "fehler.eingabe")}}
+    if "id" not in nachricht:
+        return None
+    kennung, methode, p = nachricht["id"], nachricht["method"], nachricht.get("params")
+    p = p if isinstance(p, dict) else {}
+
+    def ok(ergebnis: dict) -> dict:
+        return {"jsonrpc": "2.0", "id": kennung, "result": ergebnis}
+
+    def fehler(code: int) -> dict:
+        return {"jsonrpc": "2.0", "id": kennung, "error": {"code": code, "message": texte.text(z.sprache, "fehler.unbekannt")}}
+
+    if methode == "initialize":
+        gewuenscht = p.get("protocolVersion")
+        return ok({"protocolVersion": gewuenscht if gewuenscht in PROTOKOLLE else PROTOKOLLE[0],
+                   "capabilities": {"tools": {}},
+                   "serverInfo": {"name": "paula-plant", "title": z.t("name"), "version": VERSION},
+                   "instructions": anweisung(z)})
+    if methode == "ping":
+        return ok({})
+    if methode == "tools/list":
+        return ok({"tools": werkzeuge(z.sprache, z.betreiber)})
+    if methode == "tools/call":
+        try:
+            text, ist_fehler = aufrufen(z, p.get("name"), p.get("arguments"))
+        except LookupError:
+            return fehler(-32602)
+        return ok({"content": [{"type": "text", "text": text}], "isError": ist_fehler})
+    return fehler(-32601)
