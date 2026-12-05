@@ -21,10 +21,11 @@ Die Grundmechanik folgt Frieda Reist (Konnektor, Kalender-Abo, Web-App zum Insta
 ## Events und Personen
 
 - Eine Installation trägt mehrere Events. Ein Event hat Titel, Zeitraum (erster bis letzter Tag) und eine Liste von Personen.
-- **Neue Events legt nur der Betreiber an** (über Claude oder eine geschützte Seite).
-- **Innerhalb eines Events dürfen alle alles:** Einträge anlegen, ändern, verschieben, abhaken, Personen, Arten und Zusatzfelder ergänzen.
+- **Jede Person, die schon bei einem Event dabei ist, kann eigene Events anlegen** (Entscheidung des Product Owners vom 5.12.2026), in der Web-App und im Gespräch mit Claude. Das allererste Event legt der Betreiber an (über Claude oder eine geschützte Seite). Das System ist von Anfang an darauf ausgelegt, dass eine Person bei mehreren Events mitmacht.
+- **Titel und Zeitraum eines Events ändern und das Event löschen darf nur, wer es angelegt hat,** dazu der Betreiber.
+- **Innerhalb eines Events dürfen alle alles:** Einträge anlegen, ändern, verschieben, abhaken, Personen, Arten und Zusatzfelder ergänzen. Einzige Ausnahme: Titel, Zeitraum und Löschen des Events (siehe oben).
 - **Anmeldung in der Web-App:** ein gemeinsamer Link je Event. Beim ersten Öffnen tippt man seinen Namen in der Personenliste an (oder trägt sich neu ein); das Gerät merkt ihn sich. Der Name lässt sich später wechseln.
-- **Anmeldung in der Claude-App:** Jede Person kann den Planer mit ihrem eigenen Claude verbinden. Dafür gibt es je Person eine eigene Verbindungsadresse, die die Web-App anzeigt; der Planer weiß dadurch, wer spricht („meine Aufgaben“).
+- **Anmeldung in der Claude-App:** Jede Person kann den Planer mit ihrem eigenen Claude verbinden. Dafür gibt es je Person eine eigene Verbindungsadresse, die die Web-App anzeigt; der Planer weiß dadurch, wer spricht („meine Aufgaben“). **Eine Verbindung für alles:** Man verbindet Claude einmal und hat darin alle eigenen Events; Claude weiß oder fragt, um welches es geht. Ein selbst angelegtes Event ist sofort mit drin; ein Event, zu dem man später dazukommt, lässt sich in dieselbe Verbindung aufnehmen.
 
 ## Das Board
 
@@ -89,7 +90,7 @@ Dabei:
 Bewusst nicht in der ersten Version:
 
 - Kommentare an Einträgen
-- Rollen innerhalb eines Events
+- Rollen innerhalb eines Events (außer: wer das Event angelegt hat, siehe „Events und Personen“)
 - Anmeldung mit E-Mail und Code
 
 ## Betrieb

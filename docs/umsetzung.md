@@ -9,12 +9,13 @@ Gedächtnis zwischen den Sitzungen. Je Arbeitspaket eine frische Sitzung; sie li
 | 1 | Grundgerüst, Datenmodell, Schnittstelle des Dienstes | fertig (5.12.2026) |
 | 2 | Web-App: Board (Zeitraum und Tag), Karte, Eintrag lesen und bearbeiten, Schnelleingabe, Filter, „Wer bist du?“ | fertig (5.12.2026) |
 | 3 | Web-App: Einstellungen (Name, Sprache, Adressen kopieren, Erinnerungs-Schalter), Verwaltung von Personen, Arten, Zusatzfeldern; Englisch; Ziehen | fertig (5.12.2026) |
-| 4 | Konnektor (MCP) mit vollem Umfang, eigene Verbindungsadresse je Person | offen |
+| 4 | Konnektor (MCP) mit vollem Umfang, eigene Verbindungsadresse je Person, Betreiber-Konnektor für Events | fertig (5.12.2026) |
+| 4b | Events für alle: Wer dabei ist, legt eigene Events an (Web-App und Konnektor); Titel, Zeitraum, Löschen nur durch Anleger und Betreiber; eine Verbindung zu Claude für alle eigenen Events | offen |
 | 5 | Kalender-Abo (iCalendar) je Person, alles oder nur meins | offen |
 | 6 | Ohne Netz (Service Worker, Haken nachtragen), installierbar (PWA), Erinnerungen per Web-Push | offen |
 | 7 | Auslieferung: Betreiber-Seite für neue Events, Einrichtung auf dem Server (mit Hilfe des Product Owners) | offen |
 
-Nach Paket 2 hat der Product Owner die laufende Web-App mit erfundenen Beispieldaten als Bildschirmfotos gesehen (Handy, Tablet, Desktop, hell und dunkel). In Paket 3 hat er die Verwaltungs-Dialoge vorab als Entwurf gesehen und freigegeben („So bauen“), danach die fertigen Dialoge als Bildschirmfotos.
+Nach Paket 2 hat der Product Owner die laufende Web-App mit erfundenen Beispieldaten als Bildschirmfotos gesehen (Handy, Tablet, Desktop, hell und dunkel). In Paket 3 hat er die Verwaltungs-Dialoge vorab als Entwurf gesehen und freigegeben („So bauen“), danach die fertigen Dialoge als Bildschirmfotos. In Paket 4 hat er die Liste der Werkzeuge mit ihren deutschen Beschreibungen und Beispiel-Gespräche als Entwurf gesehen.
 
 ## Architektur (entschieden)
 
@@ -22,7 +23,7 @@ Nach Paket 2 hat der Product Owner die laufende Web-App mit erfundenen Beispield
 - **Eine Stelle für alle Handlungen:** `paula/speicher.py`, Klasse `Planer`. Web-Schnittstelle und Konnektor rufen dieselben Methoden auf; neue Fähigkeiten kommen zuerst dort hinein, dann in beide Türen.
 - **Regeln ohne Datenhaltung** in `paula/regeln.py` (Prüfen, Reihenfolge im Tag, Schnelleingabe). Fachliche Fehler sind `Fehler(code)`; der Text dazu steht im Textkatalog unter `fehler.<code>`.
 - **Textkatalog** `paula/texte_de.py` und `paula/texte_en.py` mit denselben Schlüsseln (ein Test prüft das). Kein sichtbarer Text im Code, auch nicht in der Web-App: Sie bekommt ihre Texte aus dem Katalog.
-- **Zugang, bewusst einfach:** Der Link eines Events enthält dessen Schlüssel (`/api/e/<schlüssel>`); wer handelt, sagt der Kopf `X-Paula-Person` (Nummer der Person). Je Person gibt es zwei weitere geheime Schlüssel: Verbindung (Konnektor, `/mcp/<schlüssel>`) und Kalender (`/kalender/<schlüssel>/alles.ics` bzw. `meins.ics`). Events anlegen, ändern, löschen darf nur der Betreiber (`Authorization: Bearer <PAULA_BETREIBER_SCHLUESSEL>`).
+- **Zugang, bewusst einfach:** Der Link eines Events enthält dessen Schlüssel (`/api/e/<schlüssel>`); wer handelt, sagt der Kopf `X-Paula-Person` (Nummer der Person). Je Person gibt es zwei weitere geheime Schlüssel: Verbindung (Konnektor, `/mcp/<schlüssel>`; dieselbe Adresse mit dem Betreiber-Schlüssel ist der Betreiber-Konnektor) und Kalender (`/kalender/<schlüssel>/alles.ics` bzw. `meins.ics`). Events anlegen, ändern, löschen darf nur der Betreiber (`Authorization: Bearer <PAULA_BETREIBER_SCHLUESSEL>`).
 - **Stand-Zähler je Event:** Jede Änderung zählt `stand` eins weiter und meldet ihn zurück. `GET /api/e/<schlüssel>?seit=<stand>` antwortet 304, wenn nichts neu ist; damit hält sich die Web-App aktuell und trägt ohne Netz gesammelte Haken nach (Änderungen sind Teil-Änderungen wie `{"erledigt": true}` und dürfen wiederholt werden).
 - **Schema-Stufen:** `SCHEMA` in `speicher.py` ist eine Liste; neue Tabellen oder Spalten als neue Stufe anhängen, nie eine alte ändern (`PRAGMA user_version`).
 - **Nichts Instanzspezifisches im Repo:** Einstellungen kommen aus der Umgebung (`paula/einstellungen.py`): `PAULA_DATEN`, `PAULA_HOST`, `PAULA_PORT`, `PAULA_ADRESSE`, `PAULA_BETREIBER_SCHLUESSEL`.
@@ -44,6 +45,17 @@ Nach Paket 2 hat der Product Owner die laufende Web-App mit erfundenen Beispield
 - **Ziehen:** In der Zeitraum-Ansicht ab 640 px sind Karten `draggable` (HTML-Drag-and-drop; am Tablet nach langem Druck). Ablegen auf einer Spalte ändert nur `tag`; die Regeln des Dienstes räumen Zeit bzw. Frist auf. Während des Ziehens zeichnet die App nicht neu (`zieht`, `zeichnenOffen`). Am Handy und in der Tag-Ansicht gibt es kein Ziehen.
 - **Englisch** ist durchgesehen: „Type“ für Art, „Assigned to“ für Zuständig, „Location“ für Ort, „Extra field“ für Zusatzfeld, „Checklist“ für Unterpunkte. Neue englische Texte bleiben bei diesen Wörtern.
 - **Bewusst nicht gebaut:** Ein offener Verwaltungs-Dialog zieht fremde Änderungen nicht nach (erst beim erneuten Öffnen); die Reihenfolge von Arten und Zusatzfeldern lässt sich nicht ändern.
+
+## Konnektor (Paket 4)
+
+- **Adresse und Transport:** `POST /mcp/<Schlüssel>` in `dienst.py` (`mcp`), die Logik in `paula/konnektor.py`. MCP über HTTP wie bei Frieda von Hand: eine JSON-RPC-Nachricht hinein, eine JSON-Antwort heraus (`initialize`, `ping`, `tools/list`, `tools/call`), kein Strom, keine Sitzung, keine zusätzliche Bibliothek. Mitteilungen ohne Kennung bekommen 202, `GET` 405. Ein unbekannter Schlüssel bekommt 404 wie jede unbekannte Adresse.
+- **Wer spricht:** Der Verbindungsschlüssel der Person (`Planer.person_zu_verbindung`) bestimmt Event, Person und Sprache; die Anweisung an Claude (`konnektor.anweisung`) nennt Event und Namen. Wer aus dem Event entfernt wird, verliert den Zugang.
+- **Betreiber-Konnektor (Lösung für „Neue Events legt nur der Betreiber an, über Claude …“ aus `docs/produkt.md`):** Unter `/mcp/<PAULA_BETREIBER_SCHLUESSEL>` antwortet derselbe Dienst mit vier anderen Werkzeugen (Events ansehen, anlegen, ändern, löschen; `BETREIBER_WERKZEUGE`). Personen-Konnektoren haben diese Werkzeuge nicht. Ohne eingestellten Schlüssel gibt es ihn nicht. Er spricht Deutsch (Vorgabe); nach dem Anlegen nennt er den Link `…/e/<schlüssel>`.
+- **Werkzeuge einer Person** (`WERKZEUGE`, 19 Stück): Plan lesen (ganz, ein Tag, „bald“, nur meins, nur Offenes), Eintrag lesen, anlegen, Schnelleingabe, ändern (auch verschieben), abhaken, Unterpunkt abhaken, löschen; Event ansehen; Person hinzufügen, ändern, entfernen; Art anlegen, ändern (auch „für Schnelleingabe“, ruft `schnell_art_setzen`), löschen; Zusatzfeld anlegen, ändern, löschen; Meine Einstellungen (Name, Sprache, Erinnerungs-Schalter, Kalender-Adressen). Jedes ruft nur Methoden von `Planer` auf; der Konnektor übersetzt Namen in Nummern (Personen, Arten, Zusatzfelder über ihre Bezeichnung, Groß- und Kleinschreibung egal) und antwortet mit kurzem Text. Nummern gibt es nur für Einträge (`#12`) und Events; Unterpunkte spricht man über ihre Stelle (1, 2, 3) oder ihren Text an.
+- **Texte:** Alles steht im Katalog unter `konnektor.…`: `werkzeug.<intern>.name/.titel/.text`, `angabe.<intern>.name/.text`, `wert.…` (Wörter für Tageszeiten und „bald“), `aus.…` (Ausgaben), `anweisung`. Die Namen der Werkzeuge und Angaben sind je Sprache verschieden (`plan_lesen` / `read_plan`); beim Aufruf gelten immer die Namen beider Sprachen, weil eine Person die Sprache mitten im Gespräch wechseln kann. Neues Werkzeug: Zeile in `WERKZEUGE`, Funktion `_<intern>` in `konnektor.py`, Texte in beiden Katalogen, Test in `tests/test_konnektor.py` (ein Test prüft, dass jedes Werkzeug und jede Angabe in beiden Sprachen beschrieben ist).
+- **Fehler:** Fachliche Fehler kommen als Text aus `fehler.<code>` mit `isError`; ein unbekanntes Werkzeug ist ein Fehler des Protokolls (-32602).
+- **Löschen:** Die Anweisung und die Beschreibungen sagen Claude, vor dem Löschen und Entfernen nachzufragen (Gegenstück zum zweiten Tipp in der Web-App).
+- **Bewusst nicht gebaut:** Events über den Konnektor einer Person verwalten; Reihenfolge von Arten und Zusatzfeldern; Symbole und strukturierte Ausgaben des Protokolls.
 
 ## Datenmodell (kurz)
 
@@ -70,6 +82,7 @@ Alles JSON. Fehler: `{"fehler": "<code>", "meldung": "<Text in der Sprache der P
 | `POST /api/e/<s>/eintraege`, `PATCH, DELETE …/eintraege/<nr>` | Einträge; `PATCH` ändert nur die genannten Felder (Abhaken, Verschieben) |
 | `POST /api/e/<s>/eintraege/schnell` | Schnelleingabe `{"tag": …, "text": "15:00 Kaffee"}` |
 | `PATCH /api/e/<s>/eintraege/<nr>/unterpunkte/<nr>` | Unterpunkt abhaken |
+| `POST /mcp/<Verbindungsschlüssel>` | Konnektor einer Person für die Claude-App (MCP); mit dem Betreiber-Schlüssel der Betreiber-Konnektor |
 
 ## Bauen und testen
 
@@ -86,6 +99,7 @@ Neue Bibliothek: in `requirements.in` eintragen, in frischer Umgebung installier
 
 ## Hinweise für die nächsten Pakete
 
-- **Konnektor (4):** Werkzeuge bilden die Methoden von `Planer` ab (auch `schnell_art_setzen`); `person_zu_verbindung` sagt, wer spricht. Die Adresse, die die Web-App unter „Mit Claude verbinden“ zeigt, ist `<Adresse der Instanz>/mcp/<Verbindungsschlüssel>`; genau dort muss der Konnektor antworten. Umfang: `docs/produkt.md` (Grundsätze, „Erste Version: Umfang“); Vorbild für die Mechanik ist `henemm/frieda-reist`.
-- **Kalender (5):** `person_zu_kalender`; Regeln stehen in `docs/produkt.md`, Abschnitt Kalender. Feste Kennung je Eintrag, damit Änderungen ersetzen statt verdoppeln.
+- **Events für alle (4b), Entscheidungen des Product Owners vom 5.12.2026** (stehen in `docs/produkt.md`, „Events und Personen“; nicht erneut fragen): (1) Jede Person, die bei einem Event dabei ist, kann ein neues Event anlegen, in der Web-App und im Konnektor; sie ist im neuen Event sofort als Person dabei und gilt als Anleger. Das allererste Event legt der Betreiber an. (2) Titel und Zeitraum ändern und das Event löschen darf nur der Anleger, dazu der Betreiber; alles andere im Event dürfen weiter alle. (3) Eine Verbindung zu Claude für alle eigenen Events. Hinweise zur Umsetzung, als Tech Lead noch frei zu entscheiden: neue Schema-Stufe (Anleger je Event; die Verbindung als eigenes Ding, an dem mehrere Personen-Einträge in verschiedenen Events hängen); Werkzeuge „meine Events“, „Event anlegen/ändern/löschen“ im Konnektor der Person; jedes Werkzeug bekommt eine Angabe für das Event, nötig nur bei mehr als einem; ein Weg, ein Event, zu dem man später dazukommt, in die bestehende Verbindung aufzunehmen (zum Beispiel über die Adresse, die die Web-App dort zeigt); in der Web-App „Neues Event“ und Titel/Zeitraum/Löschen für den Anleger (Entwurf vorab zeigen). Weil in der Web-App jeder jeden Namen wählen kann, ist „Anleger“ ein Schutz vor Versehen, keine Sicherheit; das ist gewollt („Wenig Sicherheit, bewusst“). Der Betreiber-Konnektor bleibt.
+- **Kalender (5):** `person_zu_kalender`; Regeln stehen in `docs/produkt.md`, Abschnitt Kalender. Feste Kennung je Eintrag, damit Änderungen ersetzen statt verdoppeln. Die Adressen `…/kalender/<schlüssel>/alles.ics` und `meins.ics` zeigen Web-App und Konnektor („Meine Einstellungen“) schon an. Texte im Kalender (zum Beispiel die Tageszeit im Titel) kommen aus dem Katalog in der Sprache der Person.
+- **Auslieferung (7):** Der Betreiber verbindet seinen Claude mit `<Adresse der Instanz>/mcp/<PAULA_BETREIBER_SCHLUESSEL>`; der Schlüssel muss lang und zufällig sein, weil er in der Adresse steht.
 - **Erinnerungen (6):** Abos der Geräte als neue Schema-Stufe; die Schalter je Person gibt es schon.

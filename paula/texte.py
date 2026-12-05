@@ -7,7 +7,7 @@ KATALOGE = {"de": texte_de.TEXTE, "en": texte_en.TEXTE}
 VORGABE = "de"
 
 
-def text(sprache: str, schluessel: str, **angaben) -> str:
+def text(sprache: str, schluessel: str, /, **angaben) -> str:
     """Text in der gewünschten Sprache; unbekannte Sprache fällt auf Deutsch zurück."""
     katalog = KATALOGE.get(sprache, KATALOGE[VORGABE])
     return katalog[schluessel].format(**angaben)
