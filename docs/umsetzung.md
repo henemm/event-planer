@@ -8,13 +8,13 @@ Gedächtnis zwischen den Sitzungen. Je Arbeitspaket eine frische Sitzung; sie li
 |---|---|---|
 | 1 | Grundgerüst, Datenmodell, Schnittstelle des Dienstes | fertig (5.12.2026) |
 | 2 | Web-App: Board (Zeitraum und Tag), Karte, Eintrag lesen und bearbeiten, Schnelleingabe, Filter, „Wer bist du?“ | fertig (5.12.2026) |
-| 3 | Web-App: Einstellungen (Name, Sprache, Adressen kopieren), Verwaltung von Personen, Arten, Zusatzfeldern; Englisch; Ziehen | offen |
+| 3 | Web-App: Einstellungen (Name, Sprache, Adressen kopieren, Erinnerungs-Schalter), Verwaltung von Personen, Arten, Zusatzfeldern; Englisch; Ziehen | fertig (5.12.2026) |
 | 4 | Konnektor (MCP) mit vollem Umfang, eigene Verbindungsadresse je Person | offen |
 | 5 | Kalender-Abo (iCalendar) je Person, alles oder nur meins | offen |
 | 6 | Ohne Netz (Service Worker, Haken nachtragen), installierbar (PWA), Erinnerungen per Web-Push | offen |
 | 7 | Auslieferung: Betreiber-Seite für neue Events, Einrichtung auf dem Server (mit Hilfe des Product Owners) | offen |
 
-Nach Paket 2 hat der Product Owner die laufende Web-App mit erfundenen Beispieldaten als Bildschirmfotos gesehen (Handy, Tablet, Desktop, hell und dunkel).
+Nach Paket 2 hat der Product Owner die laufende Web-App mit erfundenen Beispieldaten als Bildschirmfotos gesehen (Handy, Tablet, Desktop, hell und dunkel). In Paket 3 hat er die Verwaltungs-Dialoge vorab als Entwurf gesehen und freigegeben („So bauen“), danach die fertigen Dialoge als Bildschirmfotos.
 
 ## Architektur (entschieden)
 
@@ -34,8 +34,16 @@ Nach Paket 2 hat der Product Owner die laufende Web-App mit erfundenen Beispield
 - **Texte:** Die App holt `GET /api/texte/<sprache>` (alle Schlüssel `app.…` und `tageszeit.…`, mit `{Platzhaltern}`) und setzt sie mit `t('…')` ein. Sprache ist die der gewählten Person, davor die des Events. Datum, Wochentag und Zahlen formt der Browser (`Intl`), die Muster dazu stehen im Katalog (`app.datum.…`). Ein Test prüft, dass jeder Schlüssel aus `app.js` im Katalog steht und die App nichts von fremden Servern lädt.
 - **Zustand:** Der Plan kommt vollständig vom Dienst (`GET /api/e/<s>`), nach jeder eigenen Änderung und alle 4 Sekunden per `?seit=<stand>`; nur bei Neuem wird neu gezeichnet. Angefangene Schnelleingaben überstehen das; eine offene Leseansicht zieht nach, ein offenes Formular bleibt unberührt. Abhaken zeigt die App sofort und lässt es vom Dienst bestätigen.
 - **Gerät merkt sich** je Event in `localStorage` (`paula.<schlüssel>`): Person und die drei Filter. „Heute“ ist das Datum des Geräts.
-- **Abweichungen vom Entwurf, als Tech Lead entschieden:** (1) Der Personen-Kreis öffnet bis Paket 3 direkt „Wer bist du?“ zum Wechseln; die Einstellungen kommen dort dazwischen. (2) „Löschen“ fragt mit einem zweiten Tipp nach („Wirklich löschen?“), weil der Plan allen gehört. (3) Unterpunkte lassen sich im Formular mit „×“ entfernen (der Entwurf kannte nur Hinzufügen). (4) Zusatzfelder kommen aus dem Event; in der Tag-Ansicht stehen alle als „Bezeichnung Wert“ auf der Karte. (5) Ziehen von Karten folgt in Paket 3; verschoben wird bis dahin über „Verschieben auf“ und das Formular.
+- **Abweichungen vom Entwurf, als Tech Lead entschieden:** (1) entfallen seit Paket 3 (der Personen-Kreis öffnet die Einstellungen). (2) „Löschen“ fragt mit einem zweiten Tipp nach („Wirklich löschen?“), weil der Plan allen gehört. (3) Unterpunkte lassen sich im Formular mit „×“ entfernen (der Entwurf kannte nur Hinzufügen). (4) Zusatzfelder kommen aus dem Event; in der Tag-Ansicht stehen alle als „Bezeichnung Wert“ auf der Karte. (5) entfallen seit Paket 3 (Ziehen ist da).
 - **Beispieldaten:** `tests/beispiel.py` legt das erfundene Event des Entwurfs an (für Tests und zum Vorzeigen).
+
+## Web-App (Paket 3)
+
+- **Einstellungen** hinter dem Personen-Kreis (`einstellungen()` in `app.js`): Menü mit Namen wechseln, Kalender abonnieren (Alles | Nur meins), Mit Claude verbinden, Erinnerungen, Sprache; darunter „Dieses Event“ mit Personen, Arten, Zusatzfelder. Jede Unterseite ist eine Funktion in `SEITEN` und hat „Zurück“. Die Adressen kommen von `…/personen/<nr>/adressen` und werden je Person einmal geholt; „Adresse kopieren“ nutzt die Zwischenablage des Browsers. Die Adressen zeigen schon auf `/mcp/…` und `/kalender/…`; dahinter antwortet erst ab Paket 4 bzw. 5 etwas. Die Erinnerungs-Schalter speichern nur (`erinnerung_eintrag`, `erinnerung_frist`); verschickt wird ab Paket 6.
+- **Verwaltung** (vom Product Owner als Entwurf freigegeben): Jede Änderung gilt sofort, ohne Speichern-Knopf; Text ändert sich beim Verlassen des Feldes oder mit Enter, bei einem Fehler steht der alte Wert wieder da. Entfernen braucht einen zweiten Tipp („Wirklich entfernen?“). Wer sich selbst entfernt, landet bei „Wer bist du?“. Bei den Arten: Emoji aus der Auswahl, „Im Kalender zeigen“, und welche Art die Schnelleingabe vergibt (`PATCH /api/e/<s>` mit `{"schnell_art": <nr>}`, Methode `schnell_art_setzen`). Die gemeinsame Bedienung der drei Dialoge steckt in `verwalten()`.
+- **Ziehen:** In der Zeitraum-Ansicht ab 640 px sind Karten `draggable` (HTML-Drag-and-drop; am Tablet nach langem Druck). Ablegen auf einer Spalte ändert nur `tag`; die Regeln des Dienstes räumen Zeit bzw. Frist auf. Während des Ziehens zeichnet die App nicht neu (`zieht`, `zeichnenOffen`). Am Handy und in der Tag-Ansicht gibt es kein Ziehen.
+- **Englisch** ist durchgesehen: „Type“ für Art, „Assigned to“ für Zuständig, „Location“ für Ort, „Extra field“ für Zusatzfeld, „Checklist“ für Unterpunkte. Neue englische Texte bleiben bei diesen Wörtern.
+- **Bewusst nicht gebaut:** Ein offener Verwaltungs-Dialog zieht fremde Änderungen nicht nach (erst beim erneuten Öffnen); die Reihenfolge von Arten und Zusatzfeldern lässt sich nicht ändern.
 
 ## Datenmodell (kurz)
 
@@ -54,6 +62,7 @@ Alles JSON. Fehler: `{"fehler": "<code>", "meldung": "<Text in der Sprache der P
 | `GET /api/texte/<sprache>` | Texte der Web-App (`de`, `en`; Unbekanntes fällt auf Deutsch zurück) |
 | `GET, POST /api/betreiber/events`, `PATCH, DELETE /api/betreiber/events/<nr>` | Events verwalten (nur Betreiber) |
 | `GET /api/e/<s>` | ganzer Plan: `event` (mit `tage`), `stand`, `personen`, `arten`, `felder`, `eintraege` |
+| `PATCH /api/e/<s>` | Einstellung des Events für alle Beteiligten: `{"schnell_art": <nr> oder null}` (Titel und Zeitraum ändert nur der Betreiber) |
 | `POST /api/e/<s>/personen`, `PATCH, DELETE …/personen/<nr>` | Personen; ändern auch `sprache`, `erinnerung_eintrag`, `erinnerung_frist` |
 | `GET /api/e/<s>/personen/<nr>/adressen` | Adressen für Konnektor und Kalender |
 | `POST /api/e/<s>/arten`, `PATCH, DELETE …/arten/<nr>` | Arten |
@@ -77,7 +86,6 @@ Neue Bibliothek: in `requirements.in` eintragen, in frischer Umgebung installier
 
 ## Hinweise für die nächsten Pakete
 
-- **Web-App (3):** Einstellungen-Dialog hinter dem Personen-Kreis (Menü wie im Entwurf: Namen wechseln, Kalender abonnieren, Mit Claude verbinden, Erinnerungen, Sprache; Adressen über `…/personen/<nr>/adressen`), Verwaltung von Personen, Arten und Zusatzfeldern, Ziehen von Karten auf eine andere Spalte (CSS `.col.over` ist schon da), englische Texte durchsehen. Dialoge baut `app.js` mit `oeffnen(titel, html)`; neue Texte als `app.…` in beide Kataloge. Was der Product Owner sieht, vorher als Entwurf zeigen, soweit es über den freigegebenen Entwurf hinausgeht (die Verwaltungs-Dialoge).
-- **Konnektor (4):** Werkzeuge bilden die Methoden von `Planer` ab; `person_zu_verbindung` sagt, wer spricht.
+- **Konnektor (4):** Werkzeuge bilden die Methoden von `Planer` ab (auch `schnell_art_setzen`); `person_zu_verbindung` sagt, wer spricht. Die Adresse, die die Web-App unter „Mit Claude verbinden“ zeigt, ist `<Adresse der Instanz>/mcp/<Verbindungsschlüssel>`; genau dort muss der Konnektor antworten. Umfang und Wortlaute: `docs/produkt.md`, Abschnitt zum Konnektor; Vorbild für die Mechanik ist `henemm/frieda-reist`.
 - **Kalender (5):** `person_zu_kalender`; Regeln stehen in `docs/produkt.md`, Abschnitt Kalender. Feste Kennung je Eintrag, damit Änderungen ersetzen statt verdoppeln.
 - **Erinnerungen (6):** Abos der Geräte als neue Schema-Stufe; die Schalter je Person gibt es schon.

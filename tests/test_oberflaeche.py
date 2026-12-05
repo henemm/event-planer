@@ -587,10 +587,11 @@ async def test_einstellungen_menue_und_zurueck(buehne, groesse):
     await expect(seite.locator("#meBtn")).to_have_attribute("aria-label", "Einstellungen")
     await seite.click("#meBtn")
     await expect(seite.locator("#dlg .menu b")).to_have_text(
-        ["Ida", "Kalender abonnieren", "Mit Claude verbinden", "Erinnerungen", "Sprache"])
+        ["Ida", "Kalender abonnieren", "Mit Claude verbinden", "Erinnerungen", "Sprache", "Personen", "Arten", "Zusatzfelder"])
     await expect(seite.locator("#dlg .menu small")).to_have_text([
         "Namen wechseln", "Das Event in der eigenen Kalender-App sehen", "Den Planer im Gespräch bedienen",
-        "Hinweise auf dem Handy", "Deutsch"])
+        "Hinweise auf dem Handy", "Deutsch", "Ida, Karl, Tom, Lea", "Programm, Essen, Einkauf, Aufgabe", "Kosten, Wer bringt mit"])
+    await expect(seite.locator("#dlg .menu .trenner")).to_have_text("Dieses Event")
     await seite.locator("#dlg .menu button", has_text="Erinnerungen").click()
     await expect(seite.locator("#dlg h2")).to_have_text("Erinnerungen")
     await seite.locator("#dlg button", has_text="Zurück").click()
@@ -662,10 +663,140 @@ async def test_sprache_wechseln_gilt_fuer_die_person(buehne):
     assert buehne["planer"].person_lesen(buehne["nr"], buehne["personen"]["Ida"])["sprache"] == "de"
     await seite.locator("#dlg .foot button").click()
     await expect(seite.locator("#dlg .menu b")).to_have_text(
-        ["Lea", "Subscribe to calendar", "Connect to Claude", "Reminders", "Language"])
-    await expect(seite.locator("#dlg .menu small").last).to_have_text("English")
+        ["Lea", "Subscribe to calendar", "Connect to Claude", "Reminders", "Language", "People", "Types", "Extra fields"])
+    await expect(seite.locator("#dlg .menu small").nth(4)).to_have_text("English")
     assert not seite.fehler
 
+
+# ---- Verwaltung ------------------------------------------------------------------------------------------------
+
+def namen(buehne, was):
+    return [d.get("name") or d.get("bezeichnung") for d in getattr(buehne["planer"], was)(buehne["nr"])]
+
+
+@pytest.mark.parametrize("groesse", [HANDY, TABLET, DESKTOP])
+async def test_personen_umbenennen_hinzufuegen_entfernen(buehne, groesse):
+    seite = await buehne["oeffnen"](groesse)
+    await menue(seite, "Personen")
+    felder = seite.locator("#dlg [data-text=name]")
+    await expect(felder).to_have_count(4)
+    await felder.nth(1).fill("Karla")
+    await felder.nth(1).press("Enter")
+    await warte_bis(lambda: namen(buehne, "personen") == ["Ida", "Karla", "Tom", "Lea"])
+    await expect(seite.locator("#dlg .vz .av").nth(1)).to_have_text("K")
+    await felder.nth(2).fill("Ida")  # vergeben: Meldung, der alte Name steht wieder da
+    await felder.nth(2).press("Enter")
+    await expect(seite.locator("#meldung")).to_have_text("Diesen Namen gibt es in diesem Event schon.")
+    await expect(felder.nth(2)).to_have_value("Tom")
+    await seite.fill("#neuText", "Greta")
+    await seite.locator("#neuF button", has_text="Hinzufügen").click()
+    await expect(felder).to_have_count(5)
+    assert namen(buehne, "personen")[-1] == "Greta"
+    await seite.get_by_label("Tom entfernen").click()  # erst der zweite Tipp entfernt
+    assert "Tom" in namen(buehne, "personen")
+    await seite.locator("#dlg button", has_text="Wirklich entfernen?").click()
+    await expect(felder).to_have_count(4)
+    assert namen(buehne, "personen") == ["Ida", "Karla", "Lea", "Greta"]
+    assert eintrag(buehne, "Leergut wegbringen")["zustaendig"] == []  # der Eintrag bleibt, ohne Zuständigkeit
+    await kein_seitliches_rollen(seite)
+    assert "style=" not in await seite.inner_html("#dlg")
+    await seite.locator("#dlg button", has_text="Zurück").click()
+    await expect(seite.locator("#dlg .menu small").nth(5)).to_have_text("Ida, Karla, Lea, Greta")
+    assert not [f for f in seite.fehler if "400" not in f]
+
+
+async def test_wer_sich_selbst_entfernt_wird_neu_gefragt(buehne):
+    seite = await buehne["oeffnen"](DESKTOP, person="Lea")
+    await menue(seite, "Personen")
+    await seite.get_by_label("Lea entfernen").click()
+    await seite.locator("#dlg button", has_text="Wirklich entfernen?").click()
+    await expect(seite.locator("#dlg h2")).to_have_text("Wer bist du?")
+    await expect(seite.locator("#dlg .people button")).to_have_count(3)
+    await expect(seite.locator("#dlg .x")).to_have_count(0)
+
+
+@pytest.mark.parametrize("groesse", [HANDY, DESKTOP])
+async def test_arten_verwalten(buehne, groesse):
+    seite = await buehne["oeffnen"](groesse)
+    nr, planer = buehne["nr"], buehne["planer"]
+    await menue(seite, "Arten")
+    felder = seite.locator("#dlg [data-text=bezeichnung]")
+    await expect(felder).to_have_count(4)
+    assert await felder.evaluate_all("f => f.map(x => x.value)") == ["Programm", "Essen", "Einkauf", "Aufgabe"]
+    await felder.nth(2).fill("Besorgung")
+    await felder.nth(2).press("Enter")
+    await warte_bis(lambda: namen(buehne, "arten")[2] == "Besorgung")
+    schalter = seite.locator("#dlg [data-an=im_kalender]")
+    await expect(schalter.nth(0)).to_be_checked()
+    await expect(schalter.nth(2)).not_to_be_checked()
+    await seite.locator("#dlg .sw").nth(2).click()
+    await warte_bis(lambda: planer.arten(nr)[2]["im_kalender"] is True)
+    # Emoji einer Art wählen
+    await seite.locator("#dlg [data-emoji]").nth(0).click()
+    await seite.locator("#dlg .emgrid button", has_text="🎲").click()
+    await warte_bis(lambda: planer.arten(nr)[0]["emoji"] == "🎲")
+    await expect(seite.locator("#dlg [data-emoji]").nth(0)).to_have_text("🎲")
+    await expect(seite.locator("#dlg .emgrid")).to_have_count(0)
+    await expect(spalte(seite, eintrag(buehne, "Festessen")["tag"]).locator(".card", has_text="Festessen").locator(".em")).to_have_text("🎲")
+    # Neue Art mit eigenem Emoji
+    await seite.locator("#dlg [data-emoji=neu]").click()
+    await seite.locator("#dlg .emgrid button", has_text="🚗").click()
+    await seite.fill("#neuText", "Fahrt")
+    await seite.locator("#neuF button", has_text="Hinzufügen").click()
+    await expect(felder).to_have_count(5)
+    assert planer.arten(nr)[4] == {"id": planer.arten(nr)[4]["id"], "bezeichnung": "Fahrt", "emoji": "🚗", "im_kalender": True}
+    # Art der Schnelleingabe
+    await expect(seite.locator("#dlg [name=schnell]:checked + span")).to_contain_text("Aufgabe")
+    await seite.locator("#dlg .opt", has_text="Fahrt").click()
+    await warte_bis(lambda: planer.event_lesen(nr)["schnell_art"] == planer.arten(nr)[4]["id"])
+    # Entfernen: Einträge bleiben ohne Art
+    await seite.get_by_label("Essen entfernen").click()
+    await seite.locator("#dlg button", has_text="Wirklich entfernen?").click()
+    await expect(felder).to_have_count(4)
+    assert namen(buehne, "arten") == ["Programm", "Besorgung", "Aufgabe", "Fahrt"]
+    assert eintrag(buehne, "Brunch")["art"] is None
+    await kein_seitliches_rollen(seite)
+    assert "style=" not in await seite.inner_html("#dlg")
+    assert not seite.fehler
+
+
+async def test_zusatzfelder_verwalten(buehne):
+    seite = await buehne["oeffnen"](TABLET)
+    nr, planer = buehne["nr"], buehne["planer"]
+    await menue(seite, "Zusatzfelder")
+    felder = seite.locator("#dlg [data-text=bezeichnung]")
+    await expect(felder).to_have_count(2)
+    assert await felder.evaluate_all("f => f.map(x => x.value)") == ["Kosten", "Wer bringt mit"]
+    await expect(seite.locator("#dlg .sw span")).to_have_text(["Steht auf der Karte", "Steht auf der Karte"])
+    await seite.locator("#dlg .sw").nth(1).click()
+    await warte_bis(lambda: planer.felder(nr)[1]["auf_karte"] is True)
+    await felder.nth(0).fill("Preis")
+    await felder.nth(0).press("Enter")
+    await warte_bis(lambda: namen(buehne, "felder") == ["Preis", "Wer bringt mit"])
+    await seite.fill("#neuText", "Preis")
+    await seite.press("#neuText", "Enter")
+    await expect(seite.locator("#meldung")).to_have_text("Diese Bezeichnung gibt es in diesem Event schon.")
+    await seite.fill("#neuText", "Dauer der Anfahrt")
+    await seite.press("#neuText", "Enter")
+    await expect(felder).to_have_count(3)
+    assert planer.felder(nr)[2]["auf_karte"] is False
+    await seite.get_by_label("Preis entfernen").click()
+    await seite.locator("#dlg button", has_text="Wirklich entfernen?").click()
+    await expect(felder).to_have_count(2)
+    assert namen(buehne, "felder") == ["Wer bringt mit", "Dauer der Anfahrt"]
+    assert eintrag(buehne, "Brunch")["zusatz"] == {}
+    await seite.click("#dlg .x")
+    await expect(spalte(seite, eintrag(buehne, "Spieleabend")["tag"]).locator(".card", has_text="Spieleabend")).to_contain_text("Tom bringt die Spiele mit")
+
+
+async def test_verwaltung_auf_englisch(buehne):
+    buehne["planer"].person_aendern(buehne["nr"], buehne["personen"]["Lea"], {"sprache": "en"})
+    seite = await buehne["oeffnen"](DESKTOP, person="Lea")
+    await seite.click("#meBtn")
+    await seite.locator("#dlg .menu button", has_text="Types").click()
+    await expect(seite.locator("#dlg .sw span").first).to_have_text("Show in calendar")
+    await expect(seite.locator("#dlg .lb")).to_have_text("Quick entries are created as")
+    await expect(seite.get_by_label("Remove Essen")).to_be_visible()
 
 # ---- Ziehen ----------------------------------------------------------------------------------------------------
 

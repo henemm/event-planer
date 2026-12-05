@@ -212,6 +212,20 @@ class Planer:
             db.execute("UPDATE events SET titel = ?, erster_tag = ?, letzter_tag = ? WHERE id = ?", (titel, erster, letzter, event_id))
         return self.event_lesen(event_id)
 
+    def schnell_art_setzen(self, event_id: int, daten: dict) -> dict:
+        """Legt fest, welche Art die Schnelleingabe vergibt (oder keine); das dürfen alle im Event."""
+        art_id = _nur(daten, {"schnell_art"}).get("schnell_art")
+        if art_id is not None:
+            if not isinstance(art_id, int) or isinstance(art_id, bool):
+                raise Fehler("eingabe")
+            try:
+                self.art_lesen(event_id, art_id)
+            except Fehler:
+                raise Fehler("art_unbekannt") from None
+        with self._Schreiben(self, event_id) as db:
+            db.execute("UPDATE events SET schnell_art = ? WHERE id = ?", (art_id, event_id))
+        return self.event_lesen(event_id)
+
     def event_loeschen(self, event_id: int) -> None:
         self._event(event_id)
         with self._Schreiben(self, None) as db:

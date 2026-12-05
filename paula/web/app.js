@@ -159,6 +159,9 @@ const BILD = {
   kalender: '<rect x="3.500" y="5" width="17" height="15" rx="3"/><path d="M3.500 10h17M8 3v4M16 3v4"/>',
   claude: '<path d="M4 6.500A2.500 2.500 0 016.500 4h11A2.500 2.500 0 0120 6.500v7a2.500 2.500 0 01-2.500 2.500H11l-4.500 4v-4A2.500 2.500 0 014 13.500z"/>',
   erinnerungen: '<path d="M6 16V11a6 6 0 0112 0v5l1.500 2h-15zM10 20.500h4"/>',
+  personen: '<circle cx="9" cy="9" r="3"/><circle cx="16.500" cy="10" r="2.300"/><path d="M3.500 19c.500-3 2.700-4.500 5.500-4.500s5 1.500 5.500 4.500M15.500 14.600c2.500 0 4.300 1.300 5 3.900"/>',
+  arten: '<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/>',
+  felder: '<path d="M4 12.500V5.500A1.500 1.500 0 015.500 4h7l7.500 7.500-8.500 8.500z"/><circle cx="8.500" cy="8.500" r="1.200"/>',
   sprache: '<circle cx="12" cy="12" r="8.500"/><path d="M3.500 12h17M12 3.500c3 3 3 14 0 17M12 3.500c-3 3-3 14 0 17"/>',
 };
 const anfang = name => esc([...name][0]?.toUpperCase() ?? '');
@@ -481,6 +484,8 @@ function filter() {
 const zurueck = () => `<div class="foot"><button class="btn quiet" type="button" data-menue>${te('zurueck')}</button></div>`;
 const wahl = (name, wert, text, an) => `<label class="opt"><input type="radio" name="${name}" value="${wert}"${an ? ' checked' : ''}><span>${esc(text)}</span></label>`;
 
+const kurzliste = namen => (namen.length ? namen.join(', ') : t('keine'));
+
 function einstellungen() {
   const ich = ichPerson();
   if (!ich) return wer();
@@ -488,7 +493,9 @@ function einstellungen() {
   const punkt = (seite, fett, klein) => `<button data-seite="${seite}">${svg(BILD[seite])}<span><b>${esc(fett)}</b><small>${esc(klein)}</small></span></button>`;
   oeffnen(t('einstellungen'), `<div class="menu">${punkt('wer', ich.name, t('wer.wechseln'))}${punkt('kalender', t('kalender'), t('kalender.klein'))}${
     punkt('claude', t('claude'), t('claude.klein'))}${punkt('erinnerungen', t('erinnerungen'), t('erinnerungen.klein'))}${
-    punkt('sprache', t('sprache'), t('sprache.' + ich.sprache))}</div>`);
+    punkt('sprache', t('sprache'), t('sprache.' + ich.sprache))}<div class="lb trenner">${te('event')}</div>${
+    punkt('personen', t('personen'), kurzliste(plan.personen.map(p => p.name)))}${punkt('arten', t('arten'), kurzliste(plan.arten.map(a => a.bezeichnung)))}${
+    punkt('felder', t('felder'), kurzliste(plan.felder.map(f => f.bezeichnung)))}</div>`);
 }
 
 /** Persönliche Adressen für Kalender und Konnektor; sie ändern sich nicht, also je Person nur einmal holen. */
@@ -547,7 +554,91 @@ function sprachwahl() {
   });
 }
 
-const SEITEN = { wer: () => wer(), kalender, claude, erinnerungen, sprache: sprachwahl };
+// ---- Verwaltung: Personen, Arten, Zusatzfelder des Events (jede Änderung gilt sofort) --------------------------
+const textFeld = (id, name, wert, laenge, nenner) => `<input class="in" data-id="${id}" data-text="${name}" value="${esc(wert)}" maxlength="${laenge}" aria-label="${te(nenner)}">`;
+const wegKnopf = (id, name) => `<button type="button" class="weg" data-weg="${id}" aria-label="${te('entfernen', { name })}">×</button>`;
+const anSchalter = (id, name, text, an) => `<label class="sw eng"><span>${te(text)}</span><input type="checkbox" data-id="${id}" data-an="${name}"${an ? ' checked' : ''}></label>`;
+const neuZeile = (titel, platz, laenge, davor = '') => `<form class="fld" id="neuF"><label for="neuText">${te(titel)}</label><div class="vz">${davor}<input class="in" id="neuText" placeholder="${te(platz)}" maxlength="${laenge}"><button class="btn">${te('hinzufuegen')}</button></div></form>`;
+
+/** Gemeinsame Bedienung der drei Dialoge: Text ändern, Schalter, Entfernen (erst der zweite Tipp), Hinzufügen. */
+function verwalten(seite, pfad, neuZeichnen, neuDaten) {
+  dlg.querySelectorAll('[data-text]').forEach(feld => {
+    feld.onkeydown = ev => { if (ev.key === 'Enter') feld.blur(); };
+    feld.onchange = async () => {
+      try {
+        await aendern('PATCH', `/${pfad}/${feld.dataset.id}`, { [feld.dataset.text]: feld.value });
+        feld.value = feld.defaultValue = feld.value.trim();
+        const av = feld.parentElement.querySelector('.av');
+        if (av) av.textContent = [...feld.value][0]?.toUpperCase() ?? '';
+      } catch { feld.value = feld.defaultValue; }
+    };
+  });
+  dlg.querySelectorAll('[data-an]').forEach(c => {
+    c.onchange = () => aendern('PATCH', `/${pfad}/${c.dataset.id}`, { [c.dataset.an]: c.checked }).catch(() => { c.checked = !c.checked; });
+  });
+  dlg.querySelectorAll('[data-weg]').forEach(k => {
+    k.onclick = async () => {
+      if (!k.dataset.sicher) { k.dataset.sicher = '1'; k.className = 'link loeschen'; k.textContent = t('entfernen.sicher'); return; }
+      await aendern('DELETE', `/${pfad}/${k.dataset.weg}`).catch(() => {});
+      if (!st.ich) wer(); // man hat sich selbst entfernt
+      else if (offen?.art === seite) neuZeichnen();
+    };
+  });
+  $('#neuF').onsubmit = async ev => {
+    ev.preventDefault();
+    const text = $('#neuText').value.trim();
+    if (!text) return;
+    try {
+      await aendern('POST', '/' + pfad, neuDaten(text));
+      if (offen?.art === seite) { neuZeichnen(); $('#neuText').focus(); }
+    } catch { /* Die Meldung steht schon da (z. B. Bezeichnung vergeben). */ }
+  };
+}
+
+function personen() {
+  offen = { art: 'personen' };
+  oeffnen(t('personen'), `<p class="hint">${te('personen.hinweis')}</p>
+   <div class="vl2">${plan.personen.map(p => `<div class="vz"><span class="av gross">${anfang(p.name)}</span>${textFeld(p.id, 'name', p.name, 60, 'personen.name')}${wegKnopf(p.id, p.name)}</div>`).join('')}</div>
+   ${neuZeile('personen.neu', 'wer.neu.name', 60)}${zurueck()}`);
+  verwalten('personen', 'personen', personen, name => ({ name }));
+}
+
+/** Emoji-Auswahl unter einer Zeile auf- und zuklappen; `fertig` bekommt das gewählte Emoji. */
+function emojiWahl(knopf, fertig) {
+  const zeile = knopf.closest('.vz'), alt = dlg.querySelector('.emgrid'), war = alt?.previousElementSibling === zeile;
+  alt?.remove();
+  if (war) return;
+  zeile.insertAdjacentHTML('afterend', `<div class="emgrid"><button type="button" class="none" data-em="">${te('arten.emoji.keins')}</button>${EMOJIS.map(m => `<button type="button" data-em="${m}">${m}</button>`).join('')}</div>`);
+  zeile.nextElementSibling.onclick = ev => { const k = ev.target.closest('[data-em]'); if (k) fertig(k.dataset.em); };
+}
+
+function arten(neuEmoji = '⭐') {
+  offen = { art: 'arten' };
+  const emKnopf = (id, zeichen) => `<button type="button" class="in embtn klein" data-emoji="${id}" aria-label="${te('arten.emoji')}">${esc(zeichen)}</button>`;
+  oeffnen(t('arten'), `<p class="hint">${te('arten.hinweis')}</p>
+   <div class="vl2">${plan.arten.map(a => `<div class="vb"><div class="vz">${emKnopf(a.id, a.emoji)}${textFeld(a.id, 'bezeichnung', a.bezeichnung, 40, 'bezeichnung')}${wegKnopf(a.id, a.bezeichnung)}</div>${anSchalter(a.id, 'im_kalender', 'arten.kalender', a.im_kalender)}</div>`).join('')}</div>
+   ${neuZeile('arten.neu', 'bezeichnung', 40, emKnopf('neu', neuEmoji))}
+   ${plan.arten.length ? `<div class="fld"><span class="lb">${te('arten.schnell')}</span><div class="opts">${plan.arten.map(a => wahl('schnell', a.id, `${a.emoji} ${a.bezeichnung}`.trim(), a.id === plan.event.schnell_art)).join('')}</div></div>` : ''}${zurueck()}`);
+  verwalten('arten', 'arten', arten, bezeichnung => ({ bezeichnung, emoji: neuEmoji }));
+  dlg.querySelectorAll('[data-emoji]').forEach(k => {
+    k.onclick = () => emojiWahl(k, async zeichen => {
+      if (k.dataset.emoji === 'neu') { neuEmoji = zeichen; k.textContent = zeichen; dlg.querySelector('.emgrid').remove(); return; }
+      await aendern('PATCH', '/arten/' + k.dataset.emoji, { emoji: zeichen }).catch(() => {});
+      if (offen?.art === 'arten') arten(neuEmoji);
+    });
+  });
+  dlg.querySelectorAll('[name=schnell]').forEach(k => { k.onchange = () => aendern('PATCH', '', { schnell_art: +k.value }).catch(() => {}); });
+}
+
+function felder() {
+  offen = { art: 'felder' };
+  oeffnen(t('felder'), `<p class="hint">${te('felder.hinweis')}</p>
+   <div class="vl2">${plan.felder.map(f => `<div class="vb"><div class="vz">${textFeld(f.id, 'bezeichnung', f.bezeichnung, 40, 'bezeichnung')}${wegKnopf(f.id, f.bezeichnung)}</div>${anSchalter(f.id, 'auf_karte', 'felder.karte', f.auf_karte)}</div>`).join('')}</div>
+   ${neuZeile('felder.neu', 'bezeichnung', 40)}${zurueck()}`);
+  verwalten('felder', 'felder', felder, bezeichnung => ({ bezeichnung }));
+}
+
+const SEITEN = { wer: () => wer(), kalender, claude, erinnerungen, sprache: sprachwahl, personen: () => personen(), arten: () => arten(), felder: () => felder() };
 
 /** „Wer bist du?“: beim ersten Öffnen Pflicht, später über die Einstellungen zum Wechseln. */
 function wer() {

@@ -238,3 +238,14 @@ html{overflow-x:hidden;-webkit-text-size-adjust:100%}
 .card[draggable=true]{-webkit-user-drag:element}
 .addr span{overflow-wrap:anywhere;user-select:all;-webkit-user-select:all}
 .addr span:empty::before{content:"…"}
+.trenner{padding:14px 6px 4px;border-top:1px solid var(--line);margin-top:8px}
+.vl2{display:flex;flex-direction:column;gap:10px}
+.vz{display:flex;gap:8px;align-items:center}
+.vz .in{flex:1}
+.vz .btn,.vz .loeschen{flex:none;white-space:nowrap}
+.vb{display:flex;flex-direction:column;gap:2px}
+.weg{border:0;background:none;color:var(--muted);font-size:20px;line-height:1;width:34px;height:34px;border-radius:50%;flex:none}
+.weg:hover{background:var(--bg)}
+.av.gross{width:32px;height:32px;font-size:14px;margin:0;box-shadow:none;background:var(--accent);color:var(--on-accent);flex:none}
+.vz .embtn.klein{width:44px;height:42px;font-size:20px;flex:none}
+.sw.eng{padding:4px 4px 4px 2px;font-size:14px;color:var(--muted)}

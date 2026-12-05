@@ -161,6 +161,13 @@ async def stand(anfrage):
     return web.json_response(planer.stand(event_id))
 
 
+async def einstellung_setzen(anfrage):
+    """Einstellungen des Events, die alle Beteiligten ändern dürfen: die Art der Schnelleingabe."""
+    planer, event_id = _event(anfrage)
+    event = planer.schnell_art_setzen(event_id, await _daten(anfrage))
+    return _antwort(planer, event_id, event=event)
+
+
 async def adressen(anfrage):
     """Persönliche Adressen für Konnektor und Kalender-Abo, gebaut aus der Adresse der Instanz."""
     planer, event_id = _event(anfrage)
@@ -226,6 +233,7 @@ def app_bauen(einstellungen: Einstellungen, planer: Planer | None = None) -> web
     r.add_delete("/api/betreiber/events/{id}", event_loeschen)
     e = "/api/e/{schluessel}"
     r.add_get(e, stand)
+    r.add_patch(e, einstellung_setzen)
     r.add_get(e + "/personen/{id}/adressen", adressen)
     for pfad, name, anlegen, aendern, loeschen in (
         ("personen", "person", "person_anlegen", "person_aendern", "person_entfernen"),
