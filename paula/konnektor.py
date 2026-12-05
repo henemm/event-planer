@@ -500,10 +500,12 @@ def _einstellungen(z, a):
     if a:
         z.sprache = z.planer.person_aendern(z.event_id, z.person_id, a)["sprache"]
     person = z.planer.person_lesen(z.event_id, z.person_id)
-    kalender = f"{z.wurzel}/kalender/{z.planer.adressen(z.event_id, z.person_id)['kalender']}"
+    schluessel = z.planer.adressen(z.event_id, z.person_id)
+    kalender, alle = (f"{z.wurzel}/kalender/{schluessel[s]}" for s in ("kalender", "kalender_alle"))
     return z.t("aus.einstellungen", name=person["name"], sprache=z.t("sprache." + person["sprache"]),
                eintrag=_ja_nein(z, person["erinnerung_eintrag"]), frist=_ja_nein(z, person["erinnerung_frist"]),
-               alles=kalender + "/alles.ics", meins=kalender + "/meins.ics")
+               alles=kalender + "/alles.ics", meins=kalender + "/meins.ics",
+               alle_alles=alle + "/alles.ics", alle_meins=alle + "/meins.ics")
 
 
 # ---- Eigene Events einer Person ------------------------------------------------------------------------------------

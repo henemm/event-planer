@@ -610,7 +610,8 @@ async def test_kalender_abonnieren_adresse_kopieren(buehne):
     await seite.context.grant_permissions(["clipboard-read", "clipboard-write"])
     await menue(seite, "Kalender abonnieren")
     await expect(seite.locator("#dlg .hint")).to_have_text(
-        "Der Kalender hält sich von selbst aktuell. Im Kalender erscheinen Programm und Essen.")
+        "Der Kalender hält sich von selbst aktuell; je nach Kalender-App dauert es ein paar Stunden, bis eine Änderung ankommt."
+        " Im Kalender erscheinen Programm und Essen, aus „Möglichst bald“ nur Einträge mit Frist.")
     kalender = buehne["planer"].adressen(buehne["nr"], buehne["personen"]["Ida"])["kalender"]
     await expect(seite.locator("#adresse")).to_have_text(re.compile(rf"^http://[^/]+/kalender/{kalender}/alles\.ics$"))
     await seite.click("#kopieren")
@@ -621,6 +622,17 @@ async def test_kalender_abonnieren_adresse_kopieren(buehne):
     await expect(seite.locator("#kopieren")).to_have_text("Adresse kopieren")
     await seite.click("#kopieren")
     assert (await seite.evaluate("navigator.clipboard.readText()")).endswith("/meins.ics")
+    # Das Abo für alle eigenen Events hat eine eigene Adresse; der Hinweis wechselt mit.
+    alle = buehne["planer"].adressen(buehne["nr"], buehne["personen"]["Ida"])["kalender_alle"]
+    await seite.locator("#dlg .opt", has_text="Alle meine Events").click()
+    await expect(seite.locator("#adresse")).to_have_text(re.compile(rf"/kalender/{alle}/meins\.ics$"))
+    await expect(seite.locator("#dlg .hint")).to_contain_text("neue kommen von selbst dazu")
+    await seite.locator("#dlg .opt", has_text="Alles").click()
+    await expect(seite.locator("#adresse")).to_have_text(re.compile(rf"/kalender/{alle}/alles\.ics$"))
+    await seite.locator("#dlg .opt", has_text="Dieses Event").click()
+    await expect(seite.locator("#adresse")).to_have_text(re.compile(rf"/kalender/{kalender}/alles\.ics$"))
+    await expect(seite.locator("#dlg .hint")).to_contain_text("Programm und Essen")
+    await kein_seitliches_rollen(seite)
     assert not seite.fehler
 
 

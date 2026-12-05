@@ -70,10 +70,13 @@ Ein neues Event bringt einen kleinen Satz üblicher Arten mit, der sich ändern 
 ## Kalender
 
 - Jede Person kann den Kalender des Events in ihrer Kalender-App abonnieren und wählt dabei: alles oder nur meins (Einträge, für die sie zuständig ist, und Einträge für alle).
+- Wer bei mehreren Events dabei ist, kann statt je Event auch einmal „Alle meine Events“ abonnieren; neue Events kommen dort von selbst dazu (Entscheidung des Product Owners, 5.12.2026).
 - Im Abo stehen nur Einträge der Arten, die für den Kalender freigegeben sind.
-- Einträge mit Uhrzeit stehen mit Beginn und Dauer im Kalender, Einträge mit grober Tageszeit als ganztägige Termine mit der Angabe im Titel.
+- Einträge mit Uhrzeit stehen mit Beginn und Dauer im Kalender, Einträge mit grober Tageszeit als ganztägige Termine mit der Angabe im Titel („irgendwann“ ohne Zusatz).
 - Das Emoji des Eintrags (das eigene, sonst das der Art) steht im Kalender vor dem Titel.
 - Einträge aus „Möglichst bald“ erscheinen im Kalender nur, wenn sie eine Frist haben: als ganztägiger Termin am Tag der Frist.
+- Abgehakte Einträge bleiben im Kalender stehen, mit einem Haken vor dem Titel.
+- Uhrzeiten gelten als Zeit am Ort des Events: 17:00 steht in jeder Kalender-App als 17:00.
 - Änderungen im Planer ersetzen den Kalendereintrag, statt ihn zu verdoppeln.
 
 ## Erste Version: Umfang

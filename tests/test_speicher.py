@@ -395,7 +395,7 @@ def test_alte_datenbank_bekommt_verbindungen_und_bleibt_erreichbar(tmp_path):
     db.execute("INSERT INTO personen (id, event_id, name, sprache, verbindung, kalender) VALUES (5, 1, 'Ida', 'de', 'alte-adresse', 'alter-kalender')")
     db.close()
     planer = Planer(pfad)
-    assert planer.person_zu_verbindung("alte-adresse") == (1, 5) and planer.adressen(1, 5) == {"verbindung": "alte-adresse", "kalender": "alter-kalender"}
+    assert planer.person_zu_verbindung("alte-adresse") == (1, 5) and {k: v for k, v in planer.adressen(1, 5).items() if k != "kalender_alle"} == {"verbindung": "alte-adresse", "kalender": "alter-kalender"}
     assert planer.event_lesen(1)["anleger"] is None
     neu = planer.event_anlegen_durch(1, 5, {"titel": "Neues Fest", "erster_tag": "2027-01-01", "letzter_tag": "2027-01-02"})
     assert planer.adressen(neu["id"], neu["ich"])["verbindung"] == "alte-adresse"
