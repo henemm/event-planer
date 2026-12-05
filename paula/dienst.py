@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hmac
 import json
+from pathlib import Path
 
 from aiohttp import web
 
@@ -20,6 +21,16 @@ EINSTELLUNGEN = web.AppKey("einstellungen", Einstellungen)
 WER = web.RequestKey("wer", object)  # Nummer der handelnden Person oder None
 SPRACHE = web.RequestKey("sprache", str)
 _STATUS = {"unbekannt": 404, "kein_zugang": 403}
+WEB = Path(__file__).parent / "web"  # die Web-App: statische Dateien, vom Dienst selbst ausgeliefert
+# Die Arten der Dateien stehen hier fest (nicht jedes System kennt alle Endungen); anderes liefert der Dienst nicht aus.
+_DATEI_ARTEN = {".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".txt": "text/plain"}
+# Der Link eines Events ist geheim: nichts von fremden Servern laden, die Adresse nicht weitersagen.
+_SEITE_KOEPFE = {
+    "Content-Security-Policy": "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+    "Referrer-Policy": "no-referrer",
+    "X-Content-Type-Options": "nosniff",
+    "Cache-Control": "no-cache",
+}
 
 
 def _sprache(anfrage: web.Request) -> str:
@@ -82,6 +93,33 @@ def _antwort(planer: Planer, event_id: int, status: int = 200, **inhalt) -> web.
 
 async def gesundheit(anfrage: web.Request) -> web.Response:
     return web.json_response({"ok": True})
+
+
+async def app_texte(anfrage: web.Request) -> web.Response:
+    """Textkatalog der Web-App in einer Sprache; unbekannte Sprache fällt auf Deutsch zurück."""
+    return web.json_response(texte.fuer_app(anfrage.match_info["sprache"]), headers={"Cache-Control": "no-cache"})
+
+
+async def app_seite(anfrage: web.Request) -> web.StreamResponse:
+    """Die Web-App unter dem Link eines Events. Die Seite ist für jedes Event dieselbe; den Plan holt sie selbst."""
+    try:
+        _planer(anfrage).event_zu_schluessel(anfrage.match_info["schluessel"])
+        status = 200
+    except Fehler:
+        status = 404  # Die App zeigt dann die Meldung der Schnittstelle („Das gibt es nicht (mehr).“).
+    return web.FileResponse(WEB / "index.html", status=status, headers=_SEITE_KOEPFE)
+
+
+async def app_datei(anfrage: web.Request) -> web.StreamResponse:
+    """Skript, Gestaltung, Symbol und Schriften der App. Der Browser prüft sie bei jedem Aufruf gegen (ETag)."""
+    wurzel = WEB.resolve()
+    pfad = (wurzel / anfrage.match_info["pfad"]).resolve()
+    if wurzel not in pfad.parents or pfad.suffix not in _DATEI_ARTEN or not pfad.is_file():
+        raise web.HTTPNotFound()
+    art = _DATEI_ARTEN[pfad.suffix]
+    kopf = {"Content-Type": art + "; charset=utf-8" if art.startswith("text/") else art,
+            "Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff"}
+    return web.FileResponse(pfad, headers=kopf)
 
 
 # ---- Betreiber -------------------------------------------------------------------------------------------------
@@ -179,6 +217,9 @@ def app_bauen(einstellungen: Einstellungen, planer: Planer | None = None) -> web
     app.on_cleanup.append(schliessen)
     r = app.router
     r.add_get("/api/gesundheit", gesundheit)
+    r.add_get("/api/texte/{sprache}", app_texte)
+    r.add_get("/e/{schluessel}", app_seite)
+    r.add_get("/app/{pfad:.+}", app_datei)
     r.add_get("/api/betreiber/events", events_lesen)
     r.add_post("/api/betreiber/events", event_anlegen)
     r.add_patch("/api/betreiber/events/{id}", event_aendern)

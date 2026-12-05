@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex">
+<title>Paula plant</title>
+<link rel="icon" href="/app/symbol.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/app/app.css">
+</head>
+<body>
+<!-- Gerüst ohne sichtbare Texte: alle Wortlaute setzt app.js aus dem Textkatalog. -->
+<div class="page">
+  <div id="app" class="view-span" hidden>
+    <header class="top">
+      <svg class="mark" viewBox="0 0 56 56" aria-hidden="true"><rect x="4" y="4" width="48" height="48" rx="14" fill="var(--accent)"/><rect x="15" y="14" width="26" height="5" rx="2.5" fill="var(--on-accent)" opacity=".55"/><path d="M17 33l7 7 15-15" fill="none" stroke="var(--on-accent)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <div class="ev"><h1 id="titel"></h1><p id="zeitraum"></p></div>
+      <div class="seg" role="group" id="ansicht">
+        <button id="vSpan"><svg class="ic" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="4.5" height="15" rx="1.5"/><rect x="9.75" y="4.5" width="4.5" height="15" rx="1.5"/><rect x="16" y="4.5" width="4.5" height="15" rx="1.5"/></svg><span class="lbl"></span></button>
+        <button id="vDay"><svg class="ic" viewBox="0 0 24 24"><rect x="5" y="4.5" width="14" height="15" rx="2.5"/><path d="M8.5 9.5h7M8.5 13h7"/></svg><span class="lbl"></span></button>
+      </div>
+      <button class="ib" id="fBtn"></button>
+      <button class="me" id="meBtn"></button>
+    </header>
+    <div class="active" id="active"></div>
+    <div class="strip" id="strip"></div>
+    <div class="board" id="board" tabindex="0"></div>
+    <div class="pager" id="pager" tabindex="0"></div>
+  </div>
+  <p class="hint seite-hinweis" id="hinweis" hidden></p>
+</div>
+<button class="fab" id="fab" hidden>+</button>
+<dialog id="dlg"></dialog>
+<div class="meldung" id="meldung" role="status" popover="manual"></div>
+<script type="module" src="/app/app.js"></script>
+</body>
+</html>
