@@ -5,6 +5,7 @@ Ohne installiertes Playwright werden diese Tests übersprungen; `PAULA_CHROMIUM`
 vorhandenen Browser (siehe docs/umsetzung.md).
 """
 import asyncio
+import json
 import os
 import re
 
@@ -588,11 +589,11 @@ async def test_einstellungen_menue_und_zurueck(buehne, groesse):
     await seite.click("#meBtn")
     await expect(seite.locator("#dlg .menu b")).to_have_text(
         ["Ida", "Kalender abonnieren", "Mit Claude verbinden", "Erinnerungen", "Sprache", "Titel und Zeitraum", "Personen", "Arten",
-         "Zusatzfelder", "Event wechseln", "Neues Event"])
+         "Zusatzfelder", "Event wechseln", "Neues Event", "App installieren"])
     await expect(seite.locator("#dlg .menu small")).to_have_text([
         "Namen wechseln", "Das Event in der eigenen Kalender-App sehen", "Den Planer im Gespräch bedienen",
         "Hinweise auf dem Handy", "Deutsch", "Weihnachtstage · Mi 23. bis So 27. Dezember", "Ida, Karl, Tom, Lea",
-        "Programm, Essen, Einkauf, Aufgabe", "Kosten, Wer bringt mit", "Weihnachtstage", "Ein eigenes Event anlegen"])
+        "Programm, Essen, Einkauf, Aufgabe", "Kosten, Wer bringt mit", "Weihnachtstage", "Ein eigenes Event anlegen", "Paula plant auf den Startbildschirm legen"])
     await expect(seite.locator("#dlg .menu .trenner")).to_have_text(["Dieses Event", "Meine Events"])
     await seite.locator("#dlg .menu button", has_text="Erinnerungen").click()
     await expect(seite.locator("#dlg h2")).to_have_text("Erinnerungen")
@@ -679,7 +680,7 @@ async def test_sprache_wechseln_gilt_fuer_die_person(buehne):
     await seite.locator("#dlg .foot button").click()
     await expect(seite.locator("#dlg .menu b")).to_have_text(
         ["Lea", "Subscribe to calendar", "Connect to Claude", "Reminders", "Language", "Title and period", "People", "Types",
-         "Extra fields", "Switch event", "New event"])
+         "Extra fields", "Switch event", "New event", "Install app"])
     await expect(seite.locator("#dlg .menu small").nth(4)).to_have_text("English")
     assert not seite.fehler
 
@@ -938,3 +939,132 @@ async def test_titel_und_zeitraum_aendert_nur_wer_angelegt_hat(buehne):
     await warte_bis(lambda: len(planer.events()) == 1)
     await expect(seite.locator("#hinweis")).to_have_text("Das gibt es nicht (mehr).")
     assert await seite.evaluate("localStorage.getItem('paula.events')") == "[]"
+
+
+# ---- Ohne Netz, installierbar, Erinnerungen (Paket 6) --------------------------------------------------------------
+
+async def helfer_bereit(seite):
+    """Der Service Worker hat die App bevorratet und betreut die Seite."""
+    await seite.evaluate("navigator.serviceWorker.ready.then(() => new Promise(fertig => { const pruefen = () => "
+                         "navigator.serviceWorker.controller ? fertig() : setTimeout(pruefen, 50); pruefen(); }))")
+
+
+@pytest.mark.parametrize("groesse", [HANDY, DESKTOP])
+async def test_ohne_netz_bleibt_der_plan_und_haken_werden_nachgetragen(buehne, groesse):
+    seite = await buehne["oeffnen"](groesse)
+    wo = "#pager" if groesse == HANDY else "#board"
+    karte = seite.locator(f"{wo} .card", has_text="Kartoffelsalat vorbereiten")
+    await expect(karte).to_be_visible()
+    await helfer_bereit(seite)
+    zeile = seite.locator("#netz")
+    await expect(zeile).to_be_hidden()
+    assert not seite.fehler
+    await seite.context.set_offline(True)
+    await karte.locator(".chk").click()
+    await expect(karte).to_have_class(re.compile("done"))
+    await expect(zeile).to_have_text("Ohne Netz, Haken werden nachgetragen")
+    assert eintrag(buehne, "Kartoffelsalat vorbereiten")["erledigt"] is False
+    # Neu öffnen ohne Netz: App, Texte und der zuletzt geladene Plan kommen vom Gerät, der Haken bleibt sichtbar.
+    await seite.reload()
+    await expect(karte).to_have_class(re.compile("done"))
+    await expect(zeile).to_be_visible()
+    await expect(seite.locator("#titel")).to_have_text("Weihnachtstage")
+    assert await seite.evaluate("document.fonts.check('700 20px \"Bricolage Grotesque\"')")
+    # Alles andere wartet auf das Netz.
+    feld = seite.locator(f"{wo} .quick").first
+    await feld.fill("15:00 Kaffee")
+    await feld.press("Enter")
+    await expect(seite.locator("#meldung")).to_have_text("Ohne Netz geht nur Abhaken.")
+    await seite.context.set_offline(False)
+    await warte_bis(lambda: eintrag(buehne, "Kartoffelsalat vorbereiten")["erledigt"] is True, 10)
+    await expect(zeile).to_be_hidden()
+    await expect(karte).to_have_class(re.compile("done"))
+    assert await seite.evaluate("localStorage.getItem('paula.offen.' + location.pathname.split('/')[2])") in ("{}", None)
+
+
+async def test_unterpunkt_ohne_netz_abhaken(buehne):
+    seite = await buehne["oeffnen"](TABLET)
+    e = next(x for x in buehne["planer"].eintraege(buehne["nr"]) if any(not u["erledigt"] for u in x["unterpunkte"]))
+    punkt = next(u for u in e["unterpunkte"] if not u["erledigt"])
+    await helfer_bereit(seite)
+    await seite.locator(f'#board .card[data-id="{e["id"]}"]').click()
+    await seite.context.set_offline(True)
+    await seite.locator(f'#dlg [data-punkt="{punkt["id"]}"]').check()
+    await expect(seite.locator("#netz")).to_be_visible()
+    await seite.context.set_offline(False)
+
+    def erledigt():
+        return next(u for u in buehne["planer"].eintrag_lesen(buehne["nr"], e["id"])["unterpunkte"] if u["id"] == punkt["id"])["erledigt"]
+    await warte_bis(erledigt, 10)
+    await expect(seite.locator(f'#dlg [data-punkt="{punkt["id"]}"]')).to_be_checked()
+
+
+async def test_erinnerungen_ohne_einrichtung_und_installieren(buehne):
+    seite = await buehne["oeffnen"](HANDY)
+    await menue(seite, "Erinnerungen")
+    await expect(seite.locator("#dlg .sw input")).to_have_count(2)
+    await expect(seite.locator("#dlg .hint").last).to_have_text("Einträge mit Uhrzeit: 30 Minuten vorher. Ohne Uhrzeit und Fristen: am Morgen des Tages um 8.")
+    await seite.locator("#dlg button", has_text="Auf diesem Gerät einschalten").click()
+    await expect(seite.locator("#dlg .db p").first).to_have_text("Erinnerungen sind bei diesem Planer noch nicht eingerichtet.")
+    await seite.locator("#dlg button", has_text="Zurück").click()
+    await seite.locator("#dlg .menu button", has_text="App installieren").click()
+    await expect(seite.locator("#dlg h2")).to_have_text("App installieren")
+    await expect(seite.locator("#dlg .db p").first).to_have_text("Im Menü des Browsers gibt es dafür „App installieren“ oder „Zum Startbildschirm hinzufügen“.")
+    await kein_seitliches_rollen(seite)
+    assert not seite.fehler
+
+
+async def test_erinnerungen_auf_dem_geraet_ein_und_ausschalten(aiohttp_server, planer, browser):
+    """Mit eingerichteter Instanz: Das Gerät meldet sich mit Abo und Zeitzone an und wieder ab.
+
+    Den Push-Dienst des Browsers gibt es im Test nicht; an seiner Stelle steht ein erfundenes Abo.
+    """
+    from paula import push
+
+    daten = beispiel.anlegen(planer)
+    geheim = push.schluessel_erzeugen()
+    server = await aiohttp_server(app_bauen(Einstellungen(daten=":memory:", push_schluessel=geheim, push_kontakt="mailto:paula@example.org"), planer))
+    ursprung = f"http://{server.host}:{server.port}"
+    kontext = await browser.new_context(viewport={"width": 390, "height": 844}, locale="de-DE", timezone_id="Europe/Berlin")
+    await kontext.grant_permissions(["notifications"], origin=ursprung)
+    schluessel = daten["event"]["schluessel"]
+    abo = {"endpoint": "https://fcm.googleapis.com/fcm/send/erfunden-geraet",
+           "keys": {"p256dh": push.oeffentlich(push.schluessel_erzeugen()), "auth": push.b64(bytes(16))}}
+    await kontext.add_init_script("""(() => {
+      const abo = %s; let an = null;
+      localStorage.setItem('paula.%s', '{"ich": %d}');
+      const echt = { endpoint: abo.endpoint, toJSON: () => abo, unsubscribe: async () => { an = null; return true; } };
+      PushManager.prototype.subscribe = async function (wahl) { window.pushWahl = wahl; an = echt; return echt; };
+      PushManager.prototype.getSubscription = async () => an;
+    })()""" % (json.dumps(abo), schluessel, daten["personen"]["Ida"]))
+    seite = await kontext.new_page()
+    await seite.goto(f"{ursprung}/e/{schluessel}")
+    await menue(seite, "Erinnerungen")
+    await seite.locator("#dlg button", has_text="Auf diesem Gerät einschalten").click()
+    await expect(seite.locator("#dlg .an span")).to_have_text("Auf diesem Gerät eingeschaltet")
+    assert await seite.evaluate("pushWahl.userVisibleOnly && pushWahl.applicationServerKey.length") == 65
+    geraete = planer.geraete()
+    assert [(g["person"], g["endpunkt"], g["zeitzone"]) for g in geraete] == [(daten["personen"]["Ida"], abo["endpoint"], "Europe/Berlin")]
+    await expect(seite.locator("#dlg .sw input")).to_have_count(2)
+    await seite.locator("#dlg button", has_text="Ausschalten").click()
+    await expect(seite.locator("#dlg button", has_text="Auf diesem Gerät einschalten")).to_be_visible()
+    assert planer.geraete() == []
+    await kontext.close()
+
+
+async def test_installierte_app_springt_in_das_zuletzt_geoeffnete_event(buehne, browser):
+    """Als App gestartet (ohne Adresszeile) öffnet Paula das Event, das zuletzt offen war."""
+    planer = buehne["planer"]
+    anderes = planer.event_anlegen_durch(buehne["nr"], buehne["personen"]["Ida"], {"titel": "Gartenfest", "erster_tag": "2027-07-02", "letzter_tag": "2027-07-04"})
+    seite = await buehne["oeffnen"](HANDY)
+    await expect(seite.locator("#titel")).to_have_text("Weihnachtstage")
+    await seite.goto(buehne["adresse"].rsplit("/", 1)[0] + "/" + anderes["schluessel"])
+    await seite.locator("#dlg button", has_text="Ida").click()
+    await expect(seite.locator("#titel")).to_have_text("Gartenfest")
+    # Dasselbe Gerät startet die installierte App: Sie beginnt im Event, aus dem sie installiert wurde.
+    await seite.context.add_init_script("matchMedia = (alt => q => q.includes('standalone') ? { matches: true } : alt(q))(matchMedia.bind(window))")
+    await seite.goto(buehne["adresse"])
+    await expect(seite.locator("#titel")).to_have_text("Gartenfest")
+    assert seite.url.endswith("/e/" + anderes["schluessel"])
+    await seite.click("#meBtn")
+    await expect(seite.locator("#dlg .menu b").last).to_have_text("Neues Event")  # installiert: kein „App installieren“ mehr
