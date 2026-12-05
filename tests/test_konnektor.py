@@ -315,7 +315,7 @@ async def test_meine_einstellungen(ida, planer, fest):
 # ---- Betreiber ---------------------------------------------------------------------------------------------------
 
 async def test_betreiber_verwaltet_events(betreiber, planer):
-    assert "Konnektor des Betreibers" in (await betreiber.frage("initialize"))["result"]["instructions"]
+    assert "Konnektor des Admins" in (await betreiber.frage("initialize"))["result"]["instructions"]
     assert await betreiber.ruf("events_ansehen") == "Noch kein Event angelegt."
     text = await betreiber.ruf("event_anlegen", titel="Sommerfest", erster_tag="2027-07-02", letzter_tag="2027-07-04", personen=["Mia", "Jon"])
     event = planer.events()[0]
@@ -340,7 +340,7 @@ async def test_person_hat_die_werkzeuge_des_betreibers_nicht(ida):
 # ---- Events für alle: eine Verbindung, mehrere Events --------------------------------------------------------------
 
 async def test_person_legt_eigenes_event_an_und_hat_es_sofort_in_der_verbindung(ida, planer, fest):
-    assert "#1 Weihnachtstage" in await ida.ruf("meine_events") and "Angelegt von: dem Betreiber" in await ida.ruf("meine_events")
+    assert "#1 Weihnachtstage" in await ida.ruf("meine_events") and "Angelegt von: dem Admin" in await ida.ruf("meine_events")
     text = await ida.ruf("event_anlegen", titel="Sommerfest", erster_tag="2027-07-02", letzter_tag="2027-07-03", personen=["Karl", "ida"])
     neu = next(e for e in planer.events() if e["titel"] == "Sommerfest")
     assert f"#{neu['id']} Sommerfest, 2027-07-02 bis 2027-07-03" in text and "Personen: Ida, Karl" in text
@@ -412,11 +412,11 @@ async def test_event_in_bestehende_verbindung_aufnehmen(dienst, ida, betreiber, 
 
 
 async def test_betreiber_macht_eine_person_zum_anleger(ida, betreiber, planer, fest):
-    assert "Angelegt von: dem Betreiber" in await betreiber.ruf("events_ansehen")
+    assert "Angelegt von: dem Admin" in await betreiber.ruf("events_ansehen")
     assert "Angelegt von: Ida" in await betreiber.ruf("event_aendern", event=fest["nr"], anleger="ida")
     assert "Feiertage" in await ida.ruf("event_aendern", titel="Feiertage")
     assert await betreiber.ruf("event_aendern", fehler=True, event=fest["nr"], anleger="Niemand") == "Diese Person gehört nicht zum Event."
-    assert "Angelegt von: dem Betreiber" in await betreiber.ruf("event_aendern", event=fest["nr"], anleger="")
+    assert "Angelegt von: dem Admin" in await betreiber.ruf("event_aendern", event=fest["nr"], anleger="")
     assert (await ida.ruf("event_aendern", fehler=True, titel="Nochmal")).startswith("Titel und Zeitraum")
 
 

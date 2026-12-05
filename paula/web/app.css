@@ -263,3 +263,26 @@ html{overflow-x:hidden;-webkit-text-size-adjust:100%}
 .symbol img{width:56px;height:56px;flex:none}
 .symbol p{margin:0}
 .schritte{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:4px}
+
+/* Seiten ohne Event: „Link erneut schicken“ und Betreiber (link.html, betreiber.html) */
+.blatt{max-width:620px;margin:0 auto;padding:calc(18px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) 60px max(16px,env(safe-area-inset-left,0px));display:flex;flex-direction:column;gap:14px}
+.blatt-kopf{display:flex;align-items:center;gap:10px;font:700 19px/1.1 var(--f-display);letter-spacing:-.01em}
+.blatt-kopf .mark{width:32px;height:32px;flex:none}
+.blatt-karte{background:var(--surface);border-radius:22px;padding:20px 18px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:14px}
+.blatt-karte h1{font:700 24px/1.2 var(--f-display);margin:0;letter-spacing:-.01em;flex:1}
+.blatt-karte h2{font:700 18px/1.25 var(--f-display);margin:6px 0 0}
+.blatt-karte p{margin:0}
+.blatt-zeile{display:flex;align-items:center;gap:10px}
+.blatt-fehler{color:var(--warn);font-size:14px;margin:0}
+.stapel{display:flex;flex-direction:column;gap:12px}
+.betreiber-form{background:var(--bg);border-radius:16px;padding:12px 14px}
+.betreiber-form[open]>summary{margin-bottom:12px}
+.betreiber-form .in{background:var(--surface)}
+.betreiber-neu{border:1.5px solid var(--accent);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.betreiber-neu h2{margin:0}
+.betreiber-liste{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.betreiber-event{padding:14px 0;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
+.betreiber-event h3{font:600 16px/1.3 var(--f-text);margin:0}
+.betreiber-event .foot{padding:0}
+.addr a.btn{text-decoration:none}
+.blatt .addr span{flex-basis:100%}

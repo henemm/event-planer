@@ -21,9 +21,9 @@ Die Grundmechanik folgt Frieda Reist (Konnektor, Kalender-Abo, Web-App zum Insta
 ## Events und Personen
 
 - Eine Installation trägt mehrere Events. Ein Event hat Titel, Zeitraum (erster bis letzter Tag) und eine Liste von Personen.
-- **Jede Person, die schon bei einem Event dabei ist, kann eigene Events anlegen** (Entscheidung des Product Owners vom 5.12.2026), in der Web-App und im Gespräch mit Claude. Das allererste Event legt der Betreiber an (über Claude oder eine geschützte Seite). Das System ist von Anfang an darauf ausgelegt, dass eine Person bei mehreren Events mitmacht.
+- **Jede Person, die schon bei einem Event dabei ist, kann eigene Events anlegen** (Entscheidung des Product Owners vom 5.12.2026), in der Web-App und im Gespräch mit Claude. Das allererste Event legt der Betreiber an (über Claude oder eine geschützte Seite); in der Oberfläche heißt er „Admin“ (Entscheidung des Product Owners vom 5.12.2026). Das System ist von Anfang an darauf ausgelegt, dass eine Person bei mehreren Events mitmacht.
 - **Titel und Zeitraum eines Events ändern und das Event löschen darf nur, wer es angelegt hat,** dazu der Betreiber. Bei einem Event, das der Betreiber angelegt hat, ist das zunächst nur er; er kann die Rolle an eine Person des Events abgeben.
-- **E-Mail-Adresse beim Anlegen, freiwillig** (Entscheidung des Product Owners vom 5.12.2026): Wer ein Event anlegt, kann eine E-Mail-Adresse hinterlegen, um sich den Link später erneut schicken zu lassen. Niemand sonst sieht sie.
+- **E-Mail-Adresse beim Anlegen, freiwillig** (Entscheidung des Product Owners vom 5.12.2026): Wer ein Event anlegt, kann eine E-Mail-Adresse hinterlegen, um sich den Link später erneut schicken zu lassen (Seite „Link verloren?“, die auch erscheint, wenn man nur die Adresse des Planers aufruft). Niemand sonst sieht sie.
 - **Zwischen eigenen Events wechseln:** Die Web-App zeigt die Events, die das Gerät schon geöffnet hat.
 - **Innerhalb eines Events dürfen alle alles:** Einträge anlegen, ändern, verschieben, abhaken, Personen, Arten und Zusatzfelder ergänzen. Einzige Ausnahme: Titel, Zeitraum und Löschen des Events (siehe oben).
 - **Anmeldung in der Web-App:** ein gemeinsamer Link je Event. Beim ersten Öffnen tippt man seinen Namen in der Personenliste an (oder trägt sich neu ein); das Gerät merkt ihn sich. Der Name lässt sich später wechseln.
@@ -100,7 +100,7 @@ Bewusst nicht in der ersten Version:
 
 ## Betrieb
 
-Der Planer läuft neben Frieda auf demselben Server unter einer eigenen Adresse. Nichts Instanzspezifisches steht in diesem Repo.
+Der Planer läuft neben Frieda auf demselben Server unter einer eigenen Unteradresse; eingerichtet von einer Claude-Sitzung auf dem Server. Mails verschickt er über den Mail-Dienst Brevo (Entscheidungen des Product Owners vom 5.12.2026). Nichts Instanzspezifisches steht in diesem Repo; die Anleitung steht in `docs/betrieb.md`.
 
 ## Ablauf des Vorhabens
 

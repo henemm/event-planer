@@ -14,6 +14,17 @@ class Einstellungen:
     betreiber_schluessel: str = ""  # PAULA_BETREIBER_SCHLUESSEL: ohne ihn ist die Betreiber-Schnittstelle gesperrt
     push_schluessel: str = ""  # PAULA_PUSH_SCHLUESSEL: privater Schlüssel für Mitteilungen (python -m paula push-schluessel); ohne ihn keine Erinnerungen
     push_kontakt: str = ""  # PAULA_PUSH_KONTAKT: Ansprechadresse für die Push-Dienste der Browser, als mailto:… oder https://…
+    # Mails („Link erneut schicken“), über ein Postfach mit SMTP: Port 587 mit STARTTLS, Port 465 mit TLS von Anfang an.
+    smtp_server: str = ""  # PAULA_SMTP_SERVER: ohne ihn (und ohne PAULA_MAIL_DATEI) verschickt Paula keine Mails
+    smtp_port: int = 587  # PAULA_SMTP_PORT
+    smtp_benutzer: str = ""  # PAULA_SMTP_BENUTZER
+    smtp_passwort: str = ""  # PAULA_SMTP_PASSWORT
+    absender: str = ""  # PAULA_ABSENDER: Absenderadresse der Mails (Vorgabe: PAULA_SMTP_BENUTZER)
+    mail_datei: str = ""  # PAULA_MAIL_DATEI: nur zum Ausprobieren; statt zu senden je Mail eine JSON-Zeile in diese Datei
+
+    @property
+    def mail_bereit(self) -> bool:
+        return bool(self.smtp_server or self.mail_datei)
 
 
 def laden(umgebung=None) -> Einstellungen:
@@ -27,4 +38,10 @@ def laden(umgebung=None) -> Einstellungen:
         betreiber_schluessel=u.get("PAULA_BETREIBER_SCHLUESSEL", ""),
         push_schluessel=u.get("PAULA_PUSH_SCHLUESSEL", ""),
         push_kontakt=u.get("PAULA_PUSH_KONTAKT", ""),
+        smtp_server=u.get("PAULA_SMTP_SERVER", ""),
+        smtp_port=int(u.get("PAULA_SMTP_PORT") or vorgabe.smtp_port),
+        smtp_benutzer=u.get("PAULA_SMTP_BENUTZER", ""),
+        smtp_passwort=u.get("PAULA_SMTP_PASSWORT", ""),
+        absender=u.get("PAULA_ABSENDER", "") or u.get("PAULA_SMTP_BENUTZER", ""),
+        mail_datei=u.get("PAULA_MAIL_DATEI", ""),
     )

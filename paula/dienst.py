@@ -16,7 +16,7 @@ from pathlib import Path
 import aiohttp
 from aiohttp import web
 
-from . import erinnern, kalender, konnektor, push, texte
+from . import erinnern, kalender, konnektor, mail, push, texte
 from .einstellungen import Einstellungen
 from .regeln import Fehler
 from .speicher import Planer
@@ -25,7 +25,8 @@ PLANER = web.AppKey("planer", Planer)
 EINSTELLUNGEN = web.AppKey("einstellungen", Einstellungen)
 WER = web.RequestKey("wer", object)  # Nummer der handelnden Person oder None
 SPRACHE = web.RequestKey("sprache", str)
-_STATUS = {"unbekannt": 404, "kein_zugang": 403, "nur_anleger": 403}
+BREMSEN = web.AppKey("bremsen", dict)
+_STATUS = {"unbekannt": 404, "kein_zugang": 403, "nur_anleger": 403, "zu_viele": 429, "mail_fehlt": 503}
 WEB = Path(__file__).parent / "web"  # die Web-App: statische Dateien, vom Dienst selbst ausgeliefert
 # Die Arten der Dateien stehen hier fest (nicht jedes System kennt alle Endungen); anderes liefert der Dienst nicht aus.
 _DATEI_ARTEN = {".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".txt": "text/plain",
@@ -171,6 +172,65 @@ async def app_datei(anfrage: web.Request) -> web.StreamResponse:
     return web.FileResponse(pfad, headers=kopf)
 
 
+async def betreiber_seite(anfrage: web.Request) -> web.StreamResponse:
+    """Die geschützte Seite des Betreibers. Die Seite selbst ist nicht geheim; sie fragt nach dem Betreiber-Schlüssel."""
+    return web.FileResponse(WEB / "betreiber.html", headers=_SEITE_KOEPFE)
+
+
+async def link_seite(anfrage: web.Request) -> web.StreamResponse:
+    """„Link erneut schicken“: für alle, die den Link ihres Events nicht mehr finden."""
+    return web.FileResponse(WEB / "link.html", headers=_SEITE_KOEPFE)
+
+
+async def wurzel_seite(anfrage: web.Request) -> web.StreamResponse:
+    """Wer nur die Adresse der Instanz kennt, sucht vermutlich seinen Link."""
+    raise web.HTTPFound("/link")
+
+
+def _herkunft(anfrage: web.Request) -> str:
+    """Adresse des Aufrufers. Hinter dem Server davor (gleiche Maschine) nennt sie dessen Kopf X-Real-IP."""
+    direkt = anfrage.remote or ""
+    if direkt in ("127.0.0.1", "::1") and anfrage.headers.get("X-Real-IP"):
+        return anfrage.headers["X-Real-IP"]
+    return direkt
+
+
+async def link_schicken(anfrage: web.Request) -> web.Response:
+    """Schickt die Links aller Events, die mit dieser Adresse angelegt wurden, an genau diese Adresse.
+
+    Die Antwort ist immer dieselbe, ob die Adresse bekannt ist oder nicht; verschickt wird im Hintergrund.
+    """
+    einstellungen, bremsen = anfrage.app[EINSTELLUNGEN], anfrage.app[BREMSEN]
+    daten = await _daten(anfrage)
+    sprache = daten.get("sprache") if daten.get("sprache") in texte.KATALOGE else _sprache(anfrage)
+    anfrage[SPRACHE] = sprache
+    if not einstellungen.mail_bereit:
+        raise Fehler("mail_fehlt")
+    if not bremsen["herkunft"].erlaubt(_herkunft(anfrage)):
+        raise Fehler("zu_viele")
+    email = daten.get("email")
+    if not isinstance(email, str) or not email.strip():
+        raise Fehler("email")
+    events = _planer(anfrage).events_zu_email(email)  # prüft auch die Form der Adresse (400 bei Unsinn)
+    adresse = email.strip().lower()
+    if events and bremsen["adresse"].erlaubt(adresse):
+        if bremsen["gesamt"].erlaubt():
+            betreff, text = mail.link_mail(sprache, events, _wurzel(anfrage))
+            aufgabe = asyncio.create_task(_mail_senden(einstellungen, adresse, betreff, text))
+            bremsen["unterwegs"].add(aufgabe)  # festhalten, bis die Mail draußen ist
+            aufgabe.add_done_callback(bremsen["unterwegs"].discard)
+        else:
+            logging.getLogger("paula.mail").warning("Bremse: mehr als %s Mails in der Stunde, Anfrage verworfen", mail.GESAMT[0])
+    return web.json_response({"ok": True})
+
+
+async def _mail_senden(einstellungen: Einstellungen, an: str, betreff: str, text: str) -> None:
+    try:
+        await asyncio.to_thread(mail.senden, einstellungen, an, betreff, text)
+    except Exception:
+        logging.getLogger("paula.mail").exception("Mail konnte nicht verschickt werden")
+
+
 # ---- Betreiber -------------------------------------------------------------------------------------------------
 
 def _betreiber(anfrage: web.Request) -> Planer:
@@ -181,13 +241,21 @@ def _betreiber(anfrage: web.Request) -> Planer:
     return _planer(anfrage)
 
 
+def _fuer_betreiber(anfrage: web.Request, planer: Planer, event: dict) -> dict:
+    """Ein Event, wie der Betreiber es sieht: dazu der Link zum Weitergeben und der Name des Anlegers."""
+    name = planer.person_lesen(event["id"], event["anleger"])["name"] if event["anleger"] else None
+    return {**event, "link": f"{_wurzel(anfrage)}/e/{event['schluessel']}", "anleger_name": name}
+
+
 async def events_lesen(anfrage):
-    return web.json_response({"events": _betreiber(anfrage).events()})
+    planer = _betreiber(anfrage)
+    return web.json_response({"events": [_fuer_betreiber(anfrage, planer, e) for e in planer.events()]},
+                             headers={"Cache-Control": "no-store"})
 
 
 async def event_anlegen(anfrage):
     planer = _betreiber(anfrage)
-    return web.json_response({"event": planer.event_anlegen(await _daten(anfrage))}, status=201)
+    return web.json_response({"event": _fuer_betreiber(anfrage, planer, planer.event_anlegen(await _daten(anfrage)))}, status=201)
 
 
 async def event_aendern(anfrage):
@@ -360,6 +428,8 @@ def app_bauen(einstellungen: Einstellungen, planer: Planer | None = None) -> web
     app = web.Application(middlewares=[_fehler], client_max_size=256 * 1024)
     app[EINSTELLUNGEN] = einstellungen
     app[PLANER] = planer or Planer(einstellungen.daten)
+    app[BREMSEN] = {"adresse": mail.Bremse(*mail.JE_ADRESSE), "herkunft": mail.Bremse(*mail.JE_HERKUNFT),
+                    "gesamt": mail.Bremse(*mail.GESAMT), "unterwegs": set()}
 
     async def schliessen(app):
         app[PLANER].schliessen()
@@ -369,6 +439,10 @@ def app_bauen(einstellungen: Einstellungen, planer: Planer | None = None) -> web
         app.cleanup_ctx.append(_erinnerungen)
     r = app.router
     r.add_get("/api/gesundheit", gesundheit)
+    r.add_get("/", wurzel_seite)
+    r.add_get("/link", link_seite)
+    r.add_post("/api/link", link_schicken)
+    r.add_get("/admin", betreiber_seite)
     r.add_get("/api/texte/{sprache}", app_texte)
     r.add_get("/api/push", push_schluessel)
     r.add_get("/sw.js", app_helfer)

@@ -1,0 +1,10 @@
+# Startet paula-sichern.service einmal am Tag (docs/betrieb.md).
+[Unit]
+Description=Paula plant: tägliche Sicherung
+
+[Timer]
+OnCalendar=*-*-* 03:17
+Persistent=true
+
+[Install]
+WantedBy=timers.target
