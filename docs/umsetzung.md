@@ -26,7 +26,7 @@ Sobald Paket 2 läuft, bekommt der Product Owner die laufende Web-App zu sehen (
 - **Stand-Zähler je Event:** Jede Änderung zählt `stand` eins weiter und meldet ihn zurück. `GET /api/e/<schlüssel>?seit=<stand>` antwortet 304, wenn nichts neu ist; damit hält sich die Web-App aktuell und trägt ohne Netz gesammelte Haken nach (Änderungen sind Teil-Änderungen wie `{"erledigt": true}` und dürfen wiederholt werden).
 - **Schema-Stufen:** `SCHEMA` in `speicher.py` ist eine Liste; neue Tabellen oder Spalten als neue Stufe anhängen, nie eine alte ändern (`PRAGMA user_version`).
 - **Nichts Instanzspezifisches im Repo:** Einstellungen kommen aus der Umgebung (`paula/einstellungen.py`): `PAULA_DATEN`, `PAULA_HOST`, `PAULA_PORT`, `PAULA_ADRESSE`, `PAULA_BETREIBER_SCHLUESSEL`.
-- **Zweige:** `main` ist der Stand; jedes Paket arbeitet auf einem eigenen Zweig und kommt per Pull Request nach `main`, wenn die Tests grün sind.
+- **Zweige:** `main` ist der Stand; jedes Paket arbeitet auf einem eigenen Zweig und kommt per Pull Request nach `main`, wenn die Tests grün sind. Auf GitHub ist als Standardzweig noch der erste Arbeitszweig der Designphase eingetragen (lässt sich aus einer Sitzung nicht umstellen); neue Sitzungen deshalb ausdrücklich von `main` starten.
 
 ## Datenmodell (kurz)
 
