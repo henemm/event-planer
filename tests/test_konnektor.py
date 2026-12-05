@@ -428,3 +428,17 @@ async def test_mehrere_events_auf_englisch(ida, planer, fest):
     assert (await ida.ruf("read_plan", event="Summer party")).startswith("Summer party")
     neu = next(e for e in planer.events() if e["titel"] == "Summer party")
     assert [a["bezeichnung"] for a in planer.arten(neu["id"])][0] == texte.text("en", "art.programm")
+
+
+async def test_email_beim_anlegen_ist_freiwillig_und_bleibt_verborgen(ida, planer, fest):
+    text = await ida.ruf("event_anlegen", titel="Sommerfest", erster_tag="2027-07-02", letzter_tag="2027-07-03")
+    assert "keine hinterlegt (freiwillig)" in text
+    assert await ida.ruf("event_aendern", fehler=True, event="Sommerfest", email="ida") == "Die E-Mail-Adresse ist ungültig."
+    text = await ida.ruf("event_aendern", event="Sommerfest", email="ida@beispiel.example")
+    assert "„Link erneut schicken“: hinterlegt" in text and "ida@beispiel.example" not in text
+    assert "ida@beispiel.example" not in await ida.ruf("meine_events")
+    assert [e["titel"] for e in planer.events_zu_email("ida@beispiel.example")] == ["Sommerfest"]
+    assert "keine hinterlegt" in await ida.ruf("event_aendern", event="Sommerfest", email="")
+    werkzeuge = {w["name"]: w for w in (await ida.frage("tools/list"))["result"]["tools"]}
+    assert "email" in werkzeuge["event_anlegen"]["inputSchema"]["properties"] and "email" not in werkzeuge["event_anlegen"]["inputSchema"]["required"]
+    assert "event" in werkzeuge["plan_lesen"]["inputSchema"]["properties"] and "event" not in werkzeuge["meine_events"]["inputSchema"]["properties"]

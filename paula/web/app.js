@@ -26,6 +26,24 @@ function merken() {
   } catch { /* Ohne Speicher fragt die App beim nächsten Öffnen erneut. */ }
 }
 
+/** Events, die dieses Gerät schon geöffnet hat (für „Event wechseln“): Link-Schlüssel, Titel, Zeitraum. */
+const MERK_EVENTS = 'paula.events';
+function gemerkteEvents() {
+  try { const l = JSON.parse(localStorage.getItem(MERK_EVENTS)); return Array.isArray(l) ? l.filter(e => e && typeof e.s === 'string') : []; } catch { return []; }
+}
+function eventsMerken(liste) {
+  try { localStorage.setItem(MERK_EVENTS, JSON.stringify(liste)); } catch { /* Ohne Speicher gibt es nichts zu wechseln. */ }
+}
+function eventMerken() {
+  const e = plan.event, liste = gemerkteEvents().filter(x => x.s !== SCHLUESSEL);
+  liste.push({ s: SCHLUESSEL, titel: e.titel, von: e.erster_tag, bis: e.letzter_tag });
+  eventsMerken(liste.sort((a, b) => (a.von < b.von ? -1 : a.von > b.von ? 1 : 0)));
+}
+function eventVergessen() {
+  eventsMerken(gemerkteEvents().filter(x => x.s !== SCHLUESSEL));
+  try { localStorage.removeItem(MERK); } catch { /* nichts zu vergessen */ }
+}
+
 const alt = gemerkt();
 const st = {
   ich: Number.isInteger(alt.ich) ? alt.ich : null,
@@ -119,6 +137,7 @@ async function laden({ ganz = false, still = false } = {}) {
   const neu = await api('GET', plan && !ganz ? '?seit=' + plan.stand : '', undefined, still);
   if (!neu) return false;
   plan = neu;
+  eventMerken();
   if (st.ich && !ichPerson()) { st.ich = null; merken(); }
   const soll = ichPerson()?.sprache || plan.event.sprache;
   if (soll !== sprache) await texteLaden(soll);
@@ -163,6 +182,9 @@ const BILD = {
   arten: '<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/>',
   felder: '<path d="M4 12.500V5.500A1.500 1.500 0 015.500 4h7l7.500 7.500-8.500 8.500z"/><circle cx="8.500" cy="8.500" r="1.200"/>',
   sprache: '<circle cx="12" cy="12" r="8.500"/><path d="M3.500 12h17M12 3.500c3 3 3 14 0 17M12 3.500c-3 3-3 14 0 17"/>',
+  titel: '<path d="M4 20l1-4.500L16.500 4l3.500 3.500L8.500 19z"/><path d="M14 6.500l3.500 3.500"/>',
+  wechseln: '<path d="M4 8.500h14M14.500 5l3.500 3.500-3.500 3.500M20 15.500H6M9.500 12L6 15.500 9.500 19"/>',
+  neu: '<circle cx="12" cy="12" r="8.500"/><path d="M12 8v8M8 12h8"/>',
 };
 const anfang = name => esc([...name][0]?.toUpperCase() ?? '');
 const kreis = id => { const p = person(id); return p ? `<span class="av${id === st.ich ? ' me-av' : ''}" title="${esc(p.name)}">${anfang(p.name)}</span>` : ''; };
@@ -211,8 +233,7 @@ function inhalt(tag, breit) {
 const schnell = tag => `<input class="quick" data-quick="${kid(tag)}" enterkeyhint="done" maxlength="200" aria-label="${te('schnell.name')}" placeholder="${te(tag === null ? 'schnell.bald' : 'schnell.tag')}">`;
 
 // ---- Zeichnen ------------------------------------------------------------------------------------------------
-function zeitraumText() {
-  const [a, b] = [plan.event.erster_tag, plan.event.letzter_tag];
+function zeitraumText(a = plan.event.erster_tag, b = plan.event.letzter_tag) {
   if (a === b) return t('datum.kurz_monat', tagAngaben(a));
   const von = t(a.slice(0, 7) === b.slice(0, 7) ? 'datum.kurz' : 'datum.kurz_monat', tagAngaben(a));
   return t('zeitraum', { von, bis: t('datum.kurz_monat', tagAngaben(b)) });
@@ -494,8 +515,10 @@ function einstellungen() {
   oeffnen(t('einstellungen'), `<div class="menu">${punkt('wer', ich.name, t('wer.wechseln'))}${punkt('kalender', t('kalender'), t('kalender.klein'))}${
     punkt('claude', t('claude'), t('claude.klein'))}${punkt('erinnerungen', t('erinnerungen'), t('erinnerungen.klein'))}${
     punkt('sprache', t('sprache'), t('sprache.' + ich.sprache))}<div class="lb trenner">${te('event')}</div>${
+    punkt('titel', t('events.titel'), t('events.titel.klein', { titel: plan.event.titel, zeitraum: zeitraumText() }))}${
     punkt('personen', t('personen'), kurzliste(plan.personen.map(p => p.name)))}${punkt('arten', t('arten'), kurzliste(plan.arten.map(a => a.bezeichnung)))}${
-    punkt('felder', t('felder'), kurzliste(plan.felder.map(f => f.bezeichnung)))}</div>`);
+    punkt('felder', t('felder'), kurzliste(plan.felder.map(f => f.bezeichnung)))}<div class="lb trenner">${te('events.meine')}</div>${
+    punkt('wechseln', t('events.wechseln'), kurzliste(gemerkteEvents().map(e => e.titel)))}${punkt('neu', t('events.neu'), t('events.neu.klein'))}</div>`);
 }
 
 /** Persönliche Adressen für Kalender und Konnektor; sie ändern sich nicht, also je Person nur einmal holen. */
@@ -531,7 +554,7 @@ function kalender() {
 
 function claude() {
   offen = { art: 'claude' };
-  oeffnen(t('claude'), `<p class="hint">${te('claude.hinweis', { name: ichPerson().name })}</p>${adressFeld()}${zurueck()}`);
+  oeffnen(t('claude'), `<p class="hint">${te('claude.hinweis', { name: ichPerson().name })}</p>${adressFeld()}<p class="hint">${te('claude.aufnehmen')}</p>${zurueck()}`);
   adresseZeigen('claude', () => 'konnektor');
 }
 
@@ -638,7 +661,98 @@ function felder() {
   verwalten('felder', 'felder', felder, bezeichnung => ({ bezeichnung }));
 }
 
-const SEITEN = { wer: () => wer(), kalender, claude, erinnerungen, sprache: sprachwahl, personen: () => personen(), arten: () => arten(), felder: () => felder() };
+// ---- Events: Titel und Zeitraum (nur der Anleger), Link für alle, Event wechseln, neues Event --------------------
+const eventLink = (s = SCHLUESSEL) => `${location.origin}/e/${encodeURIComponent(s)}`;
+const linkFeld = () => `<div class="fld"><span class="lb">${te('events.link')}</span><div class="addr"><span id="link">${esc(eventLink())}</span><button class="btn quiet" type="button" id="linkKopieren">${te('events.link.kopieren')}</button></div></div>`;
+function linkBedienen() {
+  const knopf = $('#linkKopieren');
+  knopf.onclick = async () => {
+    try { await navigator.clipboard.writeText(eventLink()); knopf.textContent = t('events.link.kopiert'); } catch { melden(t('adresse.fehler')); }
+  };
+}
+const eventFelder = (titel, erster, letzter, hinweis) => `<div class="fld"><label for="ev-t">${te('events.feld.titel')}</label><input class="in" id="ev-t" value="${esc(titel)}" maxlength="120" required></div>
+   <div class="row"><div class="fld"><label for="ev-a">${te('events.feld.erster')}</label><input class="in" type="date" id="ev-a" value="${erster}" required></div>
+    <div class="fld"><label for="ev-b">${te('events.feld.letzter')}</label><input class="in" type="date" id="ev-b" value="${letzter}" required></div></div>
+   <div class="fld"><label for="ev-m">${te('events.feld.email')} <i>· ${te('freiwillig')}</i></label><input class="in" type="email" id="ev-m" maxlength="254" autocomplete="email"><p class="hint">${hinweis}</p></div>`;
+function eventEingabe() {
+  const daten = { titel: $('#ev-t').value, erster_tag: $('#ev-a').value, letzter_tag: $('#ev-b').value };
+  if ($('#ev-m').value.trim()) daten.email = $('#ev-m').value;
+  return daten;
+}
+
+function eventTitel() {
+  offen = { art: 'titel' };
+  const e = plan.event, anleger = person(e.anleger);
+  if (e.anleger !== st.ich) {
+    oeffnen(t('events.titel'), `<div><b>${esc(e.titel)}</b><p class="hint">${te('events.zeitraum.lang', { von: dLang(e.erster_tag), bis: dLang(e.letzter_tag) })}</p></div>
+     <p class="hint">${anleger ? te('events.nur', { name: anleger.name }) : te('events.nur.betreiber')}</p>${linkFeld()}${zurueck()}`);
+    return linkBedienen();
+  }
+  const email = te('events.email.hinweis') + (e.hat_email ? ` ${te('events.email.da')} <button type="button" class="link" id="evOhne">${te('events.email.weg')}</button>` : '');
+  oeffnen(t('events.titel'), `<form id="evF" class="db-form">${eventFelder(e.titel, e.erster_tag, e.letzter_tag, email)}
+    <div class="foot"><button class="btn">${te('speichern')}</button><button class="btn quiet" type="button" data-menue>${te('zurueck')}</button></div></form>
+   ${linkFeld()}<div><button type="button" class="link loeschen" id="evWeg">${te('events.loeschen')}</button></div>`);
+  linkBedienen();
+  $('#evF').onsubmit = async ev => {
+    ev.preventDefault();
+    await aendern('PATCH', '', eventEingabe()).then(() => { if (offen?.art === 'titel') einstellungen(); }).catch(() => {});
+  };
+  if (e.hat_email) $('#evOhne').onclick = () => aendern('PATCH', '', { email: '' }).then(() => { if (offen?.art === 'titel') eventTitel(); }).catch(() => {});
+  $('#evWeg').onclick = async ev => {
+    // Erst der zweite Tipp löscht: Mit dem Event verschwinden alle Einträge, für alle.
+    if (!ev.target.dataset.sicher) { ev.target.dataset.sicher = '1'; ev.target.textContent = t('events.loeschen.sicher'); return; }
+    try { await api('DELETE', ''); } catch { return; }
+    eventVergessen();
+    const anderes = gemerkteEvents()[0];
+    if (anderes) location.href = eventLink(anderes.s); else location.reload();
+  };
+}
+
+function eventWechseln() {
+  offen = { art: 'wechseln' };
+  oeffnen(t('events.meine'), `<div class="menu">${gemerkteEvents().map(e => `<button data-event="${esc(e.s)}">${svg(BILD.kalender)}<span><b>${esc(e.titel)}</b><small>${esc(zeitraumText(e.von, e.bis))}</small></span>${e.s === SCHLUESSEL ? `<span class="da">${te('events.offen')}</span>` : ''}</button>`).join('')}</div>
+   <p class="hint">${te('events.geraet')}</p><div class="foot"><button class="btn" type="button" data-seite="neu">${te('events.neu')}</button><button class="btn quiet" type="button" data-menue>${te('zurueck')}</button></div>`);
+  dlg.querySelectorAll('[data-event]').forEach(k => {
+    k.onclick = () => { if (k.dataset.event === SCHLUESSEL) dlg.close(); else location.href = eventLink(k.dataset.event); };
+  });
+}
+
+/** Legt ein eigenes Event an und öffnet es; dort ist man sofort unter demselben Namen dabei. */
+function eventNeu() {
+  offen = { art: 'neu' };
+  oeffnen(t('events.neu'), `<form id="evF" class="db-form">${eventFelder('', '', '', te('events.email.hinweis'))}<p class="hint">${te('events.neu.hinweis', { name: ichPerson().name })}</p>
+    <div class="foot"><button class="btn">${te('events.anlegen')}</button><button class="btn quiet" type="button" data-menue>${te('zurueck')}</button></div></form>`);
+  $('#ev-a').onchange = () => { if (!$('#ev-b').value) $('#ev-b').value = $('#ev-a').value; };
+  $('#evF').onsubmit = async ev => {
+    ev.preventDefault();
+    try {
+      const { event } = await api('POST', '/events', eventEingabe());
+      try {
+        localStorage.setItem('paula.' + event.schluessel, JSON.stringify({ ich: event.ich }));
+        sessionStorage.setItem('paula.neu', event.schluessel);
+      } catch { /* Ohne Speicher fragt das neue Event „Wer bist du?“. */ }
+      location.href = eventLink(event.schluessel);
+    } catch { /* Die Meldung steht schon da; das Formular bleibt offen. */ }
+  };
+  $('#ev-t').focus();
+}
+
+/** Direkt nach dem Anlegen: der Link zum Weitergeben. */
+function eventAngelegt() {
+  offen = { art: 'angelegt' };
+  oeffnen(t('events.angelegt', { titel: plan.event.titel }), `<p class="hint">${te('events.angelegt.hinweis')}</p>${linkFeld()}<p class="hint">${te('events.angelegt.spaeter')}</p>`);
+  linkBedienen();
+}
+function geradeAngelegt() {
+  try {
+    if (sessionStorage.getItem('paula.neu') !== SCHLUESSEL) return false;
+    sessionStorage.removeItem('paula.neu');
+    return true;
+  } catch { return false; }
+}
+
+const SEITEN = { wer: () => wer(), kalender, claude, erinnerungen, sprache: sprachwahl, personen: () => personen(), arten: () => arten(), felder: () => felder(),
+  titel: eventTitel, wechseln: eventWechseln, neu: eventNeu };
 
 /** „Wer bist du?“: beim ersten Öffnen Pflicht, später über die Einstellungen zum Wechseln. */
 function wer() {
@@ -739,7 +853,8 @@ setInterval(frisch, ABFRAGE_MS);
 document.addEventListener('visibilitychange', frisch);
 addEventListener('focus', frisch);
 
-laden({ ganz: true, still: true }).then(() => { if (!st.ich) wer(); }).catch(f => {
+laden({ ganz: true, still: true }).then(() => { if (!st.ich) wer(); else if (geradeAngelegt()) eventAngelegt(); }).catch(f => {
+  if (f.status === 404) eventVergessen(); // das Event gibt es nicht mehr: auch nicht mehr unter „Event wechseln“
   // Unbekannter Link oder kein Netz: Die Meldung des Dienstes (in der Sprache des Geräts) steht statt des Plans da.
   const h = $('#hinweis');
   h.textContent = f.meldung || '';

@@ -5,6 +5,7 @@ Konnektor rufen dieselben Methoden auf („zwei gleichwertige Türen“).
 """
 from __future__ import annotations
 
+import re
 import secrets
 import sqlite3
 from datetime import date, datetime, timedelta, timezone
@@ -65,6 +66,7 @@ SCHEMA = (
     UPDATE personen SET verbindung_id = id;
     CREATE INDEX personen_verbindung ON personen(verbindung_id);
     ALTER TABLE events ADD COLUMN anleger INTEGER REFERENCES personen(id) ON DELETE SET NULL;
+    ALTER TABLE events ADD COLUMN anleger_email TEXT NOT NULL DEFAULT '';
     """,
 )
 
@@ -82,6 +84,17 @@ def _wahr(wert, code: str = "eingabe") -> int:
     if not isinstance(wert, bool):
         raise Fehler(code)
     return int(wert)
+
+
+_EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def _email(wert) -> str:
+    """Freiwillige E-Mail-Adresse des Anlegers (leer: keine); klein geschrieben, damit sie sich wiederfindet."""
+    wert = regeln.text_lesen(wert, 254, "email").lower()
+    if wert and not _EMAIL.match(wert):
+        raise Fehler("email")
+    return wert
 
 
 def _nur(daten, erlaubt) -> dict:
@@ -214,10 +227,13 @@ class Planer:
 
     def event_anlegen_durch(self, event_id: int, person_id: int, daten: dict) -> dict:
         """Eine Person legt ein eigenes Event an; `ich` in der Antwort ist ihre Nummer im neuen Event."""
-        daten = dict(_nur(daten, {"titel", "erster_tag", "letzter_tag", "personen"}))
+        daten = dict(_nur(daten, {"titel", "erster_tag", "letzter_tag", "personen", "email"}))
+        email = _email(daten.pop("email", ""))
         daten["sprache"] = self.person_lesen(event_id, person_id)["sprache"]
         event = self.event_anlegen(daten, (event_id, person_id))
-        return {**event, "ich": event["anleger"]}
+        if email:
+            self.db.execute("UPDATE events SET anleger_email = ? WHERE id = ?", (email, event["id"]))
+        return {**self.event_lesen(event["id"]), "ich": event["anleger"]}
 
     def _nur_anleger(self, event_id: int, person_id: int) -> None:
         self.person_lesen(event_id, person_id)
@@ -225,8 +241,21 @@ class Planer:
             raise Fehler("nur_anleger")
 
     def event_aendern_durch(self, event_id: int, person_id: int, daten: dict) -> dict:
+        """Titel, Zeitraum und die freiwillige E-Mail-Adresse (für „Link erneut schicken“; leer entfernt sie)."""
         self._nur_anleger(event_id, person_id)
-        return self.event_aendern(event_id, _nur(daten, {"titel", "erster_tag", "letzter_tag"}))
+        daten = dict(_nur(daten, {"titel", "erster_tag", "letzter_tag", "email"}))
+        email = _email(daten.pop("email")) if "email" in daten else None
+        event = self.event_aendern(event_id, daten)
+        if email is not None:
+            self.db.execute("UPDATE events SET anleger_email = ? WHERE id = ?", (email, event_id))
+        return self.event_lesen(event_id)
+
+    def events_zu_email(self, email) -> list[dict]:
+        """Die Events, deren Anleger diese Adresse hinterlegt hat (für „Link erneut schicken“, Paket 7)."""
+        email = _email(email)
+        zeilen = self.db.execute("SELECT id FROM events WHERE anleger IS NOT NULL AND anleger_email = ? AND ? <> ''"
+                                 " ORDER BY erster_tag, id", (email, email))
+        return [self.event_lesen(z["id"]) for z in zeilen]
 
     def event_loeschen_durch(self, event_id: int, person_id: int) -> None:
         self._nur_anleger(event_id, person_id)
@@ -281,6 +310,8 @@ class Planer:
             "erster_tag": z["erster_tag"], "letzter_tag": z["letzter_tag"],
             "tage": [(erster + timedelta(days=n)).isoformat() for n in range((letzter - erster).days + 1)],
             "sprache": z["sprache"], "schnell_art": z["schnell_art"], "anleger": z["anleger"],
+            # Die Adresse selbst verlässt den Planer nur per Mail an sie; alle anderen erfahren nur, ob es eine gibt.
+            "hat_email": bool(z["anleger_email"]),
         }
 
     def events(self) -> list[dict]:
@@ -306,6 +337,8 @@ class Planer:
                 raise Fehler("eintraege_ausserhalb")
             db.execute("UPDATE events SET titel = ?, erster_tag = ?, letzter_tag = ?, anleger = ? WHERE id = ?",
                        (titel, erster, letzter, anleger, event_id))
+            if anleger != alt["anleger"]:  # die hinterlegte Adresse gehörte dem bisherigen Anleger
+                db.execute("UPDATE events SET anleger_email = '' WHERE id = ?", (event_id,))
         return self.event_lesen(event_id)
 
     def schnell_art_setzen(self, event_id: int, daten: dict) -> dict:

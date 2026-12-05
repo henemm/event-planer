@@ -400,3 +400,28 @@ def test_alte_datenbank_bekommt_verbindungen_und_bleibt_erreichbar(tmp_path):
     neu = planer.event_anlegen_durch(1, 5, {"titel": "Neues Fest", "erster_tag": "2027-01-01", "letzter_tag": "2027-01-02"})
     assert planer.adressen(neu["id"], neu["ich"])["verbindung"] == "alte-adresse"
     planer.schliessen()
+
+
+def test_freiwillige_email_des_anlegers(fest):
+    planer, event, wer = fest
+    basis = {"titel": "Sommerfest", "erster_tag": "2027-07-02", "letzter_tag": "2027-07-03"}
+    for falsch in ("karl", "karl@", "a b@c.de", 7):
+        with pytest.raises(Fehler, match="email"):
+            planer.event_anlegen_durch(event["id"], wer["Karl"], {**basis, "email": falsch})
+    assert len(planer.events()) == 1  # nichts halb angelegt
+    ohne = planer.event_anlegen_durch(event["id"], wer["Karl"], {**basis, "titel": "Ohne"})
+    neu = planer.event_anlegen_durch(event["id"], wer["Karl"], {**basis, "email": " Karl@Beispiel.example ", "personen": ["Lea"]})
+    assert neu["hat_email"] and not ohne["hat_email"] and "email" not in neu
+    assert "karl@beispiel.example" not in str(planer.stand(neu["id"]))  # die Adresse steht in keinem Plan
+    assert [e["id"] for e in planer.events_zu_email("KARL@beispiel.example")] == [neu["id"]]
+    assert planer.events_zu_email("niemand@beispiel.example") == [] and planer.events_zu_email("") == []
+    karl, lea = [p["id"] for p in planer.personen(neu["id"])]
+    with pytest.raises(Fehler, match="nur_anleger"):
+        planer.event_aendern_durch(neu["id"], lea, {"email": "lea@beispiel.example"})
+    assert planer.event_aendern_durch(ohne["id"], ohne["ich"], {"email": "karl@beispiel.example"})["hat_email"]
+    assert len(planer.events_zu_email("karl@beispiel.example")) == 2
+    assert not planer.event_aendern_durch(ohne["id"], ohne["ich"], {"email": ""})["hat_email"]
+    assert planer.event_aendern_durch(neu["id"], karl, {"titel": "Gartenfest"})["hat_email"]  # bleibt, wenn sie nicht genannt wird
+    # Wechselt die Rolle, gehört die Adresse niemandem mehr.
+    assert not planer.event_aendern(neu["id"], {"anleger": lea})["hat_email"]
+    assert planer.events_zu_email("karl@beispiel.example") == []

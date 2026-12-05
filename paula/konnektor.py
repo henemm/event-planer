@@ -34,7 +34,7 @@ ANGABEN = {
     "sprache": {"type": "string", "enum": list(regeln.SPRACHEN)}, "bezeichnung": _TEXT, "im_kalender": _JA_NEIN,
     "schnelleingabe": _JA_NEIN, "feld": _TEXT, "auf_karte": _JA_NEIN, "erinnerung_eintrag": _JA_NEIN,
     "erinnerung_frist": _JA_NEIN, "event": _ZAHL, "erster_tag": _TEXT, "letzter_tag": _TEXT, "personen": _NAMEN,
-    "in_event": {"type": ["integer", "string"]}, "adresse": _TEXT, "anleger": _TEXT,
+    "in_event": {"type": ["integer", "string"]}, "adresse": _TEXT, "anleger": _TEXT, "email": _TEXT,
 }
 _EINTRAG = ["titel", "tag", "uhrzeit", "dauer", "tageszeit", "frist", "zustaendig", "alle", "art", "emoji", "ort",
             "notiz", "unterpunkte", "zusatz"]
@@ -60,8 +60,8 @@ WERKZEUGE = (
     ("feld_loeschen", ["feld"], ["feld"], "loeschen"),
     ("einstellungen", ["name", "sprache", "erinnerung_eintrag", "erinnerung_frist"], [], "aendern"),
     ("meine_events", [], [], "lesen"),
-    ("mein_event_anlegen", ["titel", "erster_tag", "letzter_tag", "personen"], ["titel", "erster_tag", "letzter_tag"], "aendern"),
-    ("mein_event_aendern", ["titel", "erster_tag", "letzter_tag"], [], "aendern"),
+    ("mein_event_anlegen", ["titel", "erster_tag", "letzter_tag", "personen", "email"], ["titel", "erster_tag", "letzter_tag"], "aendern"),
+    ("mein_event_aendern", ["titel", "erster_tag", "letzter_tag", "email"], [], "aendern"),
     ("mein_event_loeschen", [], ["in_event"], "loeschen"),
     ("event_aufnehmen", ["adresse"], ["adresse"], "aendern"),
 )
@@ -511,7 +511,7 @@ def _einstellungen(z, a):
 def _mein_event_text(z: Zugang, event: dict) -> str:
     anleger = _eins(z.planer.personen(event["id"]), event["anleger"])
     if anleger and anleger["id"] == event.get("ich"):
-        wer = z.t("aus.anleger_ich")
+        wer = z.t("aus.anleger_ich") + "\n" + z.t("aus.email_ja" if event["hat_email"] else "aus.email_nein")
     else:
         wer = anleger["name"] if anleger else z.t("aus.anleger_betreiber")
     return _event_text(z, event) + "\n" + z.t("aus.angelegt_von", wer=wer)
