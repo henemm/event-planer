@@ -1,6 +1,6 @@
-# Event-Planer – Arbeitsregeln
+# Paula plant (Repo „event-planer“) – Arbeitsregeln
 
-Dieses Repo enthält nur die Software und erfundene Beispieldaten; es ist öffentlich. Was der Planer werden soll, steht in `docs/produkt.md`. Vorbild für die Grundmechanik (Konnektor, Kalender-Abo, Web-App, Textkatalog je Sprache) ist `henemm/frieda-reist`.
+Dieses Repo enthält nur die Software und erfundene Beispieldaten; es ist öffentlich. Was der Planer werden soll, steht in `docs/produkt.md`, das Aussehen in `docs/design.md`, Stand und Technik der Umsetzung in `docs/umsetzung.md`. Vorbild für die Grundmechanik (Konnektor, Kalender-Abo, Web-App, Textkatalog je Sprache) ist `henemm/frieda-reist`.
 
 ## Rollen und Zusammenarbeit (Vorgaben des Product Owners, übernommen von Frieda Reist)
 

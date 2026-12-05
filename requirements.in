@@ -1,0 +1,5 @@
+# Bibliotheken des Dienstes (ohne Versionen). Die festen Versionen stehen in requirements.txt.
+# Neue Bibliothek: hier eintragen, requirements.txt neu erzeugen (siehe docs/umsetzung.md), beide Dateien committen.
+aiohttp
+pytest
+pytest-aiohttp

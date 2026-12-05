@@ -1,0 +1,201 @@
+"""Die Schnittstelle des Dienstes (HTTP, JSON). Sie reicht nur an `Planer` weiter.
+
+Zugang, bewusst einfach: Wer den Link eines Events hat (`/api/e/<schlüssel>`), ist dabei. Wer gerade handelt,
+sagt der Kopf `X-Paula-Person` (Nummer der Person). Events anlegen darf nur der Betreiber mit seinem Schlüssel.
+"""
+from __future__ import annotations
+
+import hmac
+import json
+
+from aiohttp import web
+
+from . import texte
+from .einstellungen import Einstellungen
+from .regeln import Fehler
+from .speicher import Planer
+
+PLANER = web.AppKey("planer", Planer)
+EINSTELLUNGEN = web.AppKey("einstellungen", Einstellungen)
+WER = web.RequestKey("wer", object)  # Nummer der handelnden Person oder None
+SPRACHE = web.RequestKey("sprache", str)
+_STATUS = {"unbekannt": 404, "kein_zugang": 403}
+
+
+def _sprache(anfrage: web.Request) -> str:
+    return texte.sprache_aus_kopf(anfrage.headers.get("Accept-Language"))
+
+
+@web.middleware
+async def _fehler(anfrage: web.Request, handler):
+    """Fachliche Fehler werden zu einer Antwort mit Kennung und Text in der Sprache der Person."""
+    try:
+        return await handler(anfrage)
+    except Fehler as f:
+        sprache = anfrage.get(SPRACHE) or _sprache(anfrage)
+        meldung = texte.text(sprache, "fehler." + f.code, **f.angaben)
+        return web.json_response({"fehler": f.code, "meldung": meldung}, status=_STATUS.get(f.code, 400))
+
+
+async def _daten(anfrage: web.Request) -> dict:
+    try:
+        daten = await anfrage.json()
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        raise Fehler("eingabe") from None
+    if not isinstance(daten, dict):
+        raise Fehler("eingabe")
+    return daten
+
+
+def _nummer(anfrage: web.Request, name: str) -> int:
+    wert = anfrage.match_info[name]
+    if not wert.isascii() or not wert.isdigit():
+        raise Fehler("unbekannt")
+    return int(wert)
+
+
+def _planer(anfrage: web.Request) -> Planer:
+    return anfrage.app[PLANER]
+
+
+def _event(anfrage: web.Request) -> tuple[Planer, int]:
+    """Event zum Link; dazu die handelnde Person, falls angegeben (bestimmt auch die Sprache von Meldungen)."""
+    planer = _planer(anfrage)
+    event_id = planer.event_zu_schluessel(anfrage.match_info["schluessel"])
+    anfrage[WER] = None
+    kopf = anfrage.headers.get("X-Paula-Person", "")
+    if kopf.isascii() and kopf.isdigit():
+        try:
+            person = planer.person_lesen(event_id, int(kopf))
+            anfrage[WER], anfrage[SPRACHE] = person["id"], person["sprache"]
+        except Fehler:
+            pass  # Die Person wurde inzwischen entfernt: weiter ohne Namen.
+    return planer, event_id
+
+
+def _antwort(planer: Planer, event_id: int, status: int = 200, **inhalt) -> web.Response:
+    """Jede Änderung meldet den neuen Stand des Events mit; die App erkennt daran, ob sie neu laden muss."""
+    return web.json_response({"stand": planer.stand_nummer(event_id), **inhalt}, status=status)
+
+
+# ---- Allgemein -------------------------------------------------------------------------------------------------
+
+async def gesundheit(anfrage: web.Request) -> web.Response:
+    return web.json_response({"ok": True})
+
+
+# ---- Betreiber -------------------------------------------------------------------------------------------------
+
+def _betreiber(anfrage: web.Request) -> Planer:
+    schluessel = anfrage.app[EINSTELLUNGEN].betreiber_schluessel
+    kopf = anfrage.headers.get("Authorization", "")
+    if not schluessel or not hmac.compare_digest(kopf.encode(), ("Bearer " + schluessel).encode()):
+        raise Fehler("kein_zugang")
+    return _planer(anfrage)
+
+
+async def events_lesen(anfrage):
+    return web.json_response({"events": _betreiber(anfrage).events()})
+
+
+async def event_anlegen(anfrage):
+    planer = _betreiber(anfrage)
+    return web.json_response({"event": planer.event_anlegen(await _daten(anfrage))}, status=201)
+
+
+async def event_aendern(anfrage):
+    planer = _betreiber(anfrage)
+    return web.json_response({"event": planer.event_aendern(_nummer(anfrage, "id"), await _daten(anfrage))})
+
+
+async def event_loeschen(anfrage):
+    _betreiber(anfrage).event_loeschen(_nummer(anfrage, "id"))
+    return web.json_response({"ok": True})
+
+
+# ---- Innerhalb eines Events ------------------------------------------------------------------------------------
+
+async def stand(anfrage):
+    """Der ganze Plan. Mit `?seit=<stand>` kommt 304 ohne Inhalt, wenn sich nichts geändert hat."""
+    planer, event_id = _event(anfrage)
+    if anfrage.query.get("seit") == str(planer.stand_nummer(event_id)):
+        return web.Response(status=304)
+    return web.json_response(planer.stand(event_id))
+
+
+async def adressen(anfrage):
+    """Persönliche Adressen für Konnektor und Kalender-Abo, gebaut aus der Adresse der Instanz."""
+    planer, event_id = _event(anfrage)
+    schluessel = planer.adressen(event_id, _nummer(anfrage, "id"))
+    wurzel = anfrage.app[EINSTELLUNGEN].adresse or f"{anfrage.scheme}://{anfrage.host}"
+    return web.json_response({
+        "konnektor": f"{wurzel}/mcp/{schluessel['verbindung']}",
+        "kalender_alles": f"{wurzel}/kalender/{schluessel['kalender']}/alles.ics",
+        "kalender_meins": f"{wurzel}/kalender/{schluessel['kalender']}/meins.ics",
+    })
+
+
+def _sammlung(name: str, anlegen: str, aendern: str, loeschen: str):
+    """Anlegen, Ändern und Löschen für Personen, Arten, Zusatzfelder und Einträge folgen demselben Muster."""
+
+    async def neu(anfrage):
+        planer, event_id = _event(anfrage)
+        ding = getattr(planer, anlegen)(event_id, await _daten(anfrage))
+        return _antwort(planer, event_id, 201, **{name: ding})
+
+    async def anders(anfrage):
+        planer, event_id = _event(anfrage)
+        ding = getattr(planer, aendern)(event_id, _nummer(anfrage, "id"), await _daten(anfrage))
+        return _antwort(planer, event_id, **{name: ding})
+
+    async def weg(anfrage):
+        planer, event_id = _event(anfrage)
+        getattr(planer, loeschen)(event_id, _nummer(anfrage, "id"))
+        return _antwort(planer, event_id)
+
+    return neu, anders, weg
+
+
+async def schnelleingabe(anfrage):
+    planer, event_id = _event(anfrage)
+    eintrag = planer.schnelleingabe(event_id, await _daten(anfrage), anfrage[WER])
+    return _antwort(planer, event_id, 201, eintrag=eintrag)
+
+
+async def unterpunkt_setzen(anfrage):
+    planer, event_id = _event(anfrage)
+    eintrag = planer.unterpunkt_setzen(event_id, _nummer(anfrage, "id"), _nummer(anfrage, "punkt"), await _daten(anfrage))
+    return _antwort(planer, event_id, eintrag=eintrag)
+
+
+def app_bauen(einstellungen: Einstellungen, planer: Planer | None = None) -> web.Application:
+    app = web.Application(middlewares=[_fehler], client_max_size=256 * 1024)
+    app[EINSTELLUNGEN] = einstellungen
+    app[PLANER] = planer or Planer(einstellungen.daten)
+
+    async def schliessen(app):
+        app[PLANER].schliessen()
+
+    app.on_cleanup.append(schliessen)
+    r = app.router
+    r.add_get("/api/gesundheit", gesundheit)
+    r.add_get("/api/betreiber/events", events_lesen)
+    r.add_post("/api/betreiber/events", event_anlegen)
+    r.add_patch("/api/betreiber/events/{id}", event_aendern)
+    r.add_delete("/api/betreiber/events/{id}", event_loeschen)
+    e = "/api/e/{schluessel}"
+    r.add_get(e, stand)
+    r.add_get(e + "/personen/{id}/adressen", adressen)
+    for pfad, name, anlegen, aendern, loeschen in (
+        ("personen", "person", "person_anlegen", "person_aendern", "person_entfernen"),
+        ("arten", "art", "art_anlegen", "art_aendern", "art_loeschen"),
+        ("felder", "feld", "feld_anlegen", "feld_aendern", "feld_loeschen"),
+        ("eintraege", "eintrag", "eintrag_anlegen", "eintrag_aendern", "eintrag_loeschen"),
+    ):
+        neu, anders, weg = _sammlung(name, anlegen, aendern, loeschen)
+        r.add_post(f"{e}/{pfad}", neu)
+        r.add_patch(f"{e}/{pfad}/{{id}}", anders)
+        r.add_delete(f"{e}/{pfad}/{{id}}", weg)
+    r.add_post(e + "/eintraege/schnell", schnelleingabe)
+    r.add_patch(e + "/eintraege/{id}/unterpunkte/{punkt}", unterpunkt_setzen)
+    return app
