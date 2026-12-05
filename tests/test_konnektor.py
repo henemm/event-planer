@@ -104,14 +104,14 @@ async def test_adresse_der_web_app_fuehrt_zum_konnektor(dienst, fest):
     adresse = (await (await dienst.get(pfad, headers=kopf)).json())["konnektor"]
     assert adresse.startswith("https://paula.example/mcp/")
     tom = Gespraech(dienst, adresse.rsplit("/", 1)[1])
-    assert "es spricht Tom." in (await tom.frage("initialize", protocolVersion="2025-06-18"))["result"]["instructions"]
+    assert "Es spricht Tom." in (await tom.frage("initialize", protocolVersion="2025-06-18"))["result"]["instructions"]
 
 
 async def test_anmeldung_sagt_wer_spricht(ida):
     ergebnis = (await ida.frage("initialize", protocolVersion="2025-06-18", capabilities={}))["result"]
     assert ergebnis["protocolVersion"] == "2025-06-18" and ergebnis["capabilities"] == {"tools": {}}
     assert ergebnis["serverInfo"]["title"] == "Paula plant"
-    assert "„Weihnachtstage“" in ergebnis["instructions"] and "es spricht Ida" in ergebnis["instructions"]
+    assert "#1 „Weihnachtstage“" in ergebnis["instructions"] and "Es spricht Ida" in ergebnis["instructions"]
     assert "plan_lesen" in ergebnis["instructions"]
     assert (await ida.frage("initialize", protocolVersion="1999-01-01"))["result"]["protocolVersion"] == konnektor.PROTOKOLLE[0]
     assert (await ida.frage("ping"))["result"] == {}
@@ -127,7 +127,7 @@ async def test_anmeldung_sagt_wer_spricht(ida):
 
 async def test_werkzeugliste_in_der_sprache_der_person(ida, betreiber, planer, fest):
     namen = [w["name"] for w in (await ida.frage("tools/list"))["result"]["tools"]]
-    assert len(namen) == len(konnektor.WERKZEUGE) and "plan_lesen" in namen and "event_anlegen" not in namen
+    assert len(namen) == len(konnektor.WERKZEUGE) and "plan_lesen" in namen and "events_ansehen" not in namen
     planer.person_aendern(fest["nr"], fest["personen"]["Ida"], {"sprache": "en"})
     werkzeuge = {w["name"]: w for w in (await ida.frage("tools/list"))["result"]["tools"]}
     assert "read_plan" in werkzeuge and "part_of_day" in werkzeuge["add_entry"]["inputSchema"]["properties"]
@@ -329,5 +329,116 @@ async def test_betreiber_verwaltet_events(betreiber, planer):
     assert (await betreiber.frage("tools/call", name="plan_lesen", arguments={}))["error"]["code"] == -32602
 
 
-async def test_person_kann_keine_events_verwalten(ida):
-    assert (await ida.frage("tools/call", name="event_loeschen", arguments={"event": 1}))["error"]["code"] == -32602
+async def test_person_hat_die_werkzeuge_des_betreibers_nicht(ida):
+    assert (await ida.frage("tools/call", name="events_ansehen", arguments={}))["error"]["code"] == -32602
+    # Das Event hat der Betreiber angelegt: Ida kann weder Titel noch Zeitraum ändern noch löschen.
+    verboten = "Titel und Zeitraum ändern und das Event löschen kann nur, wer es angelegt hat."
+    assert await ida.ruf("event_aendern", fehler=True, titel="Meins") == verboten
+    assert await ida.ruf("event_loeschen", fehler=True, event=1) == verboten
+
+
+# ---- Events für alle: eine Verbindung, mehrere Events --------------------------------------------------------------
+
+async def test_person_legt_eigenes_event_an_und_hat_es_sofort_in_der_verbindung(ida, planer, fest):
+    assert "#1 Weihnachtstage" in await ida.ruf("meine_events") and "Angelegt von: dem Betreiber" in await ida.ruf("meine_events")
+    text = await ida.ruf("event_anlegen", titel="Sommerfest", erster_tag="2027-07-02", letzter_tag="2027-07-03", personen=["Karl", "ida"])
+    neu = next(e for e in planer.events() if e["titel"] == "Sommerfest")
+    assert f"#{neu['id']} Sommerfest, 2027-07-02 bis 2027-07-03" in text and "Personen: Ida, Karl" in text
+    assert f"https://paula.example/e/{neu['schluessel']}" in text and "Angelegt von: dir" in text
+    assert [p["name"] for p in planer.personen(neu["id"])] == ["Ida", "Karl"] and neu["anleger"] == planer.personen(neu["id"])[0]["id"]
+    # Dieselbe Adresse wie bisher; auch die Web-App des neuen Events zeigt sie.
+    assert planer.adressen(neu["id"], neu["anleger"])["verbindung"] == ida.pfad.rsplit("/", 1)[1]
+    assert "#1 „Weihnachtstage“" in (await ida.frage("initialize"))["result"]["instructions"]
+    assert f"#{neu['id']} „Sommerfest“" in (await ida.frage("initialize"))["result"]["instructions"]
+    # Bei zwei Events muss klar sein, welches gemeint ist: Nummer oder Titel.
+    frage = await ida.ruf("plan_lesen", fehler=True)
+    assert frage.startswith("Um welches Event geht es?") and "„Sommerfest“" in frage and "„Weihnachtstage“" in frage
+    assert (await ida.ruf("plan_lesen", event="sommerfest")).startswith("Sommerfest, 2027-07-02 bis 2027-07-03. Es spricht Ida.")
+    assert (await ida.ruf("plan_lesen", event=1)).startswith("Weihnachtstage")
+    assert (await ida.ruf("plan_lesen", event="#1")).startswith("Weihnachtstage")
+    assert (await ida.ruf("plan_lesen", fehler=True, event="Ostern")).startswith("Dieses Event gehört nicht zu dieser Verbindung.")
+    assert (await ida.ruf("plan_lesen", fehler=True, event=999)).startswith("Dieses Event gehört nicht")
+    await ida.ruf("eintrag_anlegen", event="Sommerfest", titel="Grill anheizen", tag="2027-07-02", zustaendig=["Karl"])
+    grill = next(e for e in planer.eintraege(neu["id"]) if e["titel"] == "Grill anheizen")
+    assert planer.personen(neu["id"])[1]["id"] in grill["zustaendig"]
+    # Die Nummer eines Eintrags gibt es nur einmal; damit ist auch das Event klar.
+    assert "Abgehakt" in await ida.ruf("eintrag_abhaken", nummer=grill["id"])
+    assert "Bescherung" in await ida.ruf("eintrag_lesen", nummer=fest["eintrag"]("Bescherung")["id"])
+    assert await ida.ruf("eintrag_lesen", fehler=True, nummer=grill["id"], event=1) == "Das gibt es nicht (mehr)."
+    assert "Karl" in await ida.ruf("event_ansehen", event=neu["id"])
+    # Einstellungen gelten je Event: die Kalender-Adresse ist die des gewählten Events.
+    assert planer.adressen(neu["id"], neu["anleger"])["kalender"] in await ida.ruf("meine_einstellungen", event="Sommerfest")
+
+
+async def test_anleger_aendert_und_loescht_andere_nicht(dienst, ida, planer, fest):
+    await ida.ruf("event_anlegen", titel="Sommerfest", erster_tag="2027-07-02", letzter_tag="2027-07-03", personen=["Karl"])
+    neu = next(e for e in planer.events() if e["titel"] == "Sommerfest")
+    karl = Gespraech(dienst, planer.adressen(neu["id"], planer.personen(neu["id"])[1]["id"])["verbindung"])
+    assert "Angelegt von: Ida" in await karl.ruf("meine_events")
+    verboten = "Titel und Zeitraum ändern und das Event löschen kann nur, wer es angelegt hat."
+    assert await karl.ruf("event_aendern", fehler=True, titel="Karls Fest") == verboten
+    assert await karl.ruf("event_loeschen", fehler=True, event="Sommerfest") == verboten
+    assert "Angelegt" in await karl.ruf("eintrag_anlegen", titel="Getränke", tag="2027-07-02")  # alles andere dürfen alle
+    assert "#%d Gartenfest, 2027-07-02 bis 2027-07-04" % neu["id"] in await ida.ruf("event_aendern", event="Sommerfest", titel="Gartenfest", letzter_tag="2027-07-04")
+    assert await ida.ruf("event_aendern", fehler=True, event="Gartenfest", erster_tag="2027-07-03") == "Im Plan stehen Einträge an Tagen außerhalb des neuen Zeitraums."
+    assert await ida.ruf("event_loeschen", fehler=True) == "Die Angaben konnten nicht gelesen werden."  # nie ohne Angabe des Events
+    assert await ida.ruf("event_loeschen", event="Gartenfest") == "Gelöscht: Gartenfest"
+    assert [e["titel"] for e in planer.events()] == ["Weihnachtstage"]
+    assert (await ida.ruf("plan_lesen")).startswith("Weihnachtstage")  # wieder nur ein Event: keine Angabe nötig
+    assert (await dienst.post(karl.pfad, json={"jsonrpc": "2.0", "id": 1, "method": "ping"})).status == 404  # Karls Verbindung hing nur daran
+
+
+async def test_event_in_bestehende_verbindung_aufnehmen(dienst, ida, betreiber, planer, fest):
+    await betreiber.ruf("event_anlegen", titel="Omas Geburtstag", erster_tag="2027-03-05", letzter_tag="2027-03-06", personen=["Ida", "Greta"])
+    oma = next(e for e in planer.events() if e["titel"] == "Omas Geburtstag")
+    dort = {p["name"]: p["id"] for p in planer.personen(oma["id"])}
+    adresse = "https://paula.example/mcp/" + planer.adressen(oma["id"], dort["Ida"])["verbindung"]
+    assert "Omas Geburtstag" not in await ida.ruf("meine_events")
+    assert (await ida.ruf("event_aufnehmen", fehler=True, adresse="https://paula.example/mcp/falsch")).startswith("Diese Adresse kennt der Planer nicht.")
+    text = await ida.ruf("event_aufnehmen", adresse=adresse + " ")
+    assert text.startswith("Aufgenommen.") and "Omas Geburtstag" in text and "Greta" in text
+    assert "Omas Geburtstag" in await ida.ruf("meine_events") and "Weihnachtstage" in await ida.ruf("meine_events")
+    assert (await ida.ruf("plan_lesen", event="Omas Geburtstag")).startswith("Omas Geburtstag")
+    # Die Web-App des aufgenommenen Events zeigt jetzt die Adresse der einen Verbindung; die alte gilt nicht mehr.
+    assert planer.adressen(oma["id"], dort["Ida"])["verbindung"] == ida.pfad.rsplit("/", 1)[1]
+    assert (await dienst.post(adresse.replace("https://paula.example", ""), json={"jsonrpc": "2.0", "id": 1, "method": "ping"})).status == 404
+    assert (await ida.ruf("event_aufnehmen", adresse=ida.pfad)).startswith("Aufgenommen.")  # noch einmal schadet nicht
+    # Wer in einem Event schon unter einem Namen dabei ist, nimmt dort keinen zweiten auf.
+    greta = planer.adressen(oma["id"], dort["Greta"])["verbindung"]
+    assert await ida.ruf("event_aufnehmen", fehler=True, adresse=greta) == "Das Event „Omas Geburtstag“ ist schon in dieser Verbindung, dort unter dem Namen Ida."
+    # Wird Ida aus dem ersten Event entfernt, bleibt die Verbindung mit dem anderen bestehen.
+    planer.person_entfernen(fest["nr"], fest["personen"]["Ida"])
+    assert (await ida.ruf("plan_lesen")).startswith("Omas Geburtstag")
+
+
+async def test_betreiber_macht_eine_person_zum_anleger(ida, betreiber, planer, fest):
+    assert "Angelegt von: dem Betreiber" in await betreiber.ruf("events_ansehen")
+    assert "Angelegt von: Ida" in await betreiber.ruf("event_aendern", event=fest["nr"], anleger="ida")
+    assert "Feiertage" in await ida.ruf("event_aendern", titel="Feiertage")
+    assert await betreiber.ruf("event_aendern", fehler=True, event=fest["nr"], anleger="Niemand") == "Diese Person gehört nicht zum Event."
+    assert "Angelegt von: dem Betreiber" in await betreiber.ruf("event_aendern", event=fest["nr"], anleger="")
+    assert (await ida.ruf("event_aendern", fehler=True, titel="Nochmal")).startswith("Titel und Zeitraum")
+
+
+async def test_mehrere_events_auf_englisch(ida, planer, fest):
+    planer.person_aendern(fest["nr"], fest["personen"]["Ida"], {"sprache": "en"})
+    text = await ida.ruf("add_event", titel="Summer party", erster_tag="2027-07-02", letzter_tag="2027-07-03")
+    assert "Created by: you" in text and "Assigned" not in text
+    assert (await ida.ruf("read_plan", fehler=True)).startswith("Which event is this about?")
+    assert (await ida.ruf("read_plan", event="Summer party")).startswith("Summer party")
+    neu = next(e for e in planer.events() if e["titel"] == "Summer party")
+    assert [a["bezeichnung"] for a in planer.arten(neu["id"])][0] == texte.text("en", "art.programm")
+
+
+async def test_email_beim_anlegen_ist_freiwillig_und_bleibt_verborgen(ida, planer, fest):
+    text = await ida.ruf("event_anlegen", titel="Sommerfest", erster_tag="2027-07-02", letzter_tag="2027-07-03")
+    assert "keine hinterlegt (freiwillig)" in text
+    assert await ida.ruf("event_aendern", fehler=True, event="Sommerfest", email="ida") == "Die E-Mail-Adresse ist ungültig."
+    text = await ida.ruf("event_aendern", event="Sommerfest", email="ida@beispiel.example")
+    assert "„Link erneut schicken“: hinterlegt" in text and "ida@beispiel.example" not in text
+    assert "ida@beispiel.example" not in await ida.ruf("meine_events")
+    assert [e["titel"] for e in planer.events_zu_email("ida@beispiel.example")] == ["Sommerfest"]
+    assert "keine hinterlegt" in await ida.ruf("event_aendern", event="Sommerfest", email="")
+    werkzeuge = {w["name"]: w for w in (await ida.frage("tools/list"))["result"]["tools"]}
+    assert "email" in werkzeuge["event_anlegen"]["inputSchema"]["properties"] and "email" not in werkzeuge["event_anlegen"]["inputSchema"]["required"]
+    assert "event" in werkzeuge["plan_lesen"]["inputSchema"]["properties"] and "event" not in werkzeuge["meine_events"]["inputSchema"]["properties"]

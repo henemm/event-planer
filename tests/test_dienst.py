@@ -188,3 +188,39 @@ def test_web_app_enthaelt_keine_fremden_adressen_und_nur_bekannte_textschluessel
     # Zusammengesetzte Schlüssel (z. B. 'gruppe.' + Abschnitt) haben wenigstens einen Eintrag im Katalog.
     for anfang in schluessel - fest:
         assert any(k.startswith("app." + anfang) for k in texte.KATALOGE["de"]), anfang
+
+
+# ---- Events für alle ------------------------------------------------------------------------------------------------
+
+async def test_person_legt_eigenes_event_an_aendert_und_loescht_es(fest):
+    dienst, pfad, stand = fest
+    ida, karl = ({"X-Paula-Person": str(p["id"])} for p in stand["personen"])
+    assert stand["event"]["anleger"] is None
+    neu = {"titel": "Sommerfest", "erster_tag": "2027-07-02", "letzter_tag": "2027-07-03"}
+    ohne = await dienst.post(pfad + "/events", json=neu)
+    assert ohne.status == 400 and (await ohne.json())["fehler"] == "wer_fehlt"
+    antwort = await dienst.post(pfad + "/events", headers=ida, json=neu)
+    assert antwort.status == 201
+    event = (await antwort.json())["event"]
+    dort = "/api/e/" + event["schluessel"]
+    plan = await (await dienst.get(dort)).json()
+    assert [p["name"] for p in plan["personen"]] == ["Ida"] and plan["event"]["anleger"] == event["ich"] == plan["personen"][0]["id"]
+    ich = {"X-Paula-Person": str(event["ich"])}
+    gast = (await (await dienst.post(dort + "/personen", headers=ich, json={"name": "Karl"})).json())["person"]
+    fremd = {"X-Paula-Person": str(gast["id"])}
+    # Titel und Zeitraum: nur der Anleger; die Art der Schnelleingabe weiter alle.
+    for kopf in (fremd, {}):
+        antwort = await dienst.patch(dort, headers=kopf, json={"titel": "Karls Fest"})
+        assert antwort.status in (400, 403) and (await antwort.json())["fehler"] in ("nur_anleger", "wer_fehlt")
+    verboten = await dienst.patch(dort, headers=fremd, json={"titel": "Karls Fest"})
+    assert verboten.status == 403 and (await verboten.json())["meldung"].startswith("Titel und Zeitraum")
+    assert (await dienst.patch(dort, headers=fremd, json={"schnell_art": None})).status == 200
+    geaendert = await (await dienst.patch(dort, headers=ich, json={"titel": "Gartenfest", "letzter_tag": "2027-07-04"})).json()
+    assert geaendert["event"]["titel"] == "Gartenfest" and geaendert["stand"] > plan["stand"]
+    assert (await dienst.patch(dort, headers=ich, json={"anleger": gast["id"]})).status == 400
+    # Im Event des Betreibers kann niemand aus dem Kreis Titel ändern oder löschen.
+    assert (await dienst.patch(pfad, headers=karl, json={"titel": "Meins"})).status == 403
+    assert (await dienst.delete(pfad, headers=karl)).status == 403
+    assert (await dienst.delete(dort, headers=fremd)).status == 403
+    assert (await dienst.delete(dort, headers=ich)).status == 200
+    assert (await dienst.get(dort)).status == 404 and (await dienst.get(pfad)).status == 200

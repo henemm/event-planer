@@ -309,3 +309,119 @@ def test_art_der_schnelleingabe_setzen(planer):
             planer.schnell_art_setzen(eid, {"schnell_art": falsch})
         assert f.value.code == code
     assert planer.schnell_art_setzen(eid, {"schnell_art": None})["schnell_art"] is None
+
+
+# ---- Events für alle (Schema-Stufe 2) -------------------------------------------------------------------------------
+
+def test_person_legt_event_an_und_ist_anleger(fest):
+    planer, event, wer = fest
+    planer.person_aendern(event["id"], wer["Karl"], {"sprache": "en", "erinnerung_frist": False})
+    neu = planer.event_anlegen_durch(event["id"], wer["Karl"], {"titel": "Sommerfest", "erster_tag": "2027-07-02", "letzter_tag": "2027-07-03", "personen": ["Lea"]})
+    dort = planer.personen(neu["id"])
+    assert [p["name"] for p in dort] == ["Karl", "Lea"] and neu["anleger"] == neu["ich"] == dort[0]["id"]
+    assert dort[0]["sprache"] == "en" and dort[0]["erinnerung_frist"] is False and neu["sprache"] == "en"
+    assert planer.adressen(neu["id"], neu["ich"])["verbindung"] == planer.adressen(event["id"], wer["Karl"])["verbindung"]
+    assert planer.adressen(neu["id"], neu["ich"])["kalender"] != planer.adressen(event["id"], wer["Karl"])["kalender"]
+    assert [e["titel"] for e in planer.meine_events(neu["id"], neu["ich"])] == ["Weihnachten bei Ida", "Sommerfest"]
+    assert [e["titel"] for e in planer.meine_events(neu["id"], dort[1]["id"])] == ["Sommerfest"]
+    assert planer.event_lesen(event["id"])["anleger"] is None
+    with pytest.raises(Fehler, match="unbekannt"):
+        planer.event_anlegen_durch(event["id"], 999, {"titel": "X", "erster_tag": "2027-07-02", "letzter_tag": "2027-07-03"})
+    with pytest.raises(Fehler, match="eingabe"):
+        planer.event_anlegen_durch(event["id"], wer["Karl"], {"titel": "X", "erster_tag": "2027-07-02", "letzter_tag": "2027-07-03", "sprache": "de"})
+
+
+def test_nur_der_anleger_aendert_titel_zeitraum_und_loescht(fest):
+    planer, event, wer = fest
+    neu = planer.event_anlegen_durch(event["id"], wer["Karl"], {"titel": "Sommerfest", "erster_tag": "2027-07-02", "letzter_tag": "2027-07-03", "personen": ["Lea"]})
+    karl, lea = [p["id"] for p in planer.personen(neu["id"])]
+    for handlung in (lambda: planer.event_aendern_durch(neu["id"], lea, {"titel": "Leas Fest"}),
+                     lambda: planer.event_loeschen_durch(neu["id"], lea),
+                     lambda: planer.event_aendern_durch(event["id"], wer["Ida"], {"titel": "Meins"}),  # vom Betreiber angelegt
+                     lambda: planer.event_loeschen_durch(event["id"], wer["Ida"])):
+        with pytest.raises(Fehler, match="nur_anleger"):
+            handlung()
+    with pytest.raises(Fehler, match="unbekannt"):
+        planer.event_aendern_durch(neu["id"], wer["Karl"], {"titel": "X"})  # Karls Nummer aus dem anderen Event gilt hier nicht
+    with pytest.raises(Fehler, match="eingabe"):
+        planer.event_aendern_durch(neu["id"], karl, {"anleger": lea})  # die Rolle vergibt nur der Betreiber
+    stand = planer.stand_nummer(neu["id"])
+    assert planer.event_aendern_durch(neu["id"], karl, {"titel": "Gartenfest", "letzter_tag": "2027-07-04"})["tage"][-1] == "2027-07-04"
+    assert planer.stand_nummer(neu["id"]) == stand + 1
+    # Der Betreiber darf alles und kann die Rolle weitergeben; ohne Anleger bleibt nur er.
+    assert planer.event_aendern(neu["id"], {"anleger": lea})["anleger"] == lea
+    assert planer.event_aendern_durch(neu["id"], lea, {"titel": "Leas Fest"})["titel"] == "Leas Fest"
+    with pytest.raises(Fehler, match="person_unbekannt"):
+        planer.event_aendern(neu["id"], {"anleger": wer["Ida"]})
+    planer.person_entfernen(neu["id"], lea)
+    assert planer.event_lesen(neu["id"])["anleger"] is None
+    assert planer.event_aendern(neu["id"], {"anleger": karl})["anleger"] == karl
+    planer.event_loeschen_durch(neu["id"], karl)
+    assert [e["id"] for e in planer.events()] == [event["id"]]
+    assert planer.db.execute("SELECT COUNT(*) FROM verbindungen").fetchone()[0] == 4  # keine verwaisten Verbindungen
+
+
+def test_event_aufnehmen_fuehrt_verbindungen_zusammen(fest):
+    planer, event, wer = fest
+    b = planer.event_anlegen({"titel": "Ostern", "erster_tag": "2027-03-26", "letzter_tag": "2027-03-29", "personen": ["Ida", "Tom"]})
+    c = planer.event_anlegen_durch(b["id"], planer.personen(b["id"])[0]["id"], {"titel": "Pfingsten", "erster_tag": "2027-05-15", "letzter_tag": "2027-05-17"})
+    ida_b = planer.personen(b["id"])[0]["id"]
+    alt = planer.adressen(b["id"], ida_b)["verbindung"]
+    neue = planer.event_aufnehmen(event["id"], wer["Ida"], "https://paula.example/mcp/" + alt)
+    assert [e["titel"] for e in neue] == ["Ostern", "Pfingsten"] and neue[0]["ich"] == ida_b
+    assert [e["titel"] for e in planer.meine_events(event["id"], wer["Ida"])] == ["Weihnachten bei Ida", "Ostern", "Pfingsten"]
+    meine = planer.adressen(event["id"], wer["Ida"])["verbindung"]
+    assert planer.adressen(c["id"], c["ich"])["verbindung"] == meine
+    assert planer.person_zu_verbindung(meine) == (event["id"], wer["Ida"])
+    with pytest.raises(Fehler, match="unbekannt"):
+        planer.person_zu_verbindung(alt)
+    for falsch in (alt, "", None, 7):
+        with pytest.raises(Fehler, match="adresse_unbekannt"):
+            planer.event_aufnehmen(event["id"], wer["Ida"], falsch)
+    with pytest.raises(Fehler, match="schon_dabei"):
+        planer.event_aufnehmen(event["id"], wer["Ida"], planer.adressen(b["id"], planer.personen(b["id"])[1]["id"])["verbindung"])
+    # Fällt das erste Event weg, führt dieselbe Adresse zum nächsten.
+    planer.event_loeschen(event["id"])
+    assert planer.person_zu_verbindung(meine) == (b["id"], ida_b)
+
+
+def test_alte_datenbank_bekommt_verbindungen_und_bleibt_erreichbar(tmp_path):
+    import sqlite3
+    from paula import speicher
+    pfad = str(tmp_path / "alt.db")
+    db = sqlite3.connect(pfad, isolation_level=None)
+    db.executescript("BEGIN;" + speicher.SCHEMA[0] + "PRAGMA user_version = 1; COMMIT;")
+    db.execute("INSERT INTO events (id, schluessel, titel, erster_tag, letzter_tag, sprache, erstellt) VALUES (1,'link','Altes Fest','2026-12-23','2026-12-24','de','')")
+    db.execute("INSERT INTO personen (id, event_id, name, sprache, verbindung, kalender) VALUES (5, 1, 'Ida', 'de', 'alte-adresse', 'alter-kalender')")
+    db.close()
+    planer = Planer(pfad)
+    assert planer.person_zu_verbindung("alte-adresse") == (1, 5) and planer.adressen(1, 5) == {"verbindung": "alte-adresse", "kalender": "alter-kalender"}
+    assert planer.event_lesen(1)["anleger"] is None
+    neu = planer.event_anlegen_durch(1, 5, {"titel": "Neues Fest", "erster_tag": "2027-01-01", "letzter_tag": "2027-01-02"})
+    assert planer.adressen(neu["id"], neu["ich"])["verbindung"] == "alte-adresse"
+    planer.schliessen()
+
+
+def test_freiwillige_email_des_anlegers(fest):
+    planer, event, wer = fest
+    basis = {"titel": "Sommerfest", "erster_tag": "2027-07-02", "letzter_tag": "2027-07-03"}
+    for falsch in ("karl", "karl@", "a b@c.de", 7):
+        with pytest.raises(Fehler, match="email"):
+            planer.event_anlegen_durch(event["id"], wer["Karl"], {**basis, "email": falsch})
+    assert len(planer.events()) == 1  # nichts halb angelegt
+    ohne = planer.event_anlegen_durch(event["id"], wer["Karl"], {**basis, "titel": "Ohne"})
+    neu = planer.event_anlegen_durch(event["id"], wer["Karl"], {**basis, "email": " Karl@Beispiel.example ", "personen": ["Lea"]})
+    assert neu["hat_email"] and not ohne["hat_email"] and "email" not in neu
+    assert "karl@beispiel.example" not in str(planer.stand(neu["id"]))  # die Adresse steht in keinem Plan
+    assert [e["id"] for e in planer.events_zu_email("KARL@beispiel.example")] == [neu["id"]]
+    assert planer.events_zu_email("niemand@beispiel.example") == [] and planer.events_zu_email("") == []
+    karl, lea = [p["id"] for p in planer.personen(neu["id"])]
+    with pytest.raises(Fehler, match="nur_anleger"):
+        planer.event_aendern_durch(neu["id"], lea, {"email": "lea@beispiel.example"})
+    assert planer.event_aendern_durch(ohne["id"], ohne["ich"], {"email": "karl@beispiel.example"})["hat_email"]
+    assert len(planer.events_zu_email("karl@beispiel.example")) == 2
+    assert not planer.event_aendern_durch(ohne["id"], ohne["ich"], {"email": ""})["hat_email"]
+    assert planer.event_aendern_durch(neu["id"], karl, {"titel": "Gartenfest"})["hat_email"]  # bleibt, wenn sie nicht genannt wird
+    # Wechselt die Rolle, gehört die Adresse niemandem mehr.
+    assert not planer.event_aendern(neu["id"], {"anleger": lea})["hat_email"]
+    assert planer.events_zu_email("karl@beispiel.example") == []

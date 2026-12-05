@@ -587,11 +587,13 @@ async def test_einstellungen_menue_und_zurueck(buehne, groesse):
     await expect(seite.locator("#meBtn")).to_have_attribute("aria-label", "Einstellungen")
     await seite.click("#meBtn")
     await expect(seite.locator("#dlg .menu b")).to_have_text(
-        ["Ida", "Kalender abonnieren", "Mit Claude verbinden", "Erinnerungen", "Sprache", "Personen", "Arten", "Zusatzfelder"])
+        ["Ida", "Kalender abonnieren", "Mit Claude verbinden", "Erinnerungen", "Sprache", "Titel und Zeitraum", "Personen", "Arten",
+         "Zusatzfelder", "Event wechseln", "Neues Event"])
     await expect(seite.locator("#dlg .menu small")).to_have_text([
         "Namen wechseln", "Das Event in der eigenen Kalender-App sehen", "Den Planer im Gespräch bedienen",
-        "Hinweise auf dem Handy", "Deutsch", "Ida, Karl, Tom, Lea", "Programm, Essen, Einkauf, Aufgabe", "Kosten, Wer bringt mit"])
-    await expect(seite.locator("#dlg .menu .trenner")).to_have_text("Dieses Event")
+        "Hinweise auf dem Handy", "Deutsch", "Weihnachtstage · Mi 23. bis So 27. Dezember", "Ida, Karl, Tom, Lea",
+        "Programm, Essen, Einkauf, Aufgabe", "Kosten, Wer bringt mit", "Weihnachtstage", "Ein eigenes Event anlegen"])
+    await expect(seite.locator("#dlg .menu .trenner")).to_have_text(["Dieses Event", "Meine Events"])
     await seite.locator("#dlg .menu button", has_text="Erinnerungen").click()
     await expect(seite.locator("#dlg h2")).to_have_text("Erinnerungen")
     await seite.locator("#dlg button", has_text="Zurück").click()
@@ -626,7 +628,8 @@ async def test_mit_claude_verbinden_zeigt_die_adresse_der_person(buehne):
     seite = await buehne["oeffnen"](HANDY, person="Karl")
     await seite.context.grant_permissions(["clipboard-read", "clipboard-write"])
     await menue(seite, "Mit Claude verbinden")
-    await expect(seite.locator("#dlg .hint")).to_contain_text("weiß, dass Karl spricht")
+    await expect(seite.locator("#dlg .hint").first).to_contain_text("weiß, dass Karl spricht")
+    await expect(seite.locator("#dlg .hint").nth(1)).to_contain_text("Sag Claude: „Nimm dieses Event auf“ und gib ihm diese Adresse.")
     verbindung = buehne["planer"].adressen(buehne["nr"], buehne["personen"]["Karl"])["verbindung"]
     await expect(seite.locator("#adresse")).to_have_text(re.compile(rf"/mcp/{verbindung}$"))
     await seite.click("#kopieren")
@@ -663,7 +666,8 @@ async def test_sprache_wechseln_gilt_fuer_die_person(buehne):
     assert buehne["planer"].person_lesen(buehne["nr"], buehne["personen"]["Ida"])["sprache"] == "de"
     await seite.locator("#dlg .foot button").click()
     await expect(seite.locator("#dlg .menu b")).to_have_text(
-        ["Lea", "Subscribe to calendar", "Connect to Claude", "Reminders", "Language", "People", "Types", "Extra fields"])
+        ["Lea", "Subscribe to calendar", "Connect to Claude", "Reminders", "Language", "Title and period", "People", "Types",
+         "Extra fields", "Switch event", "New event"])
     await expect(seite.locator("#dlg .menu small").nth(4)).to_have_text("English")
     assert not seite.fehler
 
@@ -701,7 +705,7 @@ async def test_personen_umbenennen_hinzufuegen_entfernen(buehne, groesse):
     await kein_seitliches_rollen(seite)
     assert "style=" not in await seite.inner_html("#dlg")
     await seite.locator("#dlg button", has_text="Zurück").click()
-    await expect(seite.locator("#dlg .menu small").nth(5)).to_have_text("Ida, Karla, Lea, Greta")
+    await expect(seite.locator("#dlg .menu small").nth(6)).to_have_text("Ida, Karla, Lea, Greta")
     assert not [f for f in seite.fehler if "400" not in f]
 
 
@@ -829,3 +833,96 @@ async def test_handy_und_tag_ansicht_ohne_ziehen(buehne):
     await expect(seite.locator("#board .card").first).to_be_visible()
     await expect(seite.locator("#board .card[draggable]")).to_have_count(0)
     await expect(seite.locator("#pager .card[draggable]")).to_have_count(0)
+
+
+# ---- Events für alle ---------------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("groesse", [HANDY, DESKTOP])
+async def test_neues_event_anlegen_link_weitergeben_und_wechseln(buehne, groesse):
+    planer = buehne["planer"]
+    seite = await buehne["oeffnen"](groesse, person="Karl")
+    await seite.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    await menue(seite, "Neues Event")
+    await expect(seite.locator("#dlg .hint").last).to_have_text("Du bist als Karl sofort dabei. Titel und Zeitraum kannst später nur du ändern.")
+    await kein_seitliches_rollen(seite)
+    assert "style=" not in await seite.inner_html("#dlg")
+    await seite.fill("#ev-t", "Sommerfest")
+    await seite.fill("#ev-a", "2027-07-03")
+    await seite.dispatch_event("#ev-a", "change")
+    assert await seite.input_value("#ev-b") == "2027-07-03"  # der letzte Tag folgt dem ersten, bis man ihn setzt
+    await seite.fill("#ev-b", "2027-07-02")
+    await seite.locator("#dlg button", has_text="Anlegen").click()
+    await expect(seite.locator("#meldung")).to_have_text("Der letzte Tag darf nicht vor dem ersten liegen.")
+    await seite.fill("#ev-b", "2027-07-04")
+    await seite.fill("#ev-m", "Karl@Beispiel.example")
+    await seite.locator("#dlg button", has_text="Anlegen").click()
+    # Das neue Event öffnet sich; Karl ist dort schon dabei und sieht den Link zum Weitergeben.
+    await expect(seite.locator("#dlg h2")).to_have_text("Sommerfest ist angelegt")
+    neu = next(e for e in planer.events() if e["titel"] == "Sommerfest")
+    assert seite.url.endswith("/e/" + neu["schluessel"])
+    await expect(seite.locator("#link")).to_have_text(seite.url)
+    await seite.click("#linkKopieren")
+    await expect(seite.locator("#linkKopieren")).to_have_text("Kopiert")
+    assert await seite.evaluate("navigator.clipboard.readText()") == seite.url
+    assert [p["name"] for p in planer.personen(neu["id"])] == ["Karl"] and neu["anleger"] == planer.personen(neu["id"])[0]["id"]
+    assert neu["hat_email"] and [e["id"] for e in planer.events_zu_email("karl@beispiel.example")] == [neu["id"]]
+    await seite.click("#dlg .x")
+    await expect(seite.locator(".ev h1")).to_have_text("Sommerfest")
+    await seite.reload()
+    await expect(seite.locator("#dlg")).to_be_hidden()  # der Hinweis kommt nur einmal, und „Wer bist du?“ gar nicht
+    # Zurück zum ersten Event über „Event wechseln“.
+    await menue(seite, "Event wechseln")
+    await expect(seite.locator("#dlg .menu b")).to_have_text(["Weihnachtstage", "Sommerfest"])
+    await expect(seite.locator("#dlg .menu button", has_text="Sommerfest").locator(".da")).to_have_text("gerade offen")
+    await kein_seitliches_rollen(seite)
+    await seite.locator("#dlg .menu button", has_text="Weihnachtstage").click()
+    await expect(seite.locator(".ev h1")).to_have_text("Weihnachtstage")
+    assert seite.url == buehne["adresse"]
+    assert not [f for f in seite.fehler if "400" not in f]
+
+
+async def test_titel_und_zeitraum_aendert_nur_wer_angelegt_hat(buehne):
+    planer = buehne["planer"]
+    neu = planer.event_anlegen_durch(buehne["nr"], buehne["personen"]["Ida"], {"titel": "Sommerfest", "erster_tag": "2027-07-02", "letzter_tag": "2027-07-03", "personen": ["Karl"]})
+    ida, karl = [p["id"] for p in planer.personen(neu["id"])]
+    pfad = buehne["adresse"].rsplit("/", 1)[0] + "/" + neu["schluessel"]
+
+    async def als(person):
+        seite = await buehne["oeffnen"](DESKTOP, person=None, pfad=pfad)
+        await seite.locator("#dlg .people button", has_text=person).click()
+        await menue(seite, "Titel und Zeitraum")
+        return seite
+
+    seite = await als("Karl")
+    await expect(seite.locator("#dlg .hint")).to_have_text(
+        ["Freitag, 2. Juli bis Samstag, 3. Juli", "Titel und Zeitraum ändert Ida; diese Person hat das Event angelegt."])
+    await expect(seite.locator("#link")).to_have_text(pfad)
+    await expect(seite.locator("#dlg input, #evWeg")).to_have_count(0)
+    # Im Event des Betreibers steht dort der Betreiber.
+    erstes = await buehne["oeffnen"](HANDY)
+    await menue(erstes, "Titel und Zeitraum")
+    await expect(erstes.locator("#dlg .hint").nth(1)).to_have_text("Titel und Zeitraum ändert der Betreiber.")
+    await kein_seitliches_rollen(erstes)
+
+    seite = await als("Ida")
+    await seite.fill("#ev-t", "Gartenfest")
+    await seite.fill("#ev-b", "2027-07-04")
+    await seite.fill("#ev-m", "ida@beispiel.example")
+    await seite.locator("#dlg button", has_text="Speichern").click()
+    await expect(seite.locator("#dlg .menu small").nth(5)).to_have_text("Gartenfest · Fr 2. bis So 4. Juli")
+    await expect(seite.locator(".ev h1")).to_have_text("Gartenfest")
+    assert planer.event_lesen(neu["id"])["letzter_tag"] == "2027-07-04" and planer.event_lesen(neu["id"])["hat_email"]
+    await seite.locator("#dlg .menu button", has_text="Titel und Zeitraum").click()
+    assert await seite.input_value("#ev-m") == ""  # die Adresse zeigt die App niemandem
+    await expect(seite.locator("#dlg .fld .hint")).to_contain_text("Es ist eine Adresse hinterlegt.")
+    await seite.click("#evOhne")
+    await warte_bis(lambda: not planer.event_lesen(neu["id"])["hat_email"])
+    await expect(seite.locator("#evOhne")).to_have_count(0)
+    # Löschen: erst der zweite Tipp; danach geht es zu einem anderen Event, das das Gerät kennt (hier: keines).
+    await seite.click("#evWeg")
+    await expect(seite.locator("#evWeg")).to_have_text("Wirklich löschen? Alle Einträge verschwinden, für alle.")
+    assert len(planer.events()) == 2
+    await seite.click("#evWeg")
+    await warte_bis(lambda: len(planer.events()) == 1)
+    await expect(seite.locator("#hinweis")).to_have_text("Das gibt es nicht (mehr).")
+    assert await seite.evaluate("localStorage.getItem('paula.events')") == "[]"

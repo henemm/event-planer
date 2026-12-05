@@ -5,6 +5,7 @@ Konnektor rufen dieselben Methoden auf („zwei gleichwertige Türen“).
 """
 from __future__ import annotations
 
+import re
 import secrets
 import sqlite3
 from datetime import date, datetime, timedelta, timezone
@@ -54,6 +55,19 @@ SCHEMA = (
         feld_id INTEGER NOT NULL REFERENCES felder(id) ON DELETE CASCADE,
         wert TEXT NOT NULL, PRIMARY KEY (eintrag_id, feld_id));
     """,
+    # Stufe 2 (Events für alle): Anleger je Event; die Verbindung zu Claude als eigenes Ding, an dem die Einträge
+    # einer Person in mehreren Events hängen; der geheime Schlüssel der Adresse gehört jetzt der Verbindung. Bisherige
+    # Personen bekommen je eine eigene Verbindung mit ihrem bisherigen Schlüssel (ihre Adressen gelten weiter);
+    # die Spalte personen.verbindung ist seitdem unbenutzt. Bisherige Events haben keinen Anleger (Betreiber).
+    """
+    CREATE TABLE verbindungen (id INTEGER PRIMARY KEY, schluessel TEXT NOT NULL UNIQUE);
+    ALTER TABLE personen ADD COLUMN verbindung_id INTEGER REFERENCES verbindungen(id);
+    INSERT INTO verbindungen (id, schluessel) SELECT id, verbindung FROM personen;
+    UPDATE personen SET verbindung_id = id;
+    CREATE INDEX personen_verbindung ON personen(verbindung_id);
+    ALTER TABLE events ADD COLUMN anleger INTEGER REFERENCES personen(id) ON DELETE SET NULL;
+    ALTER TABLE events ADD COLUMN anleger_email TEXT NOT NULL DEFAULT '';
+    """,
 )
 
 _EINTRAG_FELDER = {
@@ -70,6 +84,17 @@ def _wahr(wert, code: str = "eingabe") -> int:
     if not isinstance(wert, bool):
         raise Fehler(code)
     return int(wert)
+
+
+_EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def _email(wert) -> str:
+    """Freiwillige E-Mail-Adresse des Anlegers (leer: keine); klein geschrieben, damit sie sich wiederfindet."""
+    wert = regeln.text_lesen(wert, 254, "email").lower()
+    if wert and not _EMAIL.match(wert):
+        raise Fehler("email")
+    return wert
 
 
 def _nur(daten, erlaubt) -> dict:
@@ -133,8 +158,12 @@ class Planer:
         return self._eins("SELECT id FROM events WHERE schluessel = ?", schluessel)["id"]
 
     def person_zu_verbindung(self, schluessel: str) -> tuple[int, int]:
-        """Persönliche Verbindungsadresse (Konnektor): Event und Person."""
-        z = self._eins("SELECT event_id, id FROM personen WHERE verbindung = ?", schluessel)
+        """Verbindungsadresse (Konnektor): Event und Person des ersten Events, das an der Verbindung hängt.
+
+        An derselben Verbindung können weitere Events hängen (`meine_events`)."""
+        z = self._eins(
+            "SELECT p.event_id, p.id FROM verbindungen v JOIN personen p ON p.verbindung_id = v.id"
+            " JOIN events e ON e.id = p.event_id WHERE v.schluessel = ? ORDER BY e.erster_tag, e.id LIMIT 1", schluessel)
         return z["event_id"], z["id"]
 
     def person_zu_kalender(self, schluessel: str) -> tuple[int, int]:
@@ -144,10 +173,14 @@ class Planer:
 
     def adressen(self, event_id: int, person_id: int) -> dict:
         """Die geheimen Schlüssel einer Person; daraus baut der Dienst Verbindungs- und Kalenderadresse."""
-        z = self._eins("SELECT verbindung, kalender FROM personen WHERE event_id = ? AND id = ?", event_id, person_id)
+        z = self._eins("SELECT v.schluessel AS verbindung, p.kalender FROM personen p JOIN verbindungen v ON v.id = p.verbindung_id"
+                       " WHERE p.event_id = ? AND p.id = ?", event_id, person_id)
         return {"verbindung": z["verbindung"], "kalender": z["kalender"]}
 
-    # ---- Events (nur der Betreiber) ---------------------------------------------------------------------------
+    # ---- Events ------------------------------------------------------------------------------------------------
+    # Ohne „_durch“: Handlungen des Betreibers (er darf alles). Mit „_durch“: Handlungen einer Person; Titel,
+    # Zeitraum und Löschen stehen nur dem Anleger zu. Ein Event ohne Anleger (vom Betreiber angelegt, oder der
+    # Anleger wurde entfernt) ändert nur der Betreiber; er kann mit `anleger` eine Person dazu machen.
 
     @staticmethod
     def _zeitraum(erster, letzter) -> tuple[str, str]:
@@ -158,7 +191,7 @@ class Planer:
             raise Fehler("zeitraum_zu_lang", tage=HOECHSTENS_TAGE)
         return erster, letzter
 
-    def event_anlegen(self, daten: dict) -> dict:
+    def event_anlegen(self, daten: dict, _von: tuple[int, int] | None = None) -> dict:
         daten = _nur(daten, {"titel", "erster_tag", "letzter_tag", "personen", "sprache"})
         titel = regeln.text_lesen(daten.get("titel"), 120, "titel", pflicht=True)
         erster, letzter = self._zeitraum(daten.get("erster_tag"), daten.get("letzter_tag"))
@@ -180,9 +213,94 @@ class Planer:
                 ).lastrowid
                 if kennung == SCHNELL_ART:
                     db.execute("UPDATE events SET schnell_art = ? WHERE id = ?", (art_id, event_id))
+            if _von:
+                # Wer anlegt, ist sofort dabei: gleicher Name, gleiche Einstellungen, dieselbe Verbindung zu Claude.
+                ich = db.execute("SELECT * FROM personen WHERE event_id = ? AND id = ?", _von).fetchone()
+                anleger = self._person_einfuegen(db, event_id, ich["name"], ich["sprache"], ich["verbindung_id"])
+                db.execute("UPDATE personen SET erinnerung_eintrag = ?, erinnerung_frist = ? WHERE id = ?",
+                           (ich["erinnerung_eintrag"], ich["erinnerung_frist"], anleger))
+                db.execute("UPDATE events SET anleger = ? WHERE id = ?", (anleger, event_id))
+                namen = [n for n in namen if not (isinstance(n, str) and n.strip().casefold() == ich["name"].casefold())]
             for name in namen:
                 self._person_einfuegen(db, event_id, name, sprache)
         return self.event_lesen(event_id)
+
+    def event_anlegen_durch(self, event_id: int, person_id: int, daten: dict) -> dict:
+        """Eine Person legt ein eigenes Event an; `ich` in der Antwort ist ihre Nummer im neuen Event."""
+        daten = dict(_nur(daten, {"titel", "erster_tag", "letzter_tag", "personen", "email"}))
+        email = _email(daten.pop("email", ""))
+        daten["sprache"] = self.person_lesen(event_id, person_id)["sprache"]
+        event = self.event_anlegen(daten, (event_id, person_id))
+        if email:
+            self.db.execute("UPDATE events SET anleger_email = ? WHERE id = ?", (email, event["id"]))
+        return {**self.event_lesen(event["id"]), "ich": event["anleger"]}
+
+    def _nur_anleger(self, event_id: int, person_id: int) -> None:
+        self.person_lesen(event_id, person_id)
+        if self._event(event_id)["anleger"] != person_id:
+            raise Fehler("nur_anleger")
+
+    def event_aendern_durch(self, event_id: int, person_id: int, daten: dict) -> dict:
+        """Titel, Zeitraum und die freiwillige E-Mail-Adresse (für „Link erneut schicken“; leer entfernt sie)."""
+        self._nur_anleger(event_id, person_id)
+        daten = dict(_nur(daten, {"titel", "erster_tag", "letzter_tag", "email"}))
+        email = _email(daten.pop("email")) if "email" in daten else None
+        event = self.event_aendern(event_id, daten)
+        if email is not None:
+            self.db.execute("UPDATE events SET anleger_email = ? WHERE id = ?", (email, event_id))
+        return self.event_lesen(event_id)
+
+    def events_zu_email(self, email) -> list[dict]:
+        """Die Events, deren Anleger diese Adresse hinterlegt hat (für „Link erneut schicken“, Paket 7)."""
+        email = _email(email)
+        zeilen = self.db.execute("SELECT id FROM events WHERE anleger IS NOT NULL AND anleger_email = ? AND ? <> ''"
+                                 " ORDER BY erster_tag, id", (email, email))
+        return [self.event_lesen(z["id"]) for z in zeilen]
+
+    def event_loeschen_durch(self, event_id: int, person_id: int) -> None:
+        self._nur_anleger(event_id, person_id)
+        self.event_loeschen(event_id)
+
+    def meine_events(self, event_id: int, person_id: int) -> list[dict]:
+        """Alle Events der Verbindung, an der diese Person hängt; `ich` ist jeweils ihre Nummer dort."""
+        zeilen = self.db.execute(
+            "SELECT p.event_id, p.id FROM personen p JOIN events e ON e.id = p.event_id WHERE p.verbindung_id ="
+            " (SELECT verbindung_id FROM personen WHERE event_id = ? AND id = ?) ORDER BY e.erster_tag, e.id",
+            (event_id, person_id),
+        ).fetchall()
+        if not zeilen:
+            raise Fehler("unbekannt")
+        return [{**self.event_lesen(z["event_id"]), "ich": z["id"]} for z in zeilen]
+
+    def event_aufnehmen(self, event_id: int, person_id: int, adresse) -> list[dict]:
+        """Nimmt weitere Events in die Verbindung dieser Person auf und gibt sie zurück.
+
+        `adresse` ist die Verbindungsadresse (oder nur ihr Schlüssel), die die Web-App im anderen Event unter
+        „Mit Claude verbinden“ zeigt. Alles, was an jener Verbindung hängt, hängt danach an dieser; die Web-App zeigt
+        dort künftig die Adresse dieser Verbindung, die aufgenommene Adresse gilt nicht mehr.
+        """
+        if not isinstance(adresse, str):
+            raise Fehler("adresse_unbekannt")
+        schluessel = adresse.strip().rstrip("/").rsplit("/", 1)[-1]
+        dort = self.db.execute("SELECT id FROM verbindungen WHERE schluessel = ?", (schluessel,)).fetchone()
+        if dort is None:
+            raise Fehler("adresse_unbekannt")
+        meine = {e["id"]: e["ich"] for e in self.meine_events(event_id, person_id)}
+        neue = self.db.execute("SELECT event_id, id FROM personen WHERE verbindung_id = ? ORDER BY id", (dort["id"],)).fetchall()
+        for z in neue:
+            if meine.get(z["event_id"], z["id"]) != z["id"]:
+                raise Fehler("schon_dabei", titel=self._event(z["event_id"])["titel"],
+                             name=self.person_lesen(z["event_id"], meine[z["event_id"]])["name"])
+        with self._Schreiben(self, None) as db:
+            db.execute("UPDATE personen SET verbindung_id = (SELECT verbindung_id FROM personen WHERE id = ?) WHERE verbindung_id = ?",
+                       (person_id, dort["id"]))
+            self._aufraeumen(db)
+        return [{**self.event_lesen(z["event_id"]), "ich": z["id"]} for z in neue]
+
+    @staticmethod
+    def _aufraeumen(db) -> None:
+        """Verbindungen, an denen niemand mehr hängt, verschwinden."""
+        db.execute("DELETE FROM verbindungen WHERE id NOT IN (SELECT verbindung_id FROM personen WHERE verbindung_id IS NOT NULL)")
 
     def event_lesen(self, event_id: int) -> dict:
         z = self._event(event_id)
@@ -191,15 +309,23 @@ class Planer:
             "id": z["id"], "schluessel": z["schluessel"], "titel": z["titel"],
             "erster_tag": z["erster_tag"], "letzter_tag": z["letzter_tag"],
             "tage": [(erster + timedelta(days=n)).isoformat() for n in range((letzter - erster).days + 1)],
-            "sprache": z["sprache"], "schnell_art": z["schnell_art"],
+            "sprache": z["sprache"], "schnell_art": z["schnell_art"], "anleger": z["anleger"],
+            # Die Adresse selbst verlässt den Planer nur per Mail an sie; alle anderen erfahren nur, ob es eine gibt.
+            "hat_email": bool(z["anleger_email"]),
         }
 
     def events(self) -> list[dict]:
         return [self.event_lesen(z["id"]) for z in self.db.execute("SELECT id FROM events ORDER BY erster_tag, id")]
 
     def event_aendern(self, event_id: int, daten: dict) -> dict:
-        daten = _nur(daten, {"titel", "erster_tag", "letzter_tag"})
+        daten = _nur(daten, {"titel", "erster_tag", "letzter_tag", "anleger"})
         alt = self._event(event_id)
+        anleger = daten.get("anleger", alt["anleger"])
+        if anleger is not None:
+            try:
+                self.person_lesen(event_id, anleger if isinstance(anleger, int) and not isinstance(anleger, bool) else -1)
+            except Fehler:
+                raise Fehler("person_unbekannt") from None
         titel = regeln.text_lesen(daten.get("titel", alt["titel"]), 120, "titel", pflicht=True)
         erster, letzter = self._zeitraum(daten.get("erster_tag", alt["erster_tag"]), daten.get("letzter_tag", alt["letzter_tag"]))
         with self._Schreiben(self, event_id) as db:
@@ -209,7 +335,10 @@ class Planer:
             ).fetchone()
             if draussen:
                 raise Fehler("eintraege_ausserhalb")
-            db.execute("UPDATE events SET titel = ?, erster_tag = ?, letzter_tag = ? WHERE id = ?", (titel, erster, letzter, event_id))
+            db.execute("UPDATE events SET titel = ?, erster_tag = ?, letzter_tag = ?, anleger = ? WHERE id = ?",
+                       (titel, erster, letzter, anleger, event_id))
+            if anleger != alt["anleger"]:  # die hinterlegte Adresse gehörte dem bisherigen Anleger
+                db.execute("UPDATE events SET anleger_email = '' WHERE id = ?", (event_id,))
         return self.event_lesen(event_id)
 
     def schnell_art_setzen(self, event_id: int, daten: dict) -> dict:
@@ -230,6 +359,7 @@ class Planer:
         self._event(event_id)
         with self._Schreiben(self, None) as db:
             db.execute("DELETE FROM events WHERE id = ?", (event_id,))
+            self._aufraeumen(db)
 
     # ---- Lesen ------------------------------------------------------------------------------------------------
 
@@ -254,12 +384,15 @@ class Planer:
             if z["id"] != ausser and z["name"].casefold() == name.casefold():
                 raise Fehler("name_vergeben")
 
-    def _person_einfuegen(self, db, event_id: int, name, sprache: str) -> int:
+    def _person_einfuegen(self, db, event_id: int, name, sprache: str, verbindung_id: int | None = None) -> int:
+        """Neue Person im Event; ohne `verbindung_id` bekommt sie eine eigene Verbindung zu Claude."""
         name = regeln.text_lesen(name, 60, "name", pflicht=True)
         self._name_frei(db, event_id, name)
+        if verbindung_id is None:
+            verbindung_id = db.execute("INSERT INTO verbindungen (schluessel) VALUES (?)", (secrets.token_urlsafe(24),)).lastrowid
         return db.execute(
-            "INSERT INTO personen (event_id, name, sprache, verbindung, kalender) VALUES (?,?,?,?,?)",
-            (event_id, name, sprache, secrets.token_urlsafe(24), secrets.token_urlsafe(24)),
+            "INSERT INTO personen (event_id, name, sprache, verbindung, kalender, verbindung_id) VALUES (?,?,?,?,?,?)",
+            (event_id, name, sprache, secrets.token_urlsafe(8), secrets.token_urlsafe(24), verbindung_id),
         ).lastrowid
 
     @staticmethod
@@ -306,6 +439,7 @@ class Planer:
         self.person_lesen(event_id, person_id)
         with self._Schreiben(self, event_id) as db:
             db.execute("DELETE FROM personen WHERE id = ?", (person_id,))
+            self._aufraeumen(db)
 
     # ---- Arten und Zusatzfelder -------------------------------------------------------------------------------
 
