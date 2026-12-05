@@ -32,7 +32,8 @@ Die Grundmechanik folgt Frieda Reist (Konnektor, Kalender-Abo, Web-App zum Insta
 - **Spalte „Möglichst bald“** vor dem ersten Tag: alles ohne festen Tag, das so früh wie möglich erledigt sein soll, auf Wunsch mit einer Frist („spätestens bis“). Die Frist darf vor dem Event oder an einem Tag des Events liegen. Am Tag der Frist zeigt die Tagesspalte oben einen Hinweis auf den noch offenen Eintrag.
 - **Ansichten:** gesamter Zeitraum (alle Spalten nebeneinander) oder ein einzelner Tag.
 - **Filter:** nur meine Einträge; Erledigtes ausblenden; vergangene Tage ausblenden (so voreingestellt).
-- **Verschieben** eines Eintrags auf einen anderen Tag durch Ziehen.
+- **Verschieben** eines Eintrags auf einen anderen Tag durch Ziehen oder über „Verschieben auf“ im geöffneten Eintrag.
+- **Schnelleingabe** in jeder Spalte: Titel tippen und bestätigen; eine vorangestellte Uhrzeit („15:00 Kaffee“) wird übernommen.
 - **Abhaken** mit einem Tipp direkt auf der Karte.
 - Innerhalb einer Tagesspalte stehen die Einträge in der Reihenfolge des Tages: möglichst früh, vormittags, feste Uhrzeiten an ihrer Stelle, nachmittags, abends; ohne Zeitangabe („irgendwann“) am Ende. In „Möglichst bald“ zählt die Frist: die früheste zuerst, Einträge ohne Frist am Ende.
 - **Antippen einer Karte** zeigt zuerst eine ruhige Leseansicht nur mit den ausgefüllten Angaben; das Formular mit allen Feldern öffnet sich erst über „Bearbeiten“.
