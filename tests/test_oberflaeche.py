@@ -1157,6 +1157,9 @@ LANGER_TITEL = "Großes Familientreffen zum achtzigsten Geburtstag von Tante Gre
 # zu treffen, auch wenn es kleiner aussieht; verdeckt etwas die Fläche, zählt das nicht.
 TIPP = """el => { const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
   return [[-21, 0], [21, 0], [0, -21], [0, 21]].every(([dx, dy]) => { const t = document.elementFromPoint(x + dx, y + dy); return !!t && el.contains(t); }); }"""
+# Wie TIPP, aber bis 22 px (44 px) um die Mitte: für den Haken `.chk`, der 46 px hat (Befund F006, Issue #9).
+TIPP_44 = """el => { const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+  return [[-22, 0], [22, 0], [0, -22], [0, 22]].every(([dx, dy]) => { const t = document.elementFromPoint(x + dx, y + dy); return !!t && el.contains(t); }); }"""
 NEUE_EMOJIS = ["🎈", "🎆", "🍰", "🍕", "🍝", "🥘", "🍷", "🍺", "🧃", "🧊", "🔥", "🏕️", "🏖️", "🏔️", "🚲", "✈️", "🚌", "🧳", "🛏️", "🧺",
                "🐕", "👶", "💶", "📞"]
 ALTE_EMOJIS = ["🎄", "🎁", "⭐", "🕯️", "🎉", "🎂", "🥂", "🍽️", "🍗", "🥗", "🥐", "🍪", "☕", "🛒", "🧹", "🚗", "🚆", "🚶", "🎲", "🎵",
@@ -1506,6 +1509,7 @@ async def test_kontrast_hell_und_dunkel_mit_axe(buehne, dunkel):
     vergangen = seite.locator("#board .col.past").first
     await expect(vergangen.locator(".card.done").first).to_be_visible()
     await expect(seite.locator("#board .duehint").first).to_be_visible()
+    await expect(seite.locator("#board .prog").first).to_be_visible()  # sonst prüft axe unbemerkt nichts
     # WHEN axe den Kontrast prüft (Zeitraum, dann Tag) / THEN gibt es keinen Verstoß.
     assert await axe(seite, "color-contrast") == []
     # THEN dämpft die vergangene Spalte den Hintergrund, nicht den Text.
@@ -1527,11 +1531,14 @@ async def test_karte_zwei_knoepfe_ohne_verschachtelung_mit_axe(buehne):
     karten = await seite.evaluate("""() => [...document.querySelectorAll('#board .card')].map(k => ({
       knoepfe: [...k.querySelectorAll('button,a,input,select,[role=button],[tabindex]')].map(b => b.className),
       rolle: k.getAttribute('role'), tab: k.getAttribute('tabindex'),
-      name: k.querySelector('.cb').getAttribute('aria-label') ?? k.querySelector('.cb').innerText, titel: k.querySelector('.ct').innerText.trim() }))""")
+      name: k.querySelector('.cb').getAttribute('aria-label') ?? k.querySelector('.cb').innerText, titel: k.querySelector('.ct').innerText.trim(),
+      sichtbar: k.querySelector('.cb').innerText.split('\\n').map(z => z.trim()).filter(Boolean) }))""")
     assert len(karten) > 10
     for k in karten:
         assert k["knoepfe"] == ["chk", "cb"] and k["rolle"] is None and k["tab"] is None, k
         assert k["titel"] in k["name"], k
+        # F004: der Name enthält den ganzen sichtbaren Inhalt (Titel, Zeit, Zusatzfelder), nicht nur den Titel.
+        assert all(zeile in k["name"] for zeile in k["sichtbar"]), k
     karte = spalte(seite, buehne["heute"]).locator(".card", has_text="Tisch decken")
     await expect(karte.get_by_role("button", name="Tisch decken erledigt")).to_have_attribute("aria-pressed", "false")
     # Mit der Tastatur: Enter auf dem Inhalt öffnet den Eintrag.
@@ -1575,6 +1582,9 @@ async def test_tippziele_mindestens_44px(buehne, groesse):
                        ("#vDay", seite.locator("#vDay")), (".chk", offen), (".done .chk", erledigt)):
         await ziel.scroll_into_view_if_needed()
         assert await ziel.evaluate(TIPP), name
+    for name, ziel in ((".chk", offen), (".done .chk", erledigt)):  # F006: der Haken hat 46 px, getippt wird bis ±22 px
+        await ziel.scroll_into_view_if_needed()
+        assert await ziel.evaluate(TIPP_44), name + " (44 px)"
     await seite.click("#fBtn")
     assert await seite.locator("#dlg .x").evaluate(TIPP), ".x"
     await seite.locator("#dlg .x").click()
@@ -1986,6 +1996,122 @@ async def test_emoji_auswahl_hat_48_und_behaelt_freies_emoji(buehne):
     await menue(seite, "Arten")
     await seite.locator("#dlg [data-emoji]").first.click()
     await expect(seite.locator("#dlg .emgrid button[data-em]:not(.none)")).to_have_count(48)
+    # F008: Ein freies Emoji außerhalb der Auswahl steht auch bei den Arten auf dem Knopf, nicht unter den 48, und bleibt erhalten.
+    art = planer.arten(buehne["nr"])[1]
+    planer.art_aendern(buehne["nr"], art["id"], {"emoji": "🦒"})
+    await seite.reload()
+    await menue(seite, "Arten")
+    knopf = seite.locator(f'#dlg [data-emoji="{art["id"]}"]')
+    await expect(knopf).to_have_text("🦒")
+    await knopf.click()
+    await expect(seite.locator("#dlg .emgrid button[data-em]:not(.none)")).to_have_count(48)
+    assert "🦒" not in await seite.locator("#dlg .emgrid button[data-em]:not(.none)").all_inner_texts()
+    name = seite.locator(f'#dlg input[data-id="{art["id"]}"][data-text="bezeichnung"]')
+    await name.fill("Fahrten")
+    await name.blur()
+    await warte_bis(lambda: planer.arten(buehne["nr"])[1]["bezeichnung"] == "Fahrten")
+    assert planer.arten(buehne["nr"])[1]["emoji"] == "🦒"
+
+
+# ---- Emoji-Prüfung: Dienst und Browser gleich (Issue #9) -----------------------------------------------------------
+
+FAMILIE = "👨🏽‍👩🏽‍👧🏽‍👦🏽"
+FLAGGE_OHNE_ABSCHLUSS = "\U0001f3f4" + "".join(chr(c) for c in (0xE0067, 0xE0062, 0xE0073, 0xE0063, 0xE0074))
+FLAGGE_MIT_ABSCHLUSS = FLAGGE_OHNE_ABSCHLUSS + "\U000e007f"
+DOPPELT_FE0F = "❤️️"
+LANG_17 = "‍".join("❤" * 9)  # 17 Zeichen, 17 UTF-16-Einheiten: passt in maxlength 32, ist über der Grenze des Dienstes
+RANDFAELLE = {"→": False, "\U0001f200": False, FLAGGE_OHNE_ABSCHLUSS: False, FLAGGE_MIT_ABSCHLUSS: True, DOPPELT_FE0F: False,
+              FAMILIE: True, "🇦🇹🇩🇪": False, "❤️❤️": False, "1️⃣": True, "x": False, "🎉x": False}
+
+
+async def emoji_feld_offen(buehne):
+    seite = await buehne["oeffnen"](HANDY)
+    await formular(seite, "Tisch decken")
+    await seite.click("#e-em")
+    return seite, seite.locator("#dlg").get_by_label("Eigenes Emoji", exact=True)
+
+
+async def browser_nimmt(seite, feld, wert):
+    """Der Browser nimmt den Wert an, wenn das Feld ihn übernimmt (leert sich); sonst bleibt er stehen."""
+    if not await feld.is_visible():
+        await seite.click("#e-em")
+    await feld.evaluate("f => { f.value = ''; }")
+    await feld.fill(wert)
+    return await feld.evaluate("f => f.value === ''")
+
+
+async def test_emoji_feld_kennzeichen_flagge_nur_mit_abschluss(buehne):
+    seite, feld = await emoji_feld_offen(buehne)
+    vorher = await seite.locator("#e-em").inner_text()
+    await feld.fill(FLAGGE_OHNE_ABSCHLUSS)
+    await expect(seite.get_by_text(EMOJI_FALSCH).first).to_be_visible()
+    await expect(seite.locator("#e-em")).to_have_text(vorher)
+    await feld.fill(FLAGGE_MIT_ABSCHLUSS)
+    await expect(seite.locator("#e-em")).to_have_text(FLAGGE_MIT_ABSCHLUSS)
+
+
+async def test_emoji_feld_doppeltes_variantenzeichen_abgelehnt(buehne):
+    seite, feld = await emoji_feld_offen(buehne)
+    vorher = await seite.locator("#e-em").inner_text()
+    await feld.fill(DOPPELT_FE0F)
+    await expect(seite.get_by_text(EMOJI_FALSCH).first).to_be_visible()
+    await expect(seite.locator("#e-em")).to_have_text(vorher)
+
+
+async def test_emoji_feld_familie_mit_vier_hauttoenen_wird_angenommen(buehne):
+    seite, feld = await emoji_feld_offen(buehne)
+    assert await feld.get_attribute("maxlength") == "32"
+    await feld.fill(FAMILIE)
+    await expect(seite.locator("#e-em")).to_have_text(FAMILIE)
+    await seite.locator("#dlg button", has_text="Speichern").click()
+    await warte_bis(lambda: eintrag(buehne, "Tisch decken")["emoji"] == FAMILIE)
+
+
+async def test_emoji_feld_maxlength_32_und_dienstgrenze_16_zeichen(buehne):
+    seite, feld = await emoji_feld_offen(buehne)
+    assert await feld.evaluate("f => f.maxLength") == 32
+    vorher = eintrag(buehne, "Tisch decken")["emoji"]
+    await feld.fill(LANG_17)
+    # THEN lehnt der Dienst die 17 Zeichen ab (Grenze 16), der Eintrag behält sein Emoji, und die Meldung erscheint.
+    await seite.locator("#dlg button", has_text="Speichern").click()
+    # Die Meldung des Dienstes steht in der Statuszeile; der gleichlautende Hinweis des Felds bleibt verborgen im Fenster.
+    await expect(seite.get_by_role("status").filter(has_text=EMOJI_FALSCH)).to_be_visible()
+    assert eintrag(buehne, "Tisch decken")["emoji"] == vorher
+
+
+async def test_emoji_gleichlauf_einzelzeichen_chromium_gegen_dienst(buehne):
+    from paula import regeln
+    seite = await buehne["oeffnen"](HANDY)
+    # WHEN Chromium für jeden Codepunkt (ohne Ersatzzeichen) die Eigenschaft Extended_Pictographic meldet
+    ja = set(await seite.evaluate("""() => { const r = /^\\p{Extended_Pictographic}$/u, treffer = [];
+      for (let c = 0; c <= 0x10FFFF; c++) { if (c >= 0xD800 && c <= 0xDFFF) continue; if (r.test(String.fromCodePoint(c))) treffer.push(c); }
+      return treffer; }"""))
+    assert 1000 < len(ja) < 5000
+    # THEN sagt der Dienst für das Einzelzeichen dasselbe.
+    abweichend = []
+    for c in range(0x110000):
+        if 0xD800 <= c <= 0xDFFF:
+            continue
+        zeichen = chr(c)
+        try:
+            angenommen = regeln.emoji_lesen(zeichen) == zeichen
+        except regeln.Fehler:
+            angenommen = False
+        if angenommen != (c in ja):
+            abweichend.append(hex(c))
+    assert abweichend == [], abweichend[:20]
+
+
+async def test_emoji_gleichlauf_randfaelle_dienst_und_browser(buehne):
+    from paula import regeln
+    seite, feld = await emoji_feld_offen(buehne)
+    for wert, erwartet in RANDFAELLE.items():
+        try:
+            dienst = regeln.emoji_lesen(wert) == wert
+        except regeln.Fehler:
+            dienst = False
+        browser = await browser_nimmt(seite, feld, wert)
+        assert (dienst, browser) == (erwartet, erwartet), (wert.encode("unicode_escape"), dienst, browser)
 
 
 # ---- Personen-Kreise und Änderungsverlauf (Issues #10 und #11) ------------------------------------------------------

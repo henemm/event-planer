@@ -1,0 +1,630 @@
+F.F.........FF....FFFFFF...FF..                                          [100%]
+=================================== FAILURES ===================================
+___________________________ test_emoji_wird_geprueft ___________________________
+
+fest = (<aiohttp.test_utils.TestClient object at 0x73003b693e60>, '/api/e/We5TnGR4iiDZ-XhgZekzYg', {'event': {'id': 1, 'schlu...', 'emoji': '🛒', 'im_kalender': False}, {'id': 4, 'bezeichnung': 'Aufgabe', 'emoji': '📌', 'im_kalender': False}], ...})
+planer = <paula.speicher.Planer object at 0x73003b692900>
+
+    async def test_emoji_wird_geprueft(fest, planer):
+        from paula import texte
+        from test_regeln import EMOJI_GUT, EMOJI_SCHLECHT
+    
+        dienst, pfad, stand = fest
+        meldung = texte.text("de", "fehler.emoji")
+        art = stand["arten"][0]["id"]
+        # GIVEN ein Event / WHEN ein Eintrag oder eine Art ein regelgerechtes Emoji bekommt / THEN wird es gespeichert.
+        for gut in EMOJI_GUT:
+            neu = await dienst.post(pfad + "/eintraege", json={"titel": "Kaffee", "tag": "2026-12-24", "emoji": gut})
+            assert neu.status == 201 and (await neu.json())["eintrag"]["emoji"] == gut, gut
+            geaendert = await dienst.patch(f"{pfad}/arten/{art}", json={"emoji": gut})
+            assert geaendert.status == 200 and (await geaendert.json())["art"]["emoji"] == gut, gut
+        eintrag = (await neu.json())["eintrag"]["id"]
+        # WHEN Text, mehrere Emojis oder Emoji mit Text kommen / THEN lehnt der Dienst mit der Meldung aus dem Katalog ab.
+        for schlecht in EMOJI_SCHLECHT:
+            for antwort in (
+                await dienst.post(pfad + "/eintraege", json={"titel": "Kaffee", "tag": "2026-12-24", "emoji": schlecht}),
+                await dienst.patch(f"{pfad}/eintraege/{eintrag}", json={"emoji": schlecht}),
+                await dienst.post(pfad + "/arten", json={"bezeichnung": "Deko " + schlecht, "emoji": schlecht}),
+                await dienst.patch(f"{pfad}/arten/{art}", json={"emoji": schlecht}),
+            ):
+>               assert antwort.status == 400, schlecht
+E               AssertionError: →
+E               assert 201 == 400
+E                +  where 201 = <ClientResponse(http://127.0.0.1:45199/api/e/We5TnGR4iiDZ-XhgZekzYg/eintraege) [201 Created]>\n<CIMultiDictProxy('Conte...set=utf-8', 'Content-Length': '511', 'Date': 'Sun, 06 Dec 2026 11:02:47 GMT', 'Server': 'Python/3.12 aiohttp/3.14.5')>\n.status
+
+tests/test_dienst.py:332: AssertionError
+________________ test_emoji_der_person_ueber_die_schnittstelle _________________
+
+fest = (<aiohttp.test_utils.TestClient object at 0x73003b5eab10>, '/api/e/ZZD3uqRGj50lvhdgM-vEZw', {'event': {'id': 1, 'schlu...', 'emoji': '🛒', 'im_kalender': False}, {'id': 4, 'bezeichnung': 'Aufgabe', 'emoji': '📌', 'im_kalender': False}], ...})
+planer = <paula.speicher.Planer object at 0x73003b50fe60>
+
+    async def test_emoji_der_person_ueber_die_schnittstelle(fest, planer):
+        # AC-08, AC-10: leer oder genau ein Emoji; der Plan liefert es an der Person.
+        from paula import texte
+        from test_regeln import EMOJI_GUT, EMOJI_SCHLECHT
+    
+        dienst, pfad, stand = fest
+        ida = stand["personen"][0]["id"]
+        ziel = f"{pfad}/personen/{ida}"
+        for gut in EMOJI_GUT:
+            antwort = await dienst.patch(ziel, json={"emoji": gut})
+            assert antwort.status == 200 and (await antwort.json())["person"]["emoji"] == gut, gut
+        assert (await (await dienst.patch(ziel, json={"emoji": "🦊"})).json())["person"]["emoji"] == "🦊"
+        neu = await dienst.post(pfad + "/personen", json={"name": "Tom", "emoji": "🐻"})
+        assert neu.status == 201 and (await neu.json())["person"]["emoji"] == "🐻"
+        plan = await (await dienst.get(pfad)).json()
+        assert [(p["name"], p["emoji"]) for p in plan["personen"]] == [("Ida", "🦊"), ("Karl", ""), ("Tom", "🐻")]
+        # WHEN Text, zwei Emoji oder Emoji mit Text kommen / THEN lehnt der Dienst mit der Meldung aus dem Katalog ab.
+        meldung = texte.text("de", "fehler.emoji")
+        for schlecht in EMOJI_SCHLECHT:
+            for antwort in (await dienst.patch(ziel, json={"emoji": schlecht}),
+                            await dienst.post(pfad + "/personen", json={"name": "Lea", "emoji": schlecht})):
+>               assert antwort.status == 400 and (await antwort.json()) == {"fehler": "emoji", "meldung": meldung}, schlecht
+E               AssertionError: →
+E               assert (200 == 400)
+E                +  where 200 = <ClientResponse(http://127.0.0.1:40127/api/e/ZZD3uqRGj50lvhdgM-vEZw/personen/1) [200 OK]>\n<CIMultiDictProxy('Content-T...set=utf-8', 'Content-Length': '151', 'Date': 'Sun, 06 Dec 2026 11:02:48 GMT', 'Server': 'Python/3.12 aiohttp/3.14.5')>\n.status
+
+tests/test_dienst.py:387: AssertionError
+___________________ test_tippziele_mindestens_44px[groesse0] ___________________
+
+buehne = {'event': {'id': 1, 'schluessel': 'EVbbj06k6IEbysLb8HFbDg', 'titel': 'Weihnachtstage', 'erster_tag': '2026-12-23', ......personen': {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4}, 'heute': '2026-12-24', 'felder': {'kosten': 1, 'bringt': 2}, ...}
+groesse = (390, 844)
+
+    @pytest.mark.parametrize("groesse", [HANDY, DESKTOP])
+    async def test_tippziele_mindestens_44px(buehne, groesse):
+        seite = await buehne["oeffnen"](groesse)
+        await expect(seite.locator(".card:visible").first).to_be_visible()
+        offen, erledigt = seite.locator(".card:visible:not(.done) .chk").first, seite.locator(".card.done:visible .chk").first
+        for name, ziel in (("#fBtn", seite.locator("#fBtn")), ("#meBtn", seite.locator("#meBtn")), ("#vSpan", seite.locator("#vSpan")),
+                           ("#vDay", seite.locator("#vDay")), (".chk", offen), (".done .chk", erledigt)):
+            await ziel.scroll_into_view_if_needed()
+            assert await ziel.evaluate(TIPP), name
+        for name, ziel in ((".chk", offen), (".done .chk", erledigt)):  # F006: der Haken hat 46 px, getippt wird bis ±22 px
+            await ziel.scroll_into_view_if_needed()
+>           assert await ziel.evaluate(TIPP_44), name + " (44 px)"
+E           AssertionError: .chk (44 px)
+E           assert False
+
+tests/test_oberflaeche.py:1587: AssertionError
+___________________ test_tippziele_mindestens_44px[groesse1] ___________________
+
+buehne = {'event': {'id': 1, 'schluessel': 'u9rRAdEDYIk6upQmPUAkcQ', 'titel': 'Weihnachtstage', 'erster_tag': '2026-12-23', ......personen': {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4}, 'heute': '2026-12-24', 'felder': {'kosten': 1, 'bringt': 2}, ...}
+groesse = (1280, 900)
+
+    @pytest.mark.parametrize("groesse", [HANDY, DESKTOP])
+    async def test_tippziele_mindestens_44px(buehne, groesse):
+        seite = await buehne["oeffnen"](groesse)
+        await expect(seite.locator(".card:visible").first).to_be_visible()
+        offen, erledigt = seite.locator(".card:visible:not(.done) .chk").first, seite.locator(".card.done:visible .chk").first
+        for name, ziel in (("#fBtn", seite.locator("#fBtn")), ("#meBtn", seite.locator("#meBtn")), ("#vSpan", seite.locator("#vSpan")),
+                           ("#vDay", seite.locator("#vDay")), (".chk", offen), (".done .chk", erledigt)):
+            await ziel.scroll_into_view_if_needed()
+            assert await ziel.evaluate(TIPP), name
+        for name, ziel in ((".chk", offen), (".done .chk", erledigt)):  # F006: der Haken hat 46 px, getippt wird bis ±22 px
+            await ziel.scroll_into_view_if_needed()
+>           assert await ziel.evaluate(TIPP_44), name + " (44 px)"
+E           AssertionError: .chk (44 px)
+E           assert False
+
+tests/test_oberflaeche.py:1587: AssertionError
+_____________ test_emoji_feld_kennzeichen_flagge_nur_mit_abschluss _____________
+
+buehne = {'event': {'id': 1, 'schluessel': 'ebcIuSlNO947dJ-LBX79YQ', 'titel': 'Weihnachtstage', 'erster_tag': '2026-12-23', ......personen': {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4}, 'heute': '2026-12-24', 'felder': {'kosten': 1, 'bringt': 2}, ...}
+
+    async def test_emoji_feld_kennzeichen_flagge_nur_mit_abschluss(buehne):
+        seite, feld = await emoji_feld_offen(buehne)
+        vorher = await seite.locator("#e-em").inner_text()
+        await feld.fill(FLAGGE_OHNE_ABSCHLUSS)
+>       await expect(seite.get_by_text(EMOJI_FALSCH).first).to_be_visible()
+E       AssertionError: Locator expected to be visible
+E       Actual value: hidden 
+E       Call log:
+E         - Expect "to_be_visible" get_by_text("Bitte genau ein Emoji eingeben, keinen Text.").first with timeout 5000ms
+E         - waiting for get_by_text("Bitte genau ein Emoji eingeben, keinen Text.").first
+E           13 × locator resolved to <p hidden="" class="blatt-fehler" id="em-eigen-fehler">Bitte genau ein Emoji eingeben, keinen Text.</p>
+E              - unexpected value "hidden"
+E       
+E       Aria snapshot:
+E       - banner:
+E         - heading "Weihnachtstage" [level=1]
+E         - paragraph: Mi 23. bis So 27. Dezember · Paula plant
+E         - group "Ansicht":
+E           - button "Zeitraum":
+E             - img
+E           - button "Tag" [pressed]:
+E             - img
+E         - button "Filter"
+E         - button "Einstellungen":
+E           - img "Ida": I
+E       - button "Vergangene Tage zeigen": ‹
+E       - button "mögl. bald Hier bist du zuständig": mögl. bald
+E       - button "Do 24 Hier bist du zuständig" [pressed]: Do 24
+E       - button "Fr 25 Hier bist du zuständig": Fr 25
+E       - button "Sa 26"
+E       - button "So 27"
+E       - heading "Möglichst bald" [level=2]
+E       - text: 3/6
+E       - paragraph: Ohne festen Tag. Auf Wunsch mit „spätestens bis“.
+E       - button "Baum besorgen erledigt" [pressed]
+E       - button "🎄 Baum besorgen"
+E       - button "Getränke bestellen erledigt" [pressed]
+E       - button "🛒 Getränke bestellen"
+E       - button "Gästezimmer herrichten erledigt" [pressed]
+E       - button "📌 Gästezimmer herrichten"
+E       - button "Geschenke einpacken erledigt"
+E       - button "spätestens 24.12. 📌 Geschenke einpacken Ida Lea 3/5":
+E         - text: spätestens 24.12. 📌 Geschenke einpacken
+E         - img "Ida": I
+E         - img "Lea": L
+E         - text: 3/5
+E       - button "Leihstühle zurückbringen erledigt"
+E       - button "spätestens 27.12. 📌 Leihstühle zurückbringen Gemeindehaus Tom":
+E         - text: spätestens 27.12. 📌 Leihstühle zurückbringen Gemeindehaus
+E         - img "Tom": T
+E       - button "Tischkarten basteln erledigt"
+E       - button "📌 Tischkarten basteln Lea":
+E         - text: 📌 Tischkarten basteln
+E         - img "Lea": L
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag
+E       - heading "Donnerstag, 24. Dezember Heute" [level=2]
+E       - text: 1/6
+E       - 'button "Spätestens heute: 📌 Geschenke einpacken"'
+E       - text: Früh
+E       - button "Frische Brötchen holen erledigt" [pressed]
+E       - button "🛒 Frische Brötchen holen"
+E       - text: Vormittag
+E       - button "Kartoffelsalat vorbereiten erledigt"
+E       - button "🍽️ Kartoffelsalat vorbereiten Nach Omas Rezept, ohne Mayonnaise. Ida 2/4":
+E         - text: 🍽️ Kartoffelsalat vorbereiten Nach Omas Rezept, ohne Mayonnaise.
+E         - img "Ida": I
+E         - text: 2/4
+E       - text: Nachmittag 14:00 1,5 Std.
+E       - button "Spaziergang am See erledigt"
+E       - button "🎉 Spaziergang am See Treffpunkt am Bootssteg Thermoskanne mit Punsch mitnehmen. Alle"
+E       - button "Tisch decken erledigt"
+E       - button "📌 Tisch decken Lea":
+E         - text: 📌 Tisch decken
+E         - img "Lea": L
+E       - text: 17:30 1 Std.
+E       - button "Bescherung erledigt"
+E       - button "🎁 Bescherung Wohnzimmer Alle"
+E       - text: Abend 19:00 1,5 Std.
+E       - button "Würstchen und Kartoffelsalat erledigt"
+E       - button "🍽️ Würstchen und Kartoffelsalat Karl":
+E         - text: 🍽️ Würstchen und Kartoffelsalat
+E         - img "Karl": K
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Freitag, 25. Dezember" [level=2]
+E       - text: 0/5 Vormittag
+E       - button "Rotkohl und Klöße erledigt"
+E       - button "🍽️ Rotkohl und Klöße Ida":
+E         - text: 🍽️ Rotkohl und Klöße
+E         - img "Ida": I
+E       - text: 10:00 4 Std.
+E       - button "Gans in den Ofen erledigt"
+E       - button "🍽️ Gans in den Ofen Karl 1/3":
+E         - text: 🍽️ Gans in den Ofen
+E         - img "Karl": K
+E         - text: 1/3
+E       - text: Nachmittag 14:00 2 Std.
+E       - button "Festessen erledigt"
+E       - button "🎉 Festessen Alle"
+E       - text: Abend
+E       - button "Spieleabend erledigt"
+E       - button "🎲 Spieleabend Alle Wer bringt mit Tom bringt die Spiele mit"
+E       - text: Irgendwann
+E       - button "Abwasch erledigt"
+E       - button "📌 Abwasch Tom Lea":
+E         - text: 📌 Abwasch
+E         - img "Tom": T
+E         - img "Lea": L
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Samstag, 26. Dezember" [level=2]
+E       - text: 0/3 Vormittag 10:30 2 Std.
+E       - button "Brunch erledigt"
+E       - button "🍽️ Brunch Lea Kosten 25 €":
+E         - text: 🍽️ Brunch
+E         - img "Lea": L
+E         - text: Kosten 25 €
+E       - text: Nachmittag 15:00 3 Std.
+E       - button "Besuch bei Tante Greta erledigt"
+E       - button "🎉 Besuch bei Tante Greta Lindenweg 4 Alle Wer bringt mit Ida bringt Stollen mit"
+E       - text: Abend
+E       - button "Reste-Essen erledigt"
+E       - button "🍽️ Reste-Essen"
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Sonntag, 27. Dezember" [level=2]
+E       - text: 0/3
+E       - 'button "Spätestens an diesem Tag: 📌 Leihstühle zurückbringen"'
+E       - text: Vormittag
+E       - button "Aufräumen erledigt"
+E       - button "📌 Aufräumen Alle 0/4"
+E       - text: Nachmittag 15:00 1 Std.
+E       - button "Lea zum Bahnhof bringen erledigt"
+E       - button "🎉 Lea zum Bahnhof bringen Hauptbahnhof Karl Lea":
+E         - text: 🎉 Lea zum Bahnhof bringen Hauptbahnhof
+E         - img "Karl": K
+E         - img "Lea": L
+E       - text: Irgendwann
+E       - button "Leergut wegbringen erledigt"
+E       - button "🛒 Leergut wegbringen Tom":
+E         - text: 🛒 Leergut wegbringen
+E         - img "Tom": T
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - button "Neuer Eintrag": +
+E       - dialog:
+E         - heading "Eintrag bearbeiten" [level=2]
+E         - button "Schließen": ×
+E         - text: Titel
+E         - button "Eigenes Emoji wählen": 🏴󠁧󠁢󠁳󠁣󠁴
+E         - textbox "Titel":
+E           - /placeholder: Was steht an?
+E           - text: Tisch decken
+E         - text: Art
+E         - radio "🎉 Programm"
+E         - text: 🎉 Programm
+E         - radio "🍽️ Essen"
+E         - text: 🍽️ Essen
+E         - radio "🛒 Einkauf"
+E         - text: 🛒 Einkauf
+E         - radio "📌 Aufgabe" [checked]
+E         - text: 📌 Aufgabe Tag
+E         - combobox "Tag":
+E           - option "Möglichst bald (ohne festen Tag)"
+E           - option "Mittwoch, 23.12."
+E           - option "Donnerstag, 24.12." [selected]
+E           - option "Freitag, 25.12."
+E           - option "Samstag, 26.12."
+E           - option "Sonntag, 27.12."
+E         - text: Zeit
+E         - radio "Tageszeit" [checked]
+E         - text: Tageszeit
+E         - radio "Uhrzeit"
+E         - text: Uhrzeit
+E         - combobox "Tageszeit":
+E           - option "möglichst früh"
+E           - option "vormittags"
+E           - option "nachmittags" [selected]
+E           - option "abends"
+E           - option "irgendwann"
+E         - text: Zuständig
+E         - checkbox "Alle"
+E         - text: Alle
+E         - checkbox "Ida"
+E         - text: Ida
+E         - checkbox "Karl"
+E         - text: Karl
+E         - checkbox "Tom"
+E         - text: Tom
+E         - checkbox "Lea" [checked]
+E         - text: Lea
+E         - group: "Weitere Angaben: Ort, Notiz, Unterpunkte, Zusatzfelder"
+E         - button "Speichern"
+E         - button "Abbrechen"
+E         - button "Löschen"
+
+tests/test_oberflaeche.py:2047: AssertionError
+_____________ test_emoji_feld_doppeltes_variantenzeichen_abgelehnt _____________
+
+buehne = {'event': {'id': 1, 'schluessel': '-eLF5ItBc2afz0RdbcMaWw', 'titel': 'Weihnachtstage', 'erster_tag': '2026-12-23', ......personen': {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4}, 'heute': '2026-12-24', 'felder': {'kosten': 1, 'bringt': 2}, ...}
+
+    async def test_emoji_feld_doppeltes_variantenzeichen_abgelehnt(buehne):
+        seite, feld = await emoji_feld_offen(buehne)
+        vorher = await seite.locator("#e-em").inner_text()
+        await feld.fill(DOPPELT_FE0F)
+>       await expect(seite.get_by_text(EMOJI_FALSCH).first).to_be_visible()
+E       AssertionError: Locator expected to be visible
+E       Actual value: hidden 
+E       Call log:
+E         - Expect "to_be_visible" get_by_text("Bitte genau ein Emoji eingeben, keinen Text.").first with timeout 5000ms
+E         - waiting for get_by_text("Bitte genau ein Emoji eingeben, keinen Text.").first
+E           13 × locator resolved to <p hidden="" class="blatt-fehler" id="em-eigen-fehler">Bitte genau ein Emoji eingeben, keinen Text.</p>
+E              - unexpected value "hidden"
+E       
+E       Aria snapshot:
+E       - banner:
+E         - heading "Weihnachtstage" [level=1]
+E         - paragraph: Mi 23. bis So 27. Dezember · Paula plant
+E         - group "Ansicht":
+E           - button "Zeitraum":
+E             - img
+E           - button "Tag" [pressed]:
+E             - img
+E         - button "Filter"
+E         - button "Einstellungen":
+E           - img "Ida": I
+E       - button "Vergangene Tage zeigen": ‹
+E       - button "mögl. bald Hier bist du zuständig": mögl. bald
+E       - button "Do 24 Hier bist du zuständig" [pressed]: Do 24
+E       - button "Fr 25 Hier bist du zuständig": Fr 25
+E       - button "Sa 26"
+E       - button "So 27"
+E       - heading "Möglichst bald" [level=2]
+E       - text: 3/6
+E       - paragraph: Ohne festen Tag. Auf Wunsch mit „spätestens bis“.
+E       - button "Baum besorgen erledigt" [pressed]
+E       - button "🎄 Baum besorgen"
+E       - button "Getränke bestellen erledigt" [pressed]
+E       - button "🛒 Getränke bestellen"
+E       - button "Gästezimmer herrichten erledigt" [pressed]
+E       - button "📌 Gästezimmer herrichten"
+E       - button "Geschenke einpacken erledigt"
+E       - button "spätestens 24.12. 📌 Geschenke einpacken Ida Lea 3/5":
+E         - text: spätestens 24.12. 📌 Geschenke einpacken
+E         - img "Ida": I
+E         - img "Lea": L
+E         - text: 3/5
+E       - button "Leihstühle zurückbringen erledigt"
+E       - button "spätestens 27.12. 📌 Leihstühle zurückbringen Gemeindehaus Tom":
+E         - text: spätestens 27.12. 📌 Leihstühle zurückbringen Gemeindehaus
+E         - img "Tom": T
+E       - button "Tischkarten basteln erledigt"
+E       - button "📌 Tischkarten basteln Lea":
+E         - text: 📌 Tischkarten basteln
+E         - img "Lea": L
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag
+E       - heading "Donnerstag, 24. Dezember Heute" [level=2]
+E       - text: 1/6
+E       - 'button "Spätestens heute: 📌 Geschenke einpacken"'
+E       - text: Früh
+E       - button "Frische Brötchen holen erledigt" [pressed]
+E       - button "🛒 Frische Brötchen holen"
+E       - text: Vormittag
+E       - button "Kartoffelsalat vorbereiten erledigt"
+E       - button "🍽️ Kartoffelsalat vorbereiten Nach Omas Rezept, ohne Mayonnaise. Ida 2/4":
+E         - text: 🍽️ Kartoffelsalat vorbereiten Nach Omas Rezept, ohne Mayonnaise.
+E         - img "Ida": I
+E         - text: 2/4
+E       - text: Nachmittag 14:00 1,5 Std.
+E       - button "Spaziergang am See erledigt"
+E       - button "🎉 Spaziergang am See Treffpunkt am Bootssteg Thermoskanne mit Punsch mitnehmen. Alle"
+E       - button "Tisch decken erledigt"
+E       - button "📌 Tisch decken Lea":
+E         - text: 📌 Tisch decken
+E         - img "Lea": L
+E       - text: 17:30 1 Std.
+E       - button "Bescherung erledigt"
+E       - button "🎁 Bescherung Wohnzimmer Alle"
+E       - text: Abend 19:00 1,5 Std.
+E       - button "Würstchen und Kartoffelsalat erledigt"
+E       - button "🍽️ Würstchen und Kartoffelsalat Karl":
+E         - text: 🍽️ Würstchen und Kartoffelsalat
+E         - img "Karl": K
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Freitag, 25. Dezember" [level=2]
+E       - text: 0/5 Vormittag
+E       - button "Rotkohl und Klöße erledigt"
+E       - button "🍽️ Rotkohl und Klöße Ida":
+E         - text: 🍽️ Rotkohl und Klöße
+E         - img "Ida": I
+E       - text: 10:00 4 Std.
+E       - button "Gans in den Ofen erledigt"
+E       - button "🍽️ Gans in den Ofen Karl 1/3":
+E         - text: 🍽️ Gans in den Ofen
+E         - img "Karl": K
+E         - text: 1/3
+E       - text: Nachmittag 14:00 2 Std.
+E       - button "Festessen erledigt"
+E       - button "🎉 Festessen Alle"
+E       - text: Abend
+E       - button "Spieleabend erledigt"
+E       - button "🎲 Spieleabend Alle Wer bringt mit Tom bringt die Spiele mit"
+E       - text: Irgendwann
+E       - button "Abwasch erledigt"
+E       - button "📌 Abwasch Tom Lea":
+E         - text: 📌 Abwasch
+E         - img "Tom": T
+E         - img "Lea": L
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Samstag, 26. Dezember" [level=2]
+E       - text: 0/3 Vormittag 10:30 2 Std.
+E       - button "Brunch erledigt"
+E       - button "🍽️ Brunch Lea Kosten 25 €":
+E         - text: 🍽️ Brunch
+E         - img "Lea": L
+E         - text: Kosten 25 €
+E       - text: Nachmittag 15:00 3 Std.
+E       - button "Besuch bei Tante Greta erledigt"
+E       - button "🎉 Besuch bei Tante Greta Lindenweg 4 Alle Wer bringt mit Ida bringt Stollen mit"
+E       - text: Abend
+E       - button "Reste-Essen erledigt"
+E       - button "🍽️ Reste-Essen"
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Sonntag, 27. Dezember" [level=2]
+E       - text: 0/3
+E       - 'button "Spätestens an diesem Tag: 📌 Leihstühle zurückbringen"'
+E       - text: Vormittag
+E       - button "Aufräumen erledigt"
+E       - button "📌 Aufräumen Alle 0/4"
+E       - text: Nachmittag 15:00 1 Std.
+E       - button "Lea zum Bahnhof bringen erledigt"
+E       - button "🎉 Lea zum Bahnhof bringen Hauptbahnhof Karl Lea":
+E         - text: 🎉 Lea zum Bahnhof bringen Hauptbahnhof
+E         - img "Karl": K
+E         - img "Lea": L
+E       - text: Irgendwann
+E       - button "Leergut wegbringen erledigt"
+E       - button "🛒 Leergut wegbringen Tom":
+E         - text: 🛒 Leergut wegbringen
+E         - img "Tom": T
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - button "Neuer Eintrag": +
+E       - dialog:
+E         - heading "Eintrag bearbeiten" [level=2]
+E         - button "Schließen": ×
+E         - text: Titel
+E         - button "Eigenes Emoji wählen": ❤️️
+E         - textbox "Titel":
+E           - /placeholder: Was steht an?
+E           - text: Tisch decken
+E         - text: Art
+E         - radio "🎉 Programm"
+E         - text: 🎉 Programm
+E         - radio "🍽️ Essen"
+E         - text: 🍽️ Essen
+E         - radio "🛒 Einkauf"
+E         - text: 🛒 Einkauf
+E         - radio "📌 Aufgabe" [checked]
+E         - text: 📌 Aufgabe Tag
+E         - combobox "Tag":
+E           - option "Möglichst bald (ohne festen Tag)"
+E           - option "Mittwoch, 23.12."
+E           - option "Donnerstag, 24.12." [selected]
+E           - option "Freitag, 25.12."
+E           - option "Samstag, 26.12."
+E           - option "Sonntag, 27.12."
+E         - text: Zeit
+E         - radio "Tageszeit" [checked]
+E         - text: Tageszeit
+E         - radio "Uhrzeit"
+E         - text: Uhrzeit
+E         - combobox "Tageszeit":
+E           - option "möglichst früh"
+E           - option "vormittags"
+E           - option "nachmittags" [selected]
+E           - option "abends"
+E           - option "irgendwann"
+E         - text: Zuständig
+E         - checkbox "Alle"
+E         - text: Alle
+E         - checkbox "Ida"
+E         - text: Ida
+E         - checkbox "Karl"
+E         - text: Karl
+E         - checkbox "Tom"
+E         - text: Tom
+E         - checkbox "Lea" [checked]
+E         - text: Lea
+E         - group: "Weitere Angaben: Ort, Notiz, Unterpunkte, Zusatzfelder"
+E         - button "Speichern"
+E         - button "Abbrechen"
+E         - button "Löschen"
+
+tests/test_oberflaeche.py:2057: AssertionError
+_________ test_emoji_feld_familie_mit_vier_hauttoenen_wird_angenommen __________
+
+buehne = {'event': {'id': 1, 'schluessel': 'Ep0d-KPb9KNdY48Pl8OlYw', 'titel': 'Weihnachtstage', 'erster_tag': '2026-12-23', ......personen': {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4}, 'heute': '2026-12-24', 'felder': {'kosten': 1, 'bringt': 2}, ...}
+
+    async def test_emoji_feld_familie_mit_vier_hauttoenen_wird_angenommen(buehne):
+        seite, feld = await emoji_feld_offen(buehne)
+>       assert await feld.get_attribute("maxlength") == "32"
+E       AssertionError: assert '16' == '32'
+E         
+E         - 32
+E         + 16
+
+tests/test_oberflaeche.py:2063: AssertionError
+___________ test_emoji_feld_maxlength_32_und_dienstgrenze_16_zeichen ___________
+
+buehne = {'event': {'id': 1, 'schluessel': '4Ggy63tXUTF-Mq-xOo3tyA', 'titel': 'Weihnachtstage', 'erster_tag': '2026-12-23', ......personen': {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4}, 'heute': '2026-12-24', 'felder': {'kosten': 1, 'bringt': 2}, ...}
+
+    async def test_emoji_feld_maxlength_32_und_dienstgrenze_16_zeichen(buehne):
+        seite, feld = await emoji_feld_offen(buehne)
+>       assert await feld.evaluate("f => f.maxLength") == 32
+E       assert 16 == 32
+
+tests/test_oberflaeche.py:2072: AssertionError
+__________ test_emoji_gleichlauf_einzelzeichen_chromium_gegen_dienst ___________
+
+buehne = {'event': {'id': 1, 'schluessel': 'hjaUqfW7gH8Lz2XdsOlJSg', 'titel': 'Weihnachtstage', 'erster_tag': '2026-12-23', ......personen': {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4}, 'heute': '2026-12-24', 'felder': {'kosten': 1, 'bringt': 2}, ...}
+
+    async def test_emoji_gleichlauf_einzelzeichen_chromium_gegen_dienst(buehne):
+        from paula import regeln
+        seite = await buehne["oeffnen"](HANDY)
+        # WHEN Chromium für jeden Codepunkt (ohne Ersatzzeichen) die Eigenschaft Extended_Pictographic meldet
+        ja = set(await seite.evaluate("""() => { const r = /^\\p{Extended_Pictographic}$/u, treffer = [];
+          for (let c = 0; c <= 0x10FFFF; c++) { if (c >= 0xD800 && c <= 0xDFFF) continue; if (r.test(String.fromCodePoint(c))) treffer.push(c); }
+          return treffer; }"""))
+        assert 1000 < len(ja) < 5000
+        # THEN sagt der Dienst für das Einzelzeichen dasselbe.
+        abweichend = []
+        for c in range(0x110000):
+            if 0xD800 <= c <= 0xDFFF:
+                continue
+            zeichen = chr(c)
+            try:
+                angenommen = regeln.emoji_lesen(zeichen) == zeichen
+            except regeln.Fehler:
+                angenommen = False
+            if angenommen != (c in ja):
+                abweichend.append(hex(c))
+>       assert abweichend == [], abweichend[:20]
+E       AssertionError: ['0x2190', '0x2191', '0x2192', '0x2193', '0x219a', '0x219b', ...]
+E       assert ['0x2190', '0...'0x219b', ...] == []
+E         
+E         Left contains 3288 more items, first extra item: '0x2190'
+E         Use -v to get more diff
+
+tests/test_oberflaeche.py:2101: AssertionError
+_____________ test_emoji_gleichlauf_randfaelle_dienst_und_browser ______________
+
+buehne = {'event': {'id': 1, 'schluessel': 'FGDq-Zc3VVeV3gj32D5qHw', 'titel': 'Weihnachtstage', 'erster_tag': '2026-12-23', ......personen': {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4}, 'heute': '2026-12-24', 'felder': {'kosten': 1, 'bringt': 2}, ...}
+
+    async def test_emoji_gleichlauf_randfaelle_dienst_und_browser(buehne):
+        from paula import regeln
+        seite, feld = await emoji_feld_offen(buehne)
+        for wert, erwartet in RANDFAELLE.items():
+            try:
+                dienst = regeln.emoji_lesen(wert) == wert
+            except regeln.Fehler:
+                dienst = False
+            browser = await browser_nimmt(seite, feld, wert)
+>           assert (dienst, browser) == (erwartet, erwartet), (wert.encode("unicode_escape"), dienst, browser)
+E           AssertionError: (b'\\u2192', True, False)
+E           assert (True, False) == (False, False)
+E             
+E             At index 0 diff: True != False
+E             Use -v to get more diff
+
+tests/test_oberflaeche.py:2113: AssertionError
+____________________________ test_emoji_genau_eines ____________________________
+
+    def test_emoji_genau_eines():
+        # GIVEN die Regel für `emoji` / WHEN ein Wert gesetzt wird / THEN gilt: leer oder genau ein sichtbares Zeichen.
+        for gut in EMOJI_GUT:
+            assert regeln.emoji_lesen(gut) == gut, gut
+        assert regeln.emoji_lesen(None) == ""
+        for schlecht in (*EMOJI_SCHLECHT, 7):
+>           with pytest.raises(Fehler) as fehler:
+E           Failed: DID NOT RAISE Fehler
+
+tests/test_regeln.py:75: Failed
+_______ test_emoji_alter_regelwidriger_wert_bleibt_bei_anderer_aenderung _______
+
+fest = (<paula.speicher.Planer object at 0x73003b1eba10>, {'id': 1, 'schluessel': 'FMXmbAagnhU3humwoG4qpQ', 'titel': 'Weihnachten bei Ida', 'erster_tag': '2026-12-23', ...}, {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4})
+
+    def test_emoji_alter_regelwidriger_wert_bleibt_bei_anderer_aenderung(fest):
+        # GIVEN ein Eintrag, dessen Emoji nach der engeren Regel nicht mehr gilt („→“, früher erlaubt)
+        planer, event, personen = fest
+        eintrag = planer.eintrag_anlegen(event["id"], {"titel": "Tisch decken", "tag": "2026-12-24", "zustaendig": [personen["Ida"]]})
+        planer.db.execute("UPDATE eintraege SET emoji = ? WHERE id = ?", ("→", eintrag["id"]))
+        # WHEN ein anderes Feld geändert wird / THEN bleibt das Emoji erhalten; nur ein neu gesetztes `emoji` wird geprüft.
+        assert planer.eintrag_aendern(event["id"], eintrag["id"], {"titel": "Tisch festlich decken"})["emoji"] == "→"
+>       with pytest.raises(Fehler):
+E       Failed: DID NOT RAISE Fehler
+
+tests/test_regeln.py:89: Failed
+=========================== short test summary info ============================
+FAILED tests/test_dienst.py::test_emoji_wird_geprueft - AssertionError: →
+FAILED tests/test_dienst.py::test_emoji_der_person_ueber_die_schnittstelle - ...
+FAILED tests/test_oberflaeche.py::test_tippziele_mindestens_44px[groesse0] - ...
+FAILED tests/test_oberflaeche.py::test_tippziele_mindestens_44px[groesse1] - ...
+FAILED tests/test_oberflaeche.py::test_emoji_feld_kennzeichen_flagge_nur_mit_abschluss
+FAILED tests/test_oberflaeche.py::test_emoji_feld_doppeltes_variantenzeichen_abgelehnt
+FAILED tests/test_oberflaeche.py::test_emoji_feld_familie_mit_vier_hauttoenen_wird_angenommen
+FAILED tests/test_oberflaeche.py::test_emoji_feld_maxlength_32_und_dienstgrenze_16_zeichen
+FAILED tests/test_oberflaeche.py::test_emoji_gleichlauf_einzelzeichen_chromium_gegen_dienst
+FAILED tests/test_oberflaeche.py::test_emoji_gleichlauf_randfaelle_dienst_und_browser
+FAILED tests/test_regeln.py::test_emoji_genau_eines - Failed: DID NOT RAISE F...
+FAILED tests/test_regeln.py::test_emoji_alter_regelwidriger_wert_bleibt_bei_anderer_aenderung
+12 failed, 19 passed, 261 deselected in 43.76s

@@ -327,9 +327,11 @@ html{overflow-x:hidden;-webkit-text-size-adjust:100%}
 details>summary{display:list-item}
 :is(.ib,.me,.x,.weg,.seg button,.pill,.opt,.link,.strip .arr,.emgrid button,.subs label,.sw,summary,.active button,.addr .btn,.an .btn)::after{content:"";position:absolute;
   inset:min(0px,calc((100% - 44px) / 2))}
-/* Die Fläche rechnet ab der Innenkante des Rahmens (1,5 px): 21 + 2 × 11 = 43 px plus Rahmen, also mindestens 44 px.
-   Oben und unten bleibt sie innerhalb des Innenabstands der Karte (10 px). */
-.chk::after{inset:-11px}
+/* Die Fläche rechnet ab der Innenkante des Rahmens: 22 + 2 × 12 = 46 px, damit ein Tipp bis 22 px neben der Mitte
+   sicher trifft (44 px wären genau auf der Kante). Oben und unten bleibt sie innerhalb der Karte. */
+.chk::after{inset:-12px}
+/* Das abgeblendete Emoji erledigter Karten (opacity) läge sonst über dem Rand der Fläche. */
+.card .chk{z-index:1}
 .vh .chk::after{inset:-8px}
 /* Frist leeren (iOS trägt beim Antippen eines leeren Datumsfelds sofort das heutige Datum ein) */
 .mit-x{display:flex;gap:6px;align-items:center}

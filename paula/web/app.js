@@ -362,10 +362,14 @@ function inhalt(tag, breit) {
 // ---- Eigenes Emoji ---------------------------------------------------------------------------------------------
 // Genau ein Emoji: ein sichtbares Zeichen (Graphem) in der Bauform eines Emojis, auch zusammengesetzt (Hautton,
 // Verbindungszeichen, Flagge, Tastenzeichen). Die App prüft vorab; maßgeblich bleibt die Prüfung des Dienstes.
-const EMOJI_FORM = /^(?:\p{Regional_Indicator}{2}|[0-9#*]\uFE0F?\u20E3|\p{Extended_Pictographic}[\uFE0F\p{Emoji_Modifier}\u{E0020}-\u{E007F}]*(?:\u200D\p{Extended_Pictographic}[\uFE0F\p{Emoji_Modifier}]*)*)$/u;
+// Dieselbe Bauform wie im Dienst (_EMOJI in regeln.py): je Teil ein Grundzeichen, h\u00F6chstens ein U+FE0F und h\u00F6chstens
+// ein Hautton, Teile mit U+200D verbunden; Flagge aus zwei Regionalzeichen; Tastenzeichen; Kennzeichen-Flagge nur mit
+// Abschlusszeichen U+E007F.
+const EMOJI_TEIL = String.raw`\p{Extended_Pictographic}\uFE0F?[\u{1F3FB}-\u{1F3FF}]?`;
+const EMOJI_FORM = new RegExp(String.raw`^(?:${EMOJI_TEIL}(?:\u200D${EMOJI_TEIL})*|[\u{1F1E6}-\u{1F1FF}]{2}|[0-9#*]\uFE0F?\u20E3|\u{1F3F4}[\u{E0020}-\u{E007E}]+\u{E007F})$`, 'u');
 const einEmoji = text => [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text)].length === 1 && EMOJI_FORM.test(text);
 /** Feld „Eigenes Emoji“ oben im Emoji-Fenster; eine Webseite kann die Emoji-Tastatur nicht selbst aufklappen. */
-const emojiFeld = () => `<div class="emeigen"><label for="em-eigen">${te('emoji.eigen')}</label><input class="in" id="em-eigen" maxlength="16" autocomplete="off" aria-describedby="em-eigen-hinweis"><small class="hint" id="em-eigen-hinweis">${te('emoji.eigen.hinweis')}</small><p class="blatt-fehler" id="em-eigen-fehler" hidden>${te('emoji.falsch')}</p></div>`;
+const emojiFeld = () => `<div class="emeigen"><label for="em-eigen">${te('emoji.eigen')}</label><input class="in" id="em-eigen" maxlength="32" autocomplete="off" aria-describedby="em-eigen-hinweis"><small class="hint" id="em-eigen-hinweis">${te('emoji.eigen.hinweis')}</small><p class="blatt-fehler" id="em-eigen-fehler" hidden>${te('emoji.falsch')}</p></div>`;
 /** Die Emoji-Tastatur hat keine Eingabetaste: Ein gültiges Emoji gilt, sobald es im Feld steht. */
 function emojiFeldBedienen(fertig) {
   const feld = $('#em-eigen'), fehler = $('#em-eigen-fehler');
