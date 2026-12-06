@@ -9,6 +9,9 @@
 <meta name="theme-color" content="#F2F4F0" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#111614" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-title" content="Paula plant">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="icon" href="/app/symbol.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/app/symbol-apple-180.png">
 <!-- Die Beschreibung der installierbaren App gehört zum Event dieser Seite (gleicher Pfad, Zusatz ?manifest). -->
@@ -42,6 +45,7 @@
 </div>
 <button class="fab" id="fab" hidden>+</button>
 <dialog id="dlg"></dialog>
+<div class="neu" id="neu" role="status" hidden><span></span><button type="button" class="btn quiet" id="neuSpaeter"></button><button type="button" class="btn" id="neuLaden"></button></div>
 <div class="meldung" id="meldung" role="status" popover="manual"></div>
 <script type="module" src="/app/app.js"></script>
 </body>
