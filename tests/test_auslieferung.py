@@ -605,3 +605,44 @@ def test_texte_fuer_die_wahl_im_kalender_in_beiden_katalogen():
     assert "kalender.hinweis.ohne" not in js
     for wort in ("Einträge ohne Art", "Entries without a type", "Aus diesem Event", "Vorgabe für alle"):
         assert wort not in js, wort
+
+
+# Wortlaut des Versionsblocks der Einstellungen (Issue #25, freigegebener Entwurf A): Schlüssel -> (Deutsch, Englisch).
+TEXTE_VERSIONSBLOCK = {
+    "app.version.pruefen": ("Auf Neueres prüfen", "Check for newer version"),
+    "app.version.pruefe": ("Prüfe …", "Checking …"),
+    "app.version.laedt": ("Neue Version wird geladen …", "Downloading the new version …"),
+    "app.version.aktuell": ("Aktuell: Es gibt keine neuere Version.", "Up to date: there is no newer version."),
+    "app.version.offline": ("Ohne Netz nicht prüfbar.", "Can't check while offline."),
+    "app.version.fehler": ("Gerade nicht prüfbar. Bitte später noch einmal.", "Can't check right now. Please try again later."),
+}
+TEXTE_NEUE_VERSION = {  # vorhanden seit #21, vom Versionsblock mitbenutzt und unverändert
+    "app.version": ("Version {version}", "Version {version}"),
+    "app.neu.da": ("Neue Version verfügbar: {version}", "New version available: {version}"),
+    "app.neu.da_ohne": ("Neue Version verfügbar", "New version available"),
+    "app.neu.laden": ("Aktualisieren", "Update"),
+    "app.neu.spaeter": ("Später", "Later"),
+}
+
+
+def test_texte_fuer_den_versionsblock_in_beiden_katalogen():
+    # AC-15: GIVEN beide Kataloge / WHEN sie verglichen werden / THEN haben sie genau dieselben Schlüssel, die sechs
+    # neuen haben den freigegebenen Wortlaut, die mitbenutzten `app.neu.…` sind unverändert, und kein neuer sichtbarer
+    # Text steht im Code.
+    de, en = texte.KATALOGE["de"], texte.KATALOGE["en"]
+    assert set(de) == set(en)
+    for schluessel, (deutsch, englisch) in {**TEXTE_VERSIONSBLOCK, **TEXTE_NEUE_VERSION}.items():
+        assert de.get(schluessel) == deutsch, schluessel
+        assert en.get(schluessel) == englisch, schluessel
+    assert sorted(s for s in de if s.startswith("app.version.")) == sorted(TEXTE_VERSIONSBLOCK)
+    # Die Web-App bekommt die neuen Texte ausgeliefert; im Code und im Gerüst der Seite steht keiner davon.
+    for sprache in ("de", "en"):
+        for schluessel in TEXTE_VERSIONSBLOCK:
+            assert schluessel in texte.fuer_app(sprache), (sprache, schluessel)
+    for datei in ("app.js", "index.html", "sw.js"):
+        inhalt = (WEB / datei).read_text(encoding="utf-8")
+        for deutsch, englisch in TEXTE_VERSIONSBLOCK.values():
+            assert deutsch not in inhalt and englisch not in inhalt, (datei, deutsch)
+    # Der Helfer bleibt, wie er ist: Er nennt auf Nachfrage sein Versionswort und übernimmt erst auf Zuruf.
+    helfer = (WEB / "sw.js").read_text(encoding="utf-8")
+    assert "e.data?.typ === 'version'" in helfer and "e.data?.typ === 'uebernehmen'" in helfer

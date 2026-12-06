@@ -381,3 +381,8 @@ details.verlauf[open] .pfeil{transform:rotate(90deg)}
 .neu span{flex:1 1 12em}
 .neu .btn{padding:8px 14px;min-height:44px}
 @media (max-width:639px){ .neu{bottom:calc(88px + env(safe-area-inset-bottom,0px))} }
+
+/* Einstellungen: Statuszeile und Knopf unter der Versionszeile (Issue #25) */
+.version-block{text-align:center}
+.version-block .hint{font-size:.8125rem;margin:4px 0 8px;min-height:1.2em}
+.version-block .btn{padding:8px 14px;min-height:44px}

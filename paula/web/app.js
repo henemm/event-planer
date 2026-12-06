@@ -789,6 +789,7 @@ function einstellungen() {
     punkt('personen', t('personen'), kurzliste(plan.personen.map(p => p.name)))}${punkt('arten', t('arten'), kurzliste(plan.arten.map(a => a.bezeichnung)))}${
     punkt('felder', t('felder'), kurzliste(plan.felder.map(f => f.bezeichnung)))}${punkt('loeschen', t('events.loeschen'), loeschenKlein, 'rot')}<div class="lb trenner">${te('events.meine')}</div>${
     punkt('wechseln', t('events.wechseln'), kurzliste(gemerkteEvents().map(e => e.titel)))}${punkt('neu', t('events.neu'), t('events.neu.klein'))}${alsApp ? '' : punkt('installieren', t('installieren'), t('installieren.klein'))}</div><p class="hint version" id="version"></p>`);
+  versionBlock();
   // Stand der Software, damit sichtbar ist, ob die neueste Version läuft.
   fetch('/api/gesundheit', { cache: 'no-store' }).then(r => r.json()).then(g => {
     if (g.version && offen?.art === 'einstellungen' && $('#version')) $('#version').textContent = t('version', { version: g.version });
@@ -1305,6 +1306,52 @@ async function neueVersionZeigen() {
   $('#neuLaden').textContent = t('neu.laden');
   h.hidden = false;
 }
+
+// Nachsehen lassen und „Aktualisieren“ unter der Versionszeile der Einstellungen (Issue #25). Eine wartende Version
+// bleibt dort erreichbar, auch nach „Später“. Ohne angemeldeten Helfer gibt es den Block nicht.
+let pruefung = ''; // solange eine Prüfung läuft: der Schlüssel ihrer Meldung
+/** Setzt Statuszeile und Knopf aus dem Zustand; `meldung` ist das Ergebnis einer Prüfung, die nichts gefunden hat. */
+async function versionBlock(meldung = '') {
+  const w = wartet();
+  if (w) w.version ??= await versionVon(w);
+  if (offen?.art !== 'einstellungen' || !helfer || !$('#version')) return;
+  if (!$('#versionBlock')) $('#version').insertAdjacentHTML('afterend',
+    '<div class="version-block" id="versionBlock"><p class="hint" id="versionStatus" role="status"></p><button class="btn" id="versionKnopf" type="button"></button></div>');
+  const s = $('#versionStatus'), k = $('#versionKnopf'), da = pruefung ? null : wartet();
+  // Nur der Text wechselt, damit Fokus und Knopf stehen bleiben.
+  s.textContent = pruefung ? t(pruefung) : !da ? meldung : da.version ? t('neu.da', { version: da.version }) : t('neu.da_ohne');
+  k.textContent = t(da ? 'neu.laden' : 'version.pruefen');
+  k.disabled = !!pruefung || gewollt; // nach dem Tipp auf „Aktualisieren“ gesperrt bis zum Neuladen, auch nach erneutem Öffnen
+  k.onclick = () => { k.disabled = true; if (da) uebernehmen(); else versionPruefen(); };
+}
+async function versionPruefen() {
+  const zeigen = schluessel => { pruefung = schluessel; versionBlock(); };
+  zeigen('version.pruefe');
+  const ergebnis = await helferPruefen(() => zeigen('version.laedt'));
+  pruefung = '';
+  versionBlock(ergebnis && t(ergebnis));
+}
+/** Sieht nach einer neuen Version (Kopie von `swPruefen` aus Frieda); liefert den Schlüssel der Meldung oder '', wenn eine wartet. */
+async function helferPruefen(laedt) {
+  if (!navigator.onLine) return 'version.offline';
+  let gestoert = false;
+  const nachsehen = () => helfer.update().then(() => { gestoert = false; }, () => { gestoert = true; });
+  await nachsehen();
+  // Läuft schon eine Prüfung des Browsers, legt er den Tipp mit ihr zusammen; sie kann sw.js vor dem neuen Stand
+  // gelesen haben. Darum genau eine zweite Prüfung, die sw.js nach dem Tipp liest (Frieda #705).
+  if (!helfer.installing && !helfer.waiting) await nachsehen();
+  const w = helfer.installing;
+  if (w) {
+    laedt();
+    await new Promise(fertig => {
+      const zeit = setTimeout(fertig, 90e3);
+      w.addEventListener('statechange', () => { if (w.state !== 'installing') { clearTimeout(zeit); fertig(); } });
+    });
+  }
+  if (wartet()) return '';
+  // Lädt der Helfer nach der Wartezeit noch oder ist sein Laden gescheitert, gibt es Neueres, nur nicht jetzt.
+  return gestoert || w?.state === 'installing' || w?.state === 'redundant' ? 'version.fehler' : 'version.aktuell';
+}
 function uebernehmen() {
   gewollt = true;
   const w = wartet();
@@ -1320,9 +1367,10 @@ function helferAnmelden() {
   navigator.serviceWorker.register('/sw.js').then(reg => {
     helfer = reg;
     neueVersionZeigen();
+    versionBlock(); // die Einstellungen können schon offen sein
     reg.addEventListener('updatefound', () => {
       const w = reg.installing;
-      w?.addEventListener('statechange', () => { if (w.state === 'installed') neueVersionZeigen(); });
+      w?.addEventListener('statechange', () => { if (w.state === 'installed') { neueVersionZeigen(); versionBlock(); } });
     });
     // Als App vom Startbildschirm sieht iOS selten von selbst nach: beim Zurückkehren und jede halbe Stunde,
     // höchstens einmal je Minute.
