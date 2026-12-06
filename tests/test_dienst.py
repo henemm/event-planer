@@ -24,7 +24,17 @@ async def fest(dienst):
 
 async def test_gesundheit(dienst):
     antwort = await (await dienst.get("/api/gesundheit")).json()
-    assert antwort["ok"] is True and isinstance(antwort["version"], str)
+    assert antwort["ok"] is True and isinstance(antwort["version"], str) and isinstance(antwort["kennung"], str)
+
+
+def test_versionswort_fest_und_merkbar():
+    from paula import versionswort
+
+    assert versionswort.name("28cc043") == versionswort.name("28cc043") != versionswort.name("ad989a2")
+    vorn, hinten = versionswort.name("28cc043").split("-")
+    assert vorn in versionswort.TIERE_PFLANZEN and hinten in versionswort.DINGE
+    assert versionswort.name("kein-hex") == ""
+    assert len(set(versionswort.TIERE_PFLANZEN)) == len(versionswort.TIERE_PFLANZEN) and len(set(versionswort.DINGE)) == len(versionswort.DINGE)
 
 
 async def test_betreiber_braucht_den_schluessel(dienst, aiohttp_client, planer):
