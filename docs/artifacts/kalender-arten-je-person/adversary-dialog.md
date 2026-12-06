@@ -9,7 +9,7 @@ Datum: 2026-12-06 16:56
 - [x] **AC-04 (Zurücknehmen löscht die Abweichung):** GIVEN Idas Abweichungen aus AC-03 WHEN sie Einkauf wieder ausschaltet und Programm wieder einschaltet (Werte gleich der Vorgabe) THEN sind beide Zeilen in `kalender_wahl` gelöscht (Zeilenzahl 0) und `kalender_wahl` liefert wieder die Vorgabe; `ohne_art` wahr setzt die Spalte auf 1, falsch auf 0. Test: `tests/test_speicher.py`.
 - [x] **AC-05 (Neue Art und geänderte Vorgabe):** GIVEN Ida hat Einkauf eingeschaltet WHEN danach eine neue Art „Spiele“ angelegt wird THEN folgt sie für Ida und Karl der Vorgabe des Events (`zeigen == im_kalender`, keine Zeile); WHEN das Event die Vorgabe von Essen auf „nicht im Kalender“ ändert THEN folgt Karl (ohne Zeile) mit `zeigen` falsch, und Ida mit eigener Zeile für Einkauf behält Einkauf eingeschaltet. Test: `tests/test_speicher.py`.
 - [x] **AC-06 (Aufräumen):** GIVEN Zeilen in `kalender_wahl` für Ida und Karl WHEN eine Art gelöscht, eine Person entfernt oder das Event gelöscht wird THEN verschwinden die zugehörigen Zeilen (keine verwaisten, geprüft mit einer Abfrage auf `kalender_wahl`). Test: `tests/test_speicher.py`.
-- [ ] **AC-07 (Eingabefehler, alles oder nichts):** GIVEN eine Anfrage an `kalender_wahl_setzen` WHEN sie eine Art eines anderen Events, eine nicht vorhandene Art, einen Schlüssel, der keine ganze Zahl ist, einen Wert, der kein Wahrheitswert ist, ein unbekanntes Feld oder `arten` als Nicht-Objekt nennt THEN wirft sie `Fehler("unbekannt")` bzw. `Fehler("eingabe")`, und auch gültige Teile derselben Anfrage sind nicht gespeichert. Test: `tests/test_speicher.py`.
+- [x] **AC-07 (Eingabefehler, alles oder nichts):** GIVEN eine Anfrage an `kalender_wahl_setzen` WHEN sie eine Art eines anderen Events, eine nicht vorhandene Art, einen Schlüssel, der keine ganze Zahl ist, einen Wert, der kein Wahrheitswert ist, ein unbekanntes Feld oder `arten` als Nicht-Objekt nennt THEN wirft sie `Fehler("unbekannt")` bzw. `Fehler("eingabe")`, und auch gültige Teile derselben Anfrage sind nicht gespeichert. Test: `tests/test_speicher.py`.
 - [x] **AC-08 (Zählt den Stand nicht):** GIVEN ein Event mit Stand N WHEN eine Wahl gesetzt oder zurückgenommen wird THEN ist `stand_nummer` weiter N (und `GET /api/e/<s>?seit=N` antwortet 304). Test: `tests/test_speicher.py`, `tests/test_dienst.py`.
 - [x] **AC-09 (Leere Anfrage):** GIVEN eine Person mit oder ohne Wahl WHEN `kalender_wahl_setzen` mit `{}` aufgerufen wird THEN ändert sich nichts und es kommt die aktuelle Wahl zurück. Test: `tests/test_speicher.py`.
 - [x] **AC-10 (Regression: Unverändertes bleibt unverändert):** GIVEN das Beispiel-Event bei fester Uhr und niemand hat eine Wahl getroffen WHEN das Abo für Ida und Karl, je „alles“ und „nur meins“, sowie das Abo für alle Events abgerufen wird THEN ist jede der Ausgaben Byte für Byte gleich dem Vergleichstext, der vor der Änderung mit dem unveränderten Stand erzeugt und fest in den Test geschrieben wurde; Einträge ohne Art fehlen weiter. Test: `tests/test_kalender.py`.
@@ -46,7 +46,7 @@ Datum: 2026-12-06 16:56
 
 ### Runde 1
 **Adversary:** Beweise selbst beschafft, da kein Developer bereitsteht. Ganze Reihe: `.venv/bin/python -m pytest -q -p no:cacheprovider tests` ergab 342 bestanden, 1 fehlgeschlagen (`test_unterpunkte_und_haken_in_der_leseansicht`, Ausgabe in docs/artifacts/kalender-arten-je-person/adversary-testlauf.txt). Der Test betrifft Unterpunkte, nicht die Kalender-Wahl, und prüft den Dienststand unmittelbar nach dem Haken ohne zu warten; er lief, während ich zusätzlich Browser-Skripte startete. Allein dreimal wiederholt: 3 von 3 grün; die ganze Datei tests/test_oberflaeche.py danach ohne Parallellast (Ausgabe adversary-testlauf-oberflaeche.txt). Wertung: Last-Flake, nicht verursacht von #22, aber der Test ist anfällig (F004).
-Schema und Speicherung: Code reference: paula/speicher.py:106 (Tabelle `kalender_wahl`, beide Fremdschlüssel mit CASCADE, Spalte `kalender_ohne_art` Vorgabe 0). Eigene Gegenprobe mit erfundenen Daten (Wegwerf-Skript): Zeilen für Ida und Karl 4, nach Person-Entfernen 2, nach Event-Löschen 0, `user_version` 6 (AC-01, AC-06). Code reference: paula/speicher.py:518 (Lesen: eigene Zeile, sonst Vorgabe), paula/speicher.py:528 (Setzen: Zeile nur bei Abweichung, Wert gleich Vorgabe löscht sie; `_Schreiben(self, None)` zählt den Stand nicht, Zeile 183). Gegenprobe über HTTP: 40 parallele PATCH von Ida und Karl, alle 200, Stand des Events unverändert (AC-03, AC-04, AC-08, AC-36).
+Schema und Speicherung: Code reference: paula/speicher.py:107 (Tabelle `kalender_wahl`, beide Fremdschlüssel mit CASCADE, Spalte `kalender_ohne_art` Vorgabe 0). Eigene Gegenprobe mit erfundenen Daten (Wegwerf-Skript): Zeilen für Ida und Karl 4, nach Person-Entfernen 2, nach Event-Löschen 0, `user_version` 6 (AC-01, AC-06). Code reference: paula/speicher.py:518 (Lesen: eigene Zeile, sonst Vorgabe), paula/speicher.py:528 (Setzen: Zeile nur bei Abweichung, Wert gleich Vorgabe löscht sie; `_Schreiben(self, None)` zählt den Stand nicht, Zeile 183). Gegenprobe über HTTP: 40 parallele PATCH von Ida und Karl, alle 200, Stand des Events unverändert (AC-03, AC-04, AC-08, AC-36).
 Regression AC-10: Ich habe das Beispiel-Event mit dem Stand 03d6670 (per `git archive`) und mit dem aktuellen Stand das Abo für Ida und Karl, je alles und nur meins, sowie für alle Events erzeugt; die Prüfsummen und Zahl der VEVENT sind in allen sechs Fällen gleich (Ausgabe scratchpad ics-base.txt gegen ics-neu.txt, kein Unterschied). Das ist unabhängig vom festgeschriebenen Vergleichstext in tests/kalender_vergleich.json. Code reference: paula/kalender.py:79 (Filter nach der Wahl; Eintrag ohne Art folgt `ohne_art`, Emoji ohne Art ohne Fehler Zeile 105).
 HTTP: Code reference: paula/dienst.py:368 (GET und PATCH auf `/personen/{id}/kalender`, Sprache der Person, Zeile 531 f. Routen). Gegenprobe: unbekannte Person 404; Body Liste, kaputtes JSON, leerer Body, `arten` als Liste, `ohne_art` als "ja"/1/null, Wert null: alle 400 mit `fehler` und `meldung`; fremder oder riesiger Schlüssel (400 Ziffern) 404; Mischung aus gültig und ungültig speichert nichts (0 Zeilen). ETag: derselbe Schlüssel, 304 ohne Änderung (AC-15, AC-16, AC-17).
 Konnektor: Code reference: paula/konnektor.py:576 (`_kalender_daten`: Prüfung vor jeder Änderung, Wort für „ohne Art“ aus beiden Sprachen, echte Art gleichen Namens hat Vorrang, gleiche Bezeichnung in beiden Listen ist `eingabe`) und paula/konnektor.py:610 (`_einstellungen`: erst prüfen, dann ändern, Anzeige danach). Die Tests in tests/test_konnektor.py (Zeilen 748 bis 860) prüfen Anzeige, Änderung über Bezeichnungen in beiden Sprachen, Vorrang und Fehler ohne Änderung des Namens (AC-18 bis AC-21).
@@ -63,14 +63,22 @@ Befund (2) des Developers (Liste und Hinweis erscheinen erst nach dem Laden, das
 Weitere Randfälle ohne Befund: Art gelöscht, während Ida dafür eine Wahl hat: Zeile verschwindet, Abo bleibt gültig (200); Event ohne Arten, Einträge ohne Art: bei `ohne_art` erscheinen alle vier (14 auf 18 Einträge im Abo); Person desselben Events fremder Nummer: 404; Abo-Schlüssel ändert sich nicht (AC-15, AC-37).
 **Implementierer:** (kein Developer erreichbar; keine Antwort)
 
+### Runde 3
+**Adversary:** Nur die Behebung von F001 und F002 (Commit 1d6723a) und Regressionen geprüft; Code gelesen (`git diff 4d243bc~2 4d243bc -- paula`: nur speicher.py und app.js geändert, sechs und siebzehn Zeilen).
+F001: Gegenprobe gegen den laufenden Dienst (erfundene Daten, Wegwerf-Skript außerhalb des Repos). Code reference: paula/speicher.py:546 (`int(nummer)` in `try`, bei ValueError wird die Art zu `None`, das nicht in der Vorgabe steht: `Fehler("unbekannt")`, vor der Transaktion). PATCH mit Schlüssel aus 5000 Ziffern: 404 `unbekannt` mit `meldung` (vorher 500); dasselbe mit ungültigem Wert dazu: 400 `eingabe`; gültiger Schlüssel „1“ plus 5000 Ziffern: 404 und nichts gespeichert. Leer, „1.0“, „ 1“, „+1“, „-1“, arabisch-indische Ziffer, „²“: je 400 `eingabe`. Nach allen Aufrufen ist die Wahl von Ida unverändert. Nie 500. AC-07 und AC-17 damit bewiesen.
+F002: Echter Browser (Chromium), Antworten per Routing verzögert (Skript race2.py im Scratchpad). Code reference: paula/web/app.js:849 (Kette der PATCHs, Zähler `ausstehend`) und paula/web/app.js:854 (jede Anfrage erst nach der vorigen; Haken werden erst nach der letzten ausstehenden auf den gespeicherten Stand gesetzt). Ergebnisse, Anzeige gegen Dienststand: erste Antwort 1,5 s verzögert, zwei Haken: gleich; erste und zweite verzögert, drei Haken: gleich; Fehler (500) bei der mittleren von drei Anfragen: nur dieser Haken (Aufgabe) springt zurück, die anderen zwei bleiben gesetzt und sind gespeichert; Fehler mitten in der Kette plus verzögerte erste Antwort: gleich; Fehler bei der ersten von zwei: nur Einkauf zurück, Aufgabe bleibt gesetzt. In allen fünf Läufen stimmen Haken und gespeicherte Wahl überein.
+Regression: Das Ausblenden der Liste bis zum Laden (Code reference: paula/web/app.js:859, AC-28) und der Rücksprung bei Fehler (AC-26) sind unverändert wirksam. Die Kalender-Tests (`-k kalender`, alle Dateien): 61 bestanden, 0 fehlgeschlagen (docs/artifacts/kalender-arten-je-person/adversary-testlauf-2.txt); die ganze Reihe lief nach dem Fix mit 347 bestanden (test-run-output.txt). Neue Defekte: keine.
+**Implementierer:** (kein Developer erreichbar; keine Antwort)
+
 ## Findings
 
 Finding:
   ID: F001
   Severity: MEDIUM
   Category: spec_violation
-  Code reference: paula/speicher.py:545
-  Description: `int(nummer)` für einen Schlüssel aus mehr als 4300 Ziffern wirft ValueError; der Dienst antwortet 500 statt 400/404.
+  Code reference: paula/speicher.py:546
+  Status: BEHOBEN in Commit 1d6723a (Runde 3): `ValueError` wird gefangen, der Schlüssel ergibt `Fehler("unbekannt")`; 5000 Ziffern liefern 404, alle weiteren Formen 400, nie 500, nichts geändert.
+  Description: `int(nummer)` für einen Schlüssel aus mehr als 4300 Ziffern warf ValueError; der Dienst antwortete 500 statt 400/404.
   Spec requirement: AC-07 und AC-17: Schlüssel, der keine ganze Zahl ist, ergibt `Fehler("eingabe")`, Antwort 400/404 mit `fehler` und `meldung`.
   Conflict: Nachstellen: PATCH `/api/e/<s>/personen/<nr>/kalender` mit Body `{"arten": {"999…(5000 Ziffern)": true}}` gibt 500 und Traceback.
   Remediation: Länge der Ziffernfolge begrenzen (z. B. höchstens 18 Ziffern, sonst `Fehler("unbekannt")`) oder `ValueError` fangen; Test dazu.
@@ -79,7 +87,8 @@ Finding:
   ID: F002
   Severity: MEDIUM
   Category: edge_case
-  Code reference: paula/web/app.js:849
+  Code reference: paula/web/app.js:854
+  Status: BEHOBEN in Commit 1d6723a (Runde 3): PATCHs laufen als Kette, Haken werden erst nach der letzten ausstehenden Antwort gesetzt, ein Fehler nimmt nur seinen Haken zurück; fünf Läufe im Browser mit verzögerten Antworten, Anzeige und Dienst stimmen überein.
   Description: Zwei Haken kurz nacheinander: Jede Antwort setzt `stand` und alle Haken auf den Stand dieser Antwort. Bei Antworten in umgekehrter Reihenfolge bleibt ein Haken dauerhaft falsch angezeigt (nachgestellt mit verzögerter Antwort: Seite zeigt Aufgabe ohne Haken, Dienst hat sie eingeschaltet).
   Spec requirement: AC-24 und AC-26: Die Seite zeigt den gespeicherten Stand; ein Fehler setzt auf den alten Zustand zurück.
   Conflict: Bei in Reihenfolge eintreffenden Antworten springt der zweite Haken kurz zurück (Befund 1 des Developers); bei vertauschter Reihenfolge bleibt die Anzeige falsch.
@@ -89,7 +98,7 @@ Finding:
   ID: F003
   Severity: LOW
   Category: anti_pattern
-  Code reference: paula/web/app.js:851
+  Code reference: paula/web/app.js:859
   Description: Liste und Hinweis werden erst nach dem Laden eingeblendet, das Adressfeld rückt nach unten (Befund 2 des Developers). Kein Verstoß gegen AC-28, aber ein Fehlklick auf „Adresse kopieren“ ist bei langsamem Netz möglich.
   Spec requirement: AC-28 (nichts anzeigen, wenn das Laden scheitert).
   Conflict: Nur Verbesserungswunsch; die Spec verlangt das Verbergen bis zum Laden.
@@ -119,7 +128,7 @@ Finding:
 
 Confirmation:
   AC: AC-01
-  Code reference: paula/speicher.py:106
+  Code reference: paula/speicher.py:107
   Evidence: Stufe 6 mit Tabelle und Spalte; `user_version` 6 in der Gegenprobe; Test mit alter Datei in tests/test_speicher.py.
   Status: CONFIRMED
 
@@ -156,21 +165,21 @@ Confirmation:
 
 ## Herkunft der Vorbedingungen
 
-kein Sprachprofil konfiguriert (`precondition_origins.default_lang`). Eigene Prüfung der neuen Schreibstellen: `kalender_wahl.zeigen` schreibt nur `kalender_wahl_setzen` (speicher.py:553), und nur wenn der Wert von der Vorgabe abweicht; Test für genau diesen Weg: `tests/test_speicher.py` (Abweichung setzen und Zurücknehmen). `personen.kalender_ohne_art` schreibt nur speicher.py:556, wenn `ohne_art` mitgegeben ist; Test für diesen Weg: tests/test_speicher.py und tests/test_konnektor.py (`kalender_zeigen: ["OHNE ART"]`).
+kein Sprachprofil konfiguriert (`precondition_origins.default_lang`). Eigene Prüfung der neuen Schreibstellen: `kalender_wahl.zeigen` schreibt nur `kalender_wahl_setzen` (speicher.py:557), und nur wenn der Wert von der Vorgabe abweicht; Test für genau diesen Weg: `tests/test_speicher.py` (Abweichung setzen und Zurücknehmen). `personen.kalender_ohne_art` schreibt nur speicher.py:560, wenn `ohne_art` mitgegeben ist; Test für diesen Weg: tests/test_speicher.py und tests/test_konnektor.py (`kalender_zeigen: ["OHNE ART"]`).
 
 ## Verdict
-**BROKEN**
-Offene Punkte: 1 / 38 (AC-07 wegen F001)
+**VERIFIED**
+Offene Punkte: 0 / 38 (F001 und F002 behoben und bewiesen)
 
 ## Geprüfte Dateien
 
 - sha256:bb86f157a37cdf175dd4ee53504118a07b42adc4d51c81910a5980e7f8ef4ae9  paula/dienst.py
 - sha256:7c272ba1468cc3ae922a3996e2f2ad0e96a98189fb4645a4e4398f5b8d87e996  paula/kalender.py
 - sha256:b6112dbcf5d9ec4751e359220344caf50d1bee99f349e07d0e206ef8dafaa2a2  paula/konnektor.py
-- sha256:a9a40288a403490bd7e7e334193e25b729165a45a6751e87653e5e132b0efdc2  paula/speicher.py
+- sha256:e25df20a87ee7628649e7d085588cbf1cc938f390d87ef61d4ba246b5c5610e8  paula/speicher.py
 - sha256:4fd66e1a7dc531579e8975cb0f0388eb48c3a7ddbb4d1ffdd656ee3e126d851e  paula/texte_de.py
 - sha256:84b313bda865302a4e7d3c130c472f215fa8878e2808f55764db055e4948afb8  paula/texte_en.py
-- sha256:7782ac9af8de0bc2e99e46910c3fd8d594a1caa01fc9caf00bf9b835696a0dde  paula/web/app.js
+- sha256:7201c3074d262a7e87cfe88e7b54396b77d7ca0ae5c8b01c0bbeaa4427d203b3  paula/web/app.js
 
 ## Prüfbasis
 
@@ -178,14 +187,42 @@ Offene Punkte: 1 / 38 (AC-07 wegen F001)
 - blob:493f036a3eb8b0d41d8733173aa8ee721306f81c  paula/dienst.py
 - blob:51f264424cc41a76da913c8002f66f5182d0e0bd  paula/kalender.py
 - blob:9ba598528b422f38b0343a4aba62de57a7b60800  paula/konnektor.py
-- blob:1971c8ee63647091c6c67b453fa2cfdee55d7afe  paula/speicher.py
+- blob:fc8cf3f3f3064277a7bd3cdef2336d60dce12be8  paula/speicher.py
 - blob:1289409ac5f83bdcc269b150415c807dfac937fd  paula/texte_de.py
 - blob:87b7f49955dd364f23f67586f1f8f4118fa3788a  paula/texte_en.py
-- blob:8a3419c3dbaa9ff00e8fb4644a9e31f611962fc4  paula/web/app.js
+- blob:5dfb301405e9488e813a251bfba43e1b93b34d63  paula/web/app.js
 - fp:b41ded9c251a3a17e4ed76906250eb96bf72b3cdb260af740286cfd8635f9d05  paula/dienst.py
 - fp:7815ab5ea4f9c7e321f9e577880fb1e4ddc7a0bc0e1246fbc4fb832ffd8869ca  paula/kalender.py
 - fp:f262dc98f94be9d3784541d948a31c9306da085d8cdc31ce7ebbc298faf2ef22  paula/konnektor.py
-- fp:3e466371134e7a7d9f97a6fc695acd7a62b75f962dcdad1558e69132ed2bef3f  paula/speicher.py
+- fp:880821175fe0be3fe9641bb9a82898da9ff48ee4ed2b78bba313bb25b5a8c5bd  paula/speicher.py
 - fp:68dbe8fb3257671ac10b213d8b9bb377c2fa175e6d0907451db3274774589638  paula/texte_de.py
 - fp:4988867cf8eaf8cc0988a95556eff939c0ea4d7de77e218d42d9bbe9e115e99e  paula/texte_en.py
-- fp:54a30a90afde03def7b31622420469863d6dafb87d0fb184614be336e05b55ca  paula/web/app.js
+- fp:847fa999cfb27168097e75c7cbfcc909c98f869fdb8c609c71a3e098bdec883c  paula/web/app.js
+
+## Geprüfte Dateien
+
+- sha256:bb86f157a37cdf175dd4ee53504118a07b42adc4d51c81910a5980e7f8ef4ae9  paula/dienst.py
+- sha256:7c272ba1468cc3ae922a3996e2f2ad0e96a98189fb4645a4e4398f5b8d87e996  paula/kalender.py
+- sha256:b6112dbcf5d9ec4751e359220344caf50d1bee99f349e07d0e206ef8dafaa2a2  paula/konnektor.py
+- sha256:e25df20a87ee7628649e7d085588cbf1cc938f390d87ef61d4ba246b5c5610e8  paula/speicher.py
+- sha256:4fd66e1a7dc531579e8975cb0f0388eb48c3a7ddbb4d1ffdd656ee3e126d851e  paula/texte_de.py
+- sha256:84b313bda865302a4e7d3c130c472f215fa8878e2808f55764db055e4948afb8  paula/texte_en.py
+- sha256:7201c3074d262a7e87cfe88e7b54396b77d7ca0ae5c8b01c0bbeaa4427d203b3  paula/web/app.js
+
+## Prüfbasis
+
+- base: 03d6670700405865304f9332621f8f700ec5a618
+- blob:493f036a3eb8b0d41d8733173aa8ee721306f81c  paula/dienst.py
+- blob:51f264424cc41a76da913c8002f66f5182d0e0bd  paula/kalender.py
+- blob:9ba598528b422f38b0343a4aba62de57a7b60800  paula/konnektor.py
+- blob:fc8cf3f3f3064277a7bd3cdef2336d60dce12be8  paula/speicher.py
+- blob:1289409ac5f83bdcc269b150415c807dfac937fd  paula/texte_de.py
+- blob:87b7f49955dd364f23f67586f1f8f4118fa3788a  paula/texte_en.py
+- blob:5dfb301405e9488e813a251bfba43e1b93b34d63  paula/web/app.js
+- fp:b41ded9c251a3a17e4ed76906250eb96bf72b3cdb260af740286cfd8635f9d05  paula/dienst.py
+- fp:7815ab5ea4f9c7e321f9e577880fb1e4ddc7a0bc0e1246fbc4fb832ffd8869ca  paula/kalender.py
+- fp:f262dc98f94be9d3784541d948a31c9306da085d8cdc31ce7ebbc298faf2ef22  paula/konnektor.py
+- fp:880821175fe0be3fe9641bb9a82898da9ff48ee4ed2b78bba313bb25b5a8c5bd  paula/speicher.py
+- fp:68dbe8fb3257671ac10b213d8b9bb377c2fa175e6d0907451db3274774589638  paula/texte_de.py
+- fp:4988867cf8eaf8cc0988a95556eff939c0ea4d7de77e218d42d9bbe9e115e99e  paula/texte_en.py
+- fp:847fa999cfb27168097e75c7cbfcc909c98f869fdb8c609c71a3e098bdec883c  paula/web/app.js
