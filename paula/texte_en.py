@@ -166,6 +166,8 @@ TEXTE = {
     "app.notiz.2.satz": "Paula plant now tells you once how to put the app on your home screen.",
     "app.notiz.2.punkt.1": "The tip comes only once on this device, and not when Paula plant is already open as an app.",
     "app.notiz.2.punkt.2": "You can always find the steps in the settings under “Install app”.",
+    "app.notiz.3.satz": "When installed as an app, Paula now asks your device not to clear its data.",
+    "app.notiz.3.punkt.1": "That keeps your plan and pending ticks safe while you are offline.",
     "app.installhinweis.titel": "Paula plant as an app",
     "app.installhinweis.iphone": "Tap “Share” at the bottom, then choose “Add to Home Screen”. The steps are also in the settings.",
     "app.installhinweis.android": "Paula plant then sits on the home screen and opens without an address bar.",

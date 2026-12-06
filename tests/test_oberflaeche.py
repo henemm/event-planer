@@ -1081,6 +1081,122 @@ async def test_installierte_app_springt_in_das_zuletzt_geoeffnete_event(buehne, 
     await expect(seite.locator("#dlg .menu b").last).to_have_text("Neues Event")  # installiert: kein „App installieren“ mehr
 
 
+# ---- Haken ohne Netz robuster (Issue #28) --------------------------------------------------------------------------
+
+# Zählt die Bitten an den Browser, die Daten nicht zu verdrängen; ANTWORT ist, was `persist()` tut.
+BITTE_ZAEHLEN = """(() => { window.__bitten = 0;
+  const persist = () => { window.__bitten++; ANTWORT; };
+  Object.defineProperty(Navigator.prototype, 'storage', { get: () => ({ persist }) }); })()"""
+OHNE_SPEICHERVERWALTUNG = "Object.defineProperty(Navigator.prototype, 'storage', { get: () => undefined })"
+BITTE_UM_SPEICHER = {  # Fall -> (als App geöffnet?, Init-Skript, erwartete Zahl der Bitten)
+    "browser_tab": (False, BITTE_ZAEHLEN.replace("ANTWORT", "return Promise.resolve(true)"), 0),
+    "als_app": (True, BITTE_ZAEHLEN.replace("ANTWORT", "return Promise.resolve(true)"), 1),
+    "browser_lehnt_ab": (True, BITTE_ZAEHLEN.replace("ANTWORT", "return Promise.reject(new Error('erfundene Ablehnung'))"), 1),
+    "persist_wirft": (True, BITTE_ZAEHLEN.replace("ANTWORT", "throw new Error('erfundener Fehler')"), 1),
+    "ohne_speicherverwaltung": (True, OHNE_SPEICHERVERWALTUNG, None),
+}
+VORGEMERKT = "localStorage.getItem('paula.offen.' + location.pathname.split('/')[2])"
+
+
+async def nichts_vorgemerkt(seite, sekunden=10):
+    """Wartet, bis die App alle vorgemerkten Haken beim Dienst nachgetragen und gestrichen hat."""
+    for _ in range(sekunden * 20):
+        if await seite.evaluate(VORGEMERKT) == "{}":
+            return
+        await asyncio.sleep(0.05)
+    raise AssertionError("vorgemerkt bleibt: " + str(await seite.evaluate(VORGEMERKT)))
+
+
+@pytest.mark.parametrize("fall", list(BITTE_UM_SPEICHER))
+async def test_abgelegte_app_bittet_um_dauerhaften_speicher(buehne, fall):
+    als_app, skript, erwartet = BITTE_UM_SPEICHER[fall]
+    seite = await buehne["oeffnen"](HANDY)
+    await expect(seite.locator("#titel")).to_have_text("Weihnachtstage")
+    # GIVEN dasselbe Gerät öffnet Paula als abgelegte App oder im Browser-Tab / WHEN die App startet
+    for vorweg in ([ALS_APP] if als_app else []) + [skript]:
+        await seite.context.add_init_script(vorweg)
+    await seite.reload()
+    await expect(seite.locator("#titel")).to_have_text("Weihnachtstage")
+    await expect(seite.locator("#pager .card", has_text="Kartoffelsalat vorbereiten")).to_be_visible()
+    assert await seite.evaluate("matchMedia('(display-mode: standalone)').matches") is als_app  # der Aufbau stimmt
+    # THEN geht als App genau eine Bitte an den Browser, im Tab keine, auch nicht beim späteren Nachfragen.
+    await neu_geladen(seite)
+    if erwartet is None:
+        assert await seite.evaluate("navigator.storage === undefined")
+    else:
+        assert await seite.evaluate("window.__bitten") == erwartet
+    # THEN startet die App ohne Fehler, auch wenn der Browser ablehnt, `persist()` wirft oder es gar nicht kennt.
+    assert not seite.fehler, seite.fehler
+
+
+async def test_haken_bleibt_vorgemerkt_wenn_der_dienst_gestoert_ist(buehne):
+    seite = await buehne["oeffnen"](DESKTOP)
+    karte = spalte(seite, buehne["heute"]).locator(".card", has_text="Tisch decken")
+    await expect(karte).to_be_visible()
+    nr = eintrag(buehne, "Tisch decken")["id"]
+    versuche = []
+
+    async def gestoert(weg):
+        versuche.append(weg.request.method)
+        await weg.fulfill(status=500, content_type="application/json", body='{"fehler": "erfunden"}')
+    # GIVEN der Dienst ist gestört (antwortet auf den Haken mit 500) / WHEN abgehakt wird
+    await seite.route(re.compile(rf"/api/e/[^/]+/eintraege/{nr}$"), gestoert)
+    await karte.locator(".chk").click()
+    await warte_bis(lambda: len(versuche) >= 1)
+    # THEN bleibt der Haken sichtbar und vorgemerkt, auch nach weiteren Versuchen und nach dem Neuladen der Seite.
+    await seite.evaluate("dispatchEvent(new Event('online'))")
+    await warte_bis(lambda: len(versuche) >= 2)
+    await seite.wait_for_timeout(200)
+    await expect(karte).to_have_class(re.compile(r"\bdone\b"))
+    assert json.loads(await seite.evaluate(VORGEMERKT)) == {f"e{nr}": True}
+    assert eintrag(buehne, "Tisch decken")["erledigt"] is False
+    await seite.reload()
+    await expect(karte).to_have_class(re.compile(r"\bdone\b"))
+    await warte_bis(lambda: len(versuche) >= 3)
+    await seite.wait_for_timeout(200)
+    assert json.loads(await seite.evaluate(VORGEMERKT)) == {f"e{nr}": True}
+    assert set(versuche) == {"PATCH"} and eintrag(buehne, "Tisch decken")["erledigt"] is False
+    # WHEN der Dienst sich erholt / THEN wird nachgetragen und der Vormerker gestrichen.
+    await seite.unroute(re.compile(rf"/api/e/[^/]+/eintraege/{nr}$"))
+    await seite.evaluate("dispatchEvent(new Event('online'))")
+    await warte_bis(lambda: eintrag(buehne, "Tisch decken")["erledigt"] is True, 10)
+    await nichts_vorgemerkt(seite)
+    await expect(karte).to_have_class(re.compile(r"\bdone\b"))
+    await expect(seite.locator("#netz")).to_be_hidden()
+
+
+async def test_haken_waehrend_des_nachtragens_erneut_umgestellt(buehne):
+    seite = await buehne["oeffnen"](DESKTOP)
+    karte = spalte(seite, buehne["heute"]).locator(".card", has_text="Tisch decken")
+    await expect(karte).to_be_visible()
+    nr = eintrag(buehne, "Tisch decken")["id"]
+    wuensche, weiter = [], asyncio.Event()
+
+    async def verzoegert(weg):
+        wuensche.append(json.loads(weg.request.post_data)["erledigt"])
+        if len(wuensche) == 1:
+            await weiter.wait()  # die Antwort auf den ersten Haken lässt auf sich warten
+        await weg.continue_()
+    await seite.route(re.compile(rf"/api/e/[^/]+/eintraege/{nr}$"), verzoegert)
+    # GIVEN der erste Haken ist unterwegs / WHEN derselbe Haken zurückgestellt wird
+    await karte.locator(".chk").click()
+    await warte_bis(lambda: wuensche == [True])
+    await expect(karte).to_have_class(re.compile(r"\bdone\b"))
+    await karte.locator(".chk").click()
+    await expect(karte).not_to_have_class(re.compile(r"\bdone\b"))
+    assert json.loads(await seite.evaluate(VORGEMERKT)) == {f"e{nr}": False}
+    weiter.set()
+    # THEN gilt am Ende der letzte Wunsch, beim Dienst und in der Anzeige, und kein Vormerker bleibt hängen.
+    await nichts_vorgemerkt(seite)
+    assert wuensche == [True, False]
+    assert eintrag(buehne, "Tisch decken")["erledigt"] is False
+    await neu_geladen(seite)
+    await expect(karte).not_to_have_class(re.compile(r"\bdone\b"))
+    await expect(karte.locator(".chk")).to_have_attribute("aria-pressed", "false")
+    assert json.loads(await seite.evaluate(VORGEMERKT)) == {}
+    assert not seite.fehler, seite.fehler
+
+
 # ---- Seiten ohne Event (Paket 7) -----------------------------------------------------------------------------------
 
 @pytest.fixture

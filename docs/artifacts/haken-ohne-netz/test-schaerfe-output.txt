@@ -1,0 +1,14 @@
+== Probe 1: Schutzstelle 'f.status >= 500' entfernt ==
+E       assert False
+E        +  where False = <function test_haken_bleibt_vorgemerkt_wenn_der_dienst_gestoert_ist.<locals>.<lambda> at 0x10af2a090>()
+FAILED tests/test_oberflaeche.py::test_haken_bleibt_vorgemerkt_wenn_der_dienst_gestoert_ist
+1 failed, 222 deselected in 7.65s
+== Probe 2: Schutzstelle 'vorgemerkt()[k] === wert' entfernt ==
+E       assert [True] == [True, False]
+E         
+E         Right contains one more item: False
+E         Use -v to get more diff
+FAILED tests/test_oberflaeche.py::test_haken_waehrend_des_nachtragens_erneut_umgestellt
+1 failed, 222 deselected in 1.80s
+== Wiederhergestellt ==
+2 passed, 221 deselected in 6.97s
