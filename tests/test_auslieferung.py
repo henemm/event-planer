@@ -646,3 +646,95 @@ def test_texte_fuer_den_versionsblock_in_beiden_katalogen():
     # Der Helfer bleibt, wie er ist: Er nennt auf Nachfrage sein Versionswort und übernimmt erst auf Zuruf.
     helfer = (WEB / "sw.js").read_text(encoding="utf-8")
     assert "e.data?.typ === 'version'" in helfer and "e.data?.typ === 'uebernehmen'" in helfer
+
+
+# ---- Änderungsnotizen im Versions-Hinweis (Issue #24) ----------------------------------------------------------------
+
+# Freigegebener Wortlaut (Entwurf A, Issue #24): Schlüssel -> (Deutsch, Englisch).
+TEXTE_AENDERUNGSNOTIZEN = {
+    "app.neu.mehr": ("Mehr erfahren", "More info"),
+    "app.neu.weniger": ("Weniger", "Less"),
+    "app.neu.mehrere": ("{n} Aktualisierungen auf einmal:", "{n} updates at once:"),
+    "app.neu.rest": ("und {n} weitere, unter „Mehr erfahren“", "and {n} more, under “More info”"),
+    "app.neu.standard": ("Kleine Fehlerbehebungen und Verbesserungen.", "Small fixes and improvements."),
+}
+ERSTE_NOTIZ = {
+    "app.notiz.1.satz": ("Der Hinweis auf eine neue Version sagt dir jetzt, was neu ist.",
+                         "The new-version notice now tells you what's new."),
+    "app.notiz.1.punkt.1": ("Im Kalender wählst du selbst, welche Arten erscheinen: Unter „Kalender abonnieren“ steht je Art ein Haken.",
+                            "In the calendar you choose which types appear: under “Subscribe to calendar” there is a checkbox for each type."),
+    "app.notiz.1.punkt.2": ("In den Einstellungen kannst du selbst nach einer neuen Version sehen: Tippe auf „Auf Neueres prüfen“.",
+                            "In the settings you can look for a new version yourself: tap “Check for newer version”."),
+    "app.notiz.1.punkt.3": ("Dieser Hinweis zeigt dir, was neu ist, und klappt mit „Mehr erfahren“ auf.",
+                            "This notice shows you what's new and opens up with “More info”."),
+}
+# Umschriften, die in deutschen Texten auf fehlende Umlaute hindeuten.
+OHNE_UMLAUT = re.compile(r"fuer|ueber|aender|waehl|moeglich|spaeter|pruef|verfueg|erklaer|naechst|zusaetz|oeffn|loesch|enthaelt|"
+                         r"laesst|muess|koenn|eintraeg|gewaehlt|zurueck|hinzufueg|uebernehm|geraet|schliess|groess", re.I)
+
+
+def test_notizen_in_beiden_katalogen_lueckenlos_und_einzeilig():
+    # AC-01: GIVEN beide Kataloge / WHEN sie verglichen werden / THEN haben sie genau dieselben Schlüssel; die
+    # Notiznummern laufen lückenlos ab 1; jede Notiz hat einen nicht leeren, einzeiligen Satz und mindestens Punkt 1,
+    # ihre Punkte laufen lückenlos; kein Notiztext enthält { oder }; Deutsch mit korrekten Umlauten.
+    de, en = texte.KATALOGE["de"], texte.KATALOGE["en"]
+    assert set(de) == set(en)
+    for sprache, katalog in (("de", de), ("en", en)):
+        notizen = {}
+        for schluessel, wert in katalog.items():
+            if not schluessel.startswith("app.notiz"):
+                continue
+            teil = re.fullmatch(r"app\.notiz\.([1-9]\d*)\.(?:(satz)|punkt\.([1-9]\d*))", schluessel)
+            assert teil, f"{sprache}: {schluessel} hat nicht die Form app.notiz.<n>.satz oder app.notiz.<n>.punkt.<k>"
+            notiz = notizen.setdefault(int(teil.group(1)), {"satz": None, "punkte": {}})
+            if teil.group(2):
+                notiz["satz"] = wert
+            else:
+                notiz["punkte"][int(teil.group(3))] = wert
+            assert isinstance(wert, str) and wert.strip() and wert == wert.strip(), (sprache, schluessel)
+            assert "{" not in wert and "}" not in wert, (sprache, schluessel)
+            assert "\n" not in wert and "\r" not in wert, (sprache, schluessel)
+            if sprache == "de":
+                assert not OHNE_UMLAUT.search(wert), (schluessel, wert)
+        assert notizen, f"{sprache}: Im Katalog steht keine Änderungsnotiz (app.notiz.1.satz, app.notiz.1.punkt.1)"
+        assert sorted(notizen) == list(range(1, len(notizen) + 1)), (sprache, sorted(notizen))
+        for n, notiz in notizen.items():
+            assert notiz["satz"], f"{sprache}: Notiz {n} hat keinen Satz"
+            assert notiz["punkte"], f"{sprache}: Notiz {n} hat keinen Punkt"
+            assert sorted(notiz["punkte"]) == list(range(1, len(notiz["punkte"]) + 1)), (sprache, n, sorted(notiz["punkte"]))
+    # Die Web-App bekommt die Notizen mit ihren Texten ausgeliefert.
+    for sprache in ("de", "en"):
+        assert "app.notiz.1.satz" in texte.fuer_app(sprache), sprache
+
+
+def test_wortlaut_der_aenderungsnotizen():
+    # AC-02: GIVEN beide Kataloge / WHEN die Texte gelesen werden / THEN haben die fünf neuen Schlüssel und die Notiz 1
+    # den freigegebenen Wortlaut, `app.neu.rest` nennt die Beschriftung von `app.neu.mehr`, die mitbenutzten
+    # `app.neu.…` sind unverändert, und kein neuer sichtbarer Text steht im Code.
+    de, en = texte.KATALOGE["de"], texte.KATALOGE["en"]
+    for schluessel, (deutsch, englisch) in {**TEXTE_AENDERUNGSNOTIZEN, **ERSTE_NOTIZ, **TEXTE_NEUE_VERSION}.items():
+        assert de.get(schluessel) == deutsch, schluessel
+        assert en.get(schluessel) == englisch, schluessel
+    assert sorted(s for s in de if s.startswith("app.notiz.1.")) == sorted(ERSTE_NOTIZ)
+    assert sorted(s for s in de if s.startswith("app.neu.")) == sorted(
+        s for s in {**TEXTE_AENDERUNGSNOTIZEN, **TEXTE_NEUE_VERSION} if s.startswith("app.neu."))
+    # Der Verweis in „und N weitere“ nennt den Knopf so, wie er beschriftet ist.
+    assert "„" + de["app.neu.mehr"] + "“" in de["app.neu.rest"] and "“" + en["app.neu.mehr"] + "”" in en["app.neu.rest"]
+    for sprache, katalog in (("de", de), ("en", en)):
+        for schluessel in ("app.neu.mehrere", "app.neu.rest"):
+            assert re.findall(r"\{(\w+)\}", katalog[schluessel]) == ["n"], (sprache, schluessel)
+    # Die Web-App bekommt die Texte ausgeliefert und nennt die fünf im Code; dort und im Gerüst steht kein Wortlaut.
+    js = (WEB / "app.js").read_text(encoding="utf-8")
+    for schluessel in TEXTE_AENDERUNGSNOTIZEN:
+        for sprache in ("de", "en"):
+            assert schluessel in texte.fuer_app(sprache), (sprache, schluessel)
+        assert re.search(rf"['\"]{re.escape(schluessel.removeprefix('app.'))}['\"]", js), schluessel
+    for datei in ("app.js", "index.html", "sw.js", "app.css"):
+        inhalt = (WEB / datei).read_text(encoding="utf-8")
+        for deutsch, englisch in {**TEXTE_AENDERUNGSNOTIZEN, **ERSTE_NOTIZ}.values():
+            for wortlaut in (deutsch, englisch):
+                if wortlaut not in ("Weniger", "Less"):  # zu kurz für eine Suche im Code; die prüft der Test der Oberfläche
+                    assert wortlaut not in inhalt, (datei, wortlaut)
+    # Der Helfer nennt weiter sein Versionswort und zusätzlich seine Kennung.
+    helfer = (WEB / "sw.js").read_text(encoding="utf-8")
+    assert "e.data?.typ === 'version'" in helfer and "postMessage(VERSION)" in helfer

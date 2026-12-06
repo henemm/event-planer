@@ -55,6 +55,7 @@ self.addEventListener('activate', e => {
 
 self.addEventListener('message', e => {
   if (e.data?.typ === 'version') e.ports[0]?.postMessage(VERSION);
+  if (e.data?.typ === 'kennung') e.ports[0]?.postMessage(KENNUNG); // die App liest daraus die Änderungsnotizen (Issue #24)
   if (e.data?.typ === 'uebernehmen') self.skipWaiting();
 });
 
