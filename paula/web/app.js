@@ -1321,7 +1321,7 @@ async function versionBlock(meldung = '') {
   // Nur der Text wechselt, damit Fokus und Knopf stehen bleiben.
   s.textContent = pruefung ? t(pruefung) : !da ? meldung : da.version ? t('neu.da', { version: da.version }) : t('neu.da_ohne');
   k.textContent = t(da ? 'neu.laden' : 'version.pruefen');
-  k.disabled = !!pruefung;
+  k.disabled = !!pruefung || gewollt; // nach dem Tipp auf „Aktualisieren“ gesperrt bis zum Neuladen, auch nach erneutem Öffnen
   k.onclick = () => { k.disabled = true; if (da) uebernehmen(); else versionPruefen(); };
 }
 async function versionPruefen() {
@@ -1348,7 +1348,9 @@ async function helferPruefen(laedt) {
       w.addEventListener('statechange', () => { if (w.state !== 'installing') { clearTimeout(zeit); fertig(); } });
     });
   }
-  return wartet() ? '' : gestoert ? 'version.fehler' : 'version.aktuell';
+  if (wartet()) return '';
+  // Lädt der Helfer nach der Wartezeit noch oder ist sein Laden gescheitert, gibt es Neueres, nur nicht jetzt.
+  return gestoert || w?.state === 'installing' || w?.state === 'redundant' ? 'version.fehler' : 'version.aktuell';
 }
 function uebernehmen() {
   gewollt = true;

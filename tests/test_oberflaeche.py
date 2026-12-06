@@ -3052,6 +3052,62 @@ async def test_pruefen_bei_stoerung_meldet_gerade_nicht_pruefbar(versionen, helf
     assert skript == []
 
 
+async def test_pruefen_bei_gescheitertem_laden_meldet_nicht_aktuell(versionen, helfer_dienst):
+    # F001 (a): GIVEN es gibt eine neuere Version, aber eine Datei ihres Vorrats fehlt (das Laden scheitert) / WHEN Ida
+    # tippt / THEN steht „Gerade nicht prüfbar. …“ da, nie „Aktuell“, und der Knopf ist wieder frei.
+    seite, ausliefern = versionen
+    status, knopf = await versionsblock(seite)
+    await expect(knopf).to_have_text(V_PRUEFEN)
+    ausliefern("Lamm-Lampe", fehlt="app.css")
+    await expect(seite.locator("#version")).to_have_text(re.compile(r"^Version \S"))
+    await seite.evaluate(MITSCHREIBEN)
+    await knopf.click()
+    await expect(knopf).to_be_enabled(timeout=15000)
+    await expect(status).to_have_text(V_FEHLER)
+    await expect(knopf).to_have_text(V_PRUEFEN)
+    assert await seite.evaluate(HELFER_STAND) == {"laedt": False, "wartet": False}
+    verlauf = await seite.evaluate("window.__verlauf")
+    assert V_AKTUELL not in [z[0] for z in verlauf], verlauf
+    # Kommt die Version danach vollständig an, findet sie derselbe Knopf.
+    ausliefern("Lamm-Leiter")
+    await knopf.click()
+    await expect(status).to_have_text(V_DA + "Lamm-Leiter", timeout=15000)
+
+
+# Kürzt nur die Wartezeit der Prüfung (90 Sekunden) auf 2 Sekunden; alle anderen Wecker der Seite bleiben, wie sie sind.
+WARTEZEIT_KUERZEN = """() => { const echt = window.setTimeout;
+  window.setTimeout = (f, ms, ...rest) => echt(f, ms === 90000 ? 2000 : ms, ...rest); }"""
+
+
+@NUR_CHROMIUM
+async def test_pruefen_nach_ablauf_der_wartezeit_meldet_nicht_aktuell(versionen, helfer_dienst):
+    # F001 (b): GIVEN das Laden der neuen Version dauert länger als die Wartezeit der Prüfung / WHEN sie abläuft / THEN
+    # steht „Gerade nicht prüfbar. …“ da (der Helfer lädt noch), nie „Aktuell“, der Knopf ist frei; wird das Laden
+    # danach fertig, wechselt der Block von selbst auf „Aktualisieren“.
+    seite, ausliefern = versionen
+    await seite.add_init_script(f"({WARTEZEIT_KUERZEN})()")
+    await seite.reload()
+    await expect(seite.locator("#titel")).to_have_text("Weihnachtstage")
+    await helfer_bereit(seite)
+    status, knopf = await versionsblock(seite)
+    await expect(knopf).to_have_text(V_PRUEFEN)
+    ausliefern("Lamm-Lampe")
+    helfer_dienst.dateien = {"app.css": 8}
+    await expect(seite.locator("#version")).to_have_text(re.compile(r"^Version \S"))
+    await seite.evaluate(MITSCHREIBEN)
+    await knopf.click()
+    await expect(status).to_have_text(V_LAEDT, timeout=3000)
+    await expect(knopf).to_be_enabled(timeout=5000)  # die gekürzte Wartezeit ist um
+    assert await seite.evaluate(HELFER_STAND) == {"laedt": True, "wartet": False}
+    await expect(status).to_have_text(V_FEHLER)
+    await expect(knopf).to_have_text(V_PRUEFEN)
+    await expect(status).to_have_text(V_DA + "Lamm-Lampe", timeout=20000)
+    await expect(knopf).to_have_text(V_LADEN)
+    await expect(knopf).to_be_enabled()
+    verlauf = await seite.evaluate("window.__verlauf")
+    assert V_AKTUELL not in [z[0] for z in verlauf], verlauf
+
+
 async def test_wartende_version_nach_spaeter_in_den_einstellungen_aktualisieren(versionen, helfer_dienst):
     # AC-10, Test 5: GIVEN „Lamm-Lampe“ wartet, der Hinweis auf dem Plan erschien, und Ida tippte „Später“ / WHEN sie
     # die Einstellungen öffnet / THEN steht dort sofort „Neue Version verfügbar: Lamm-Lampe“ mit „Aktualisieren“ (ohne
@@ -3105,6 +3161,27 @@ async def test_aktualisieren_in_den_einstellungen_sperrt_den_knopf(versionen):
     await expect(knopf).to_have_text(V_LADEN)
 
 
+async def test_aktualisieren_bleibt_nach_erneutem_oeffnen_gesperrt(versionen):
+    # F002: GIVEN Ida hat „Aktualisieren“ getippt / WHEN sie die Einstellungen schließt und wieder öffnet, bevor die
+    # Seite neu lädt / THEN ist der Knopf weiter gesperrt, und `uebernehmen` ging genau einmal an den wartenden Helfer.
+    seite, ausliefern = versionen
+    ausliefern("Lamm-Lampe")
+    await seite.evaluate(NACHSEHEN)
+    await warte_bis_wartet(seite)
+    status, knopf = await versionsblock(seite)
+    await expect(knopf).to_have_text(V_LADEN)
+    await seite.evaluate(UEBERNEHMEN_ZAEHLEN)
+    await knopf.click()
+    await seite.keyboard.press("Escape")
+    await expect(seite.locator("#dlg")).to_be_hidden()
+    status, knopf = await versionsblock(seite)
+    await expect(status).to_have_text(V_DA + "Lamm-Lampe")
+    await expect(knopf).to_have_text(V_LADEN)
+    await expect(knopf).to_be_disabled(timeout=1000)
+    await knopf.evaluate("k => k.click()")
+    assert await seite.evaluate("window.__uebernehmen") == 1
+
+
 async def test_offene_einstellungen_ziehen_bei_neuer_version_nach(versionen, helfer_dienst):
     # AC-12: GIVEN die Einstellungen sind offen und es wartet nichts / WHEN währenddessen eine neue Version fertig
     # geladen wird (Nachsehen von außen, ohne Tipp auf den Knopf) / THEN wechseln Statuszeile und Knopf von selbst auf
@@ -3139,6 +3216,30 @@ async def test_offene_einstellungen_ziehen_bei_neuer_version_nach(versionen, hel
     async with seite.expect_navigation():
         await knopf.click()
     await neue_version_laeuft(seite, "Lamm-Leiter")
+
+
+# Hält die Anmeldung des Helfers zurück, bis der Test `window.__anmelden()` ruft.
+ANMELDUNG_HALTEN = """() => { const sw = navigator.serviceWorker, echt = sw.register.bind(sw);
+  const frei = new Promise(los => { window.__anmelden = los; });
+  sw.register = (...angaben) => frei.then(() => echt(...angaben)); }"""
+
+
+async def test_block_erscheint_wenn_der_helfer_sich_nach_dem_oeffnen_anmeldet(versionen):
+    # F003 (Spec „Offene Einstellungen ziehen nach“): GIVEN der Helfer ist noch nicht angemeldet und die Einstellungen
+    # sind schon offen (ohne Block) / WHEN er sich anmeldet / THEN erscheint der Block von selbst im Ruhezustand.
+    seite, _ = versionen
+    await seite.add_init_script(f"({ANMELDUNG_HALTEN})()")
+    await seite.reload()
+    await expect(seite.locator("#titel")).to_have_text("Weihnachtstage")
+    await seite.click("#meBtn")
+    await expect(seite.locator("#dlg h2")).to_have_text("Einstellungen")
+    await expect(seite.locator("#version")).to_have_text(re.compile(r"^Version \S"))
+    await seite.wait_for_timeout(300)
+    assert await seite.locator("#versionBlock").count() == 0
+    await seite.evaluate("window.__anmelden()")
+    await expect(seite.locator("#versionKnopf")).to_have_text(V_PRUEFEN)
+    await expect(seite.locator("#versionKnopf")).to_be_enabled()
+    await expect(seite.locator("#versionStatus")).to_have_text("")
 
 
 @NUR_CHROMIUM
