@@ -1,3 +1,7 @@
+import json
+import re
+from pathlib import Path
+
 import pytest
 
 from paula.dienst import app_bauen
@@ -683,3 +687,75 @@ async def test_kalender_wahl_gleichzeitig_aendert_jede_person_nur_ihre(fest, pla
         [*VORGABE[:2], ("Einkauf", "🛒", True, False), VORGABE[3]], True)
     assert _kurz(await (await dienst.get(f"{pfad}/personen/{karl}/kalender")).json()) == (
         [("Programm", "🎉", False, True), VORGABE[1], VORGABE[2], ("Aufgabe", "📌", True, False)], False)
+
+
+# ---- Änderungsnotizen: jede App-Version hat eine Notiz (Issue #24) -------------------------------------------------
+
+NOTIZEN_STAND = Path(__file__).parent / "notizen_stand.json"
+
+
+def hoechste_notiz():
+    """Die höchste Notiznummer im Textkatalog; ohne Notiz 0."""
+    from paula import texte
+    return max((int(m.group(1)) for m in (re.match(r"app\.notiz\.(\d+)\.satz$", s) for s in texte.KATALOGE["de"]) if m), default=0)
+
+
+def notizen_stand_pruefen(eintraege, stand, hoechste):
+    """Prüft `tests/notizen_stand.json` („Stand der App“ -> „höchste Notiznummer“, in der Reihenfolge der
+    Auslieferungen) gegen den Stand der App und die höchste Notiznummer im Katalog. Gibt die Meldungen zurück; jede
+    nennt, welche Notiz zu schreiben und welcher Stand mit welcher Nummer einzutragen ist. Leer heißt: in Ordnung."""
+    staende, nummern = list(eintraege), list(eintraege.values())
+    if not staende or staende[-1] != stand:
+        # Die App hat sich geändert. Ist die Notiz dazu schon geschrieben, fehlt nur der Eintrag.
+        n = max(hoechste, (nummern[-1] if nummern and stand not in staende else 0) + 1)
+        return [f"Die App hat einen neuen Stand ohne Notiz: Schreibe die Notiz {n} in beide Textkataloge "
+                f"(app.notiz.{n}.satz und app.notiz.{n}.punkt.1, einfache Sprache) und trage in tests/notizen_stand.json als "
+                f"letzten Eintrag \"{stand}\": {n} ein. Ist der bisher letzte Eintrag noch nicht ausgeliefert, "
+                f"ersetze ihn stattdessen durch \"{stand}\": {max(hoechste, 1)}."]
+    meldungen = []
+    if any(not isinstance(n, int) or isinstance(n, bool) or n < 1 for n in nummern) or any(b <= a for a, b in zip(nummern, nummern[1:])):
+        meldungen.append(f"Die Notiznummern in tests/notizen_stand.json steigen nicht streng ({nummern}): Jede Auslieferung "
+                         f"braucht eine eigene Notiz. Richtig ist als letzter Eintrag \"{stand}\": {hoechste}.")
+    if nummern[-1] != hoechste:
+        meldungen.append(f"Der Stand \"{stand}\" steht bei Notiz {nummern[-1]}, die höchste Notiz im Katalog ist {hoechste}: "
+                         f"Schreibe die fehlende Notiz oder trage in tests/notizen_stand.json \"{stand}\": {hoechste} ein.")
+    return meldungen
+
+
+def test_jede_app_version_hat_eine_notiz():
+    # AC-03: GIVEN tests/notizen_stand.json / WHEN der Stand geprüft wird / THEN ist der letzte Schlüssel der Stand
+    # der App, die Nummern steigen streng, und die letzte Nummer ist die höchste Notiznummer im Katalog. Wer die App
+    # ändert (Dateien in paula/web/ oder die App-Texte), bekommt hier gesagt, was einzutragen ist.
+    from paula import dienst
+    eintraege = json.loads(NOTIZEN_STAND.read_text(encoding="utf-8")) if NOTIZEN_STAND.exists() else {}
+    assert isinstance(eintraege, dict)
+    meldungen = notizen_stand_pruefen(eintraege, dienst.STAND_DER_APP, hoechste_notiz())
+    assert not meldungen, "\n".join(meldungen)
+    assert hoechste_notiz() >= 1
+
+
+def test_stand_pruefung_meldet_fehlende_notiz():
+    # AC-03: Die Prüfung meldet für einen fehlenden Stand, eine nicht steigende Nummer und eine Nummer ungleich der
+    # höchsten je eine Meldung, die „Notiz“ und den einzutragenden Stand nennt. Die Stände hier sind erfunden.
+    assert notizen_stand_pruefen({"aaaa1111": 1}, "aaaa1111", 1) == []
+    assert notizen_stand_pruefen({"aaaa1111": 1, "bbbb2222": 2}, "bbbb2222", 2) == []
+    assert notizen_stand_pruefen({"aaaa1111": 1, "bbbb2222": 3}, "bbbb2222", 3) == []  # eine Auslieferung mit zwei Notizen
+
+    def eine(eintraege, stand, hoechste, eintrag):
+        meldungen = notizen_stand_pruefen(eintraege, stand, hoechste)
+        assert len(meldungen) == 1 and "Notiz" in meldungen[0] and eintrag in meldungen[0], meldungen
+        assert "tests/notizen_stand.json" in meldungen[0]
+
+    # Der Stand fehlt: Die App wurde geändert, die Notiz ist noch nicht geschrieben oder nur noch nicht eingetragen.
+    eine({"aaaa1111": 1}, "bbbb2222", 1, '"bbbb2222": 2')
+    eine({"aaaa1111": 1}, "bbbb2222", 2, '"bbbb2222": 2')
+    eine({}, "aaaa1111", 0, '"aaaa1111": 1')
+    eine({}, "aaaa1111", 1, '"aaaa1111": 1')
+    # Der Stand steht da, aber nicht als letzter Eintrag.
+    eine({"bbbb2222": 2, "aaaa1111": 1}, "bbbb2222", 2, '"bbbb2222": 2')
+    # Die Nummern steigen nicht streng: dieselbe Notiz für zwei Auslieferungen.
+    eine({"aaaa1111": 2, "bbbb2222": 2}, "bbbb2222", 2, '"bbbb2222": 2')
+    eine({"aaaa1111": 0, "bbbb2222": 1}, "bbbb2222", 1, '"bbbb2222": 1')
+    # Die letzte Nummer ist nicht die höchste Notiz im Katalog.
+    eine({"aaaa1111": 1, "bbbb2222": 2}, "bbbb2222", 3, '"bbbb2222": 3')
+    eine({"aaaa1111": 1, "bbbb2222": 3}, "bbbb2222", 2, '"bbbb2222": 2')

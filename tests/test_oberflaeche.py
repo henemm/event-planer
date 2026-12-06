@@ -2669,9 +2669,11 @@ def helfer_dienst(monkeypatch):
 @pytest.fixture(params=["chromium", "webkit"])
 async def versionen(request, aiohttp_server, planer, tmp_path, monkeypatch, helfer_dienst):
     """Dienst mit Beispiel-Event, eine Seite der App im gewählten Browser und `ausliefern`, das eine neue Version
-    bereitstellt: neue Prüfsumme, neues Versionswort, App-Dateien aus einer Kopie (mit Probe-Zeile, ohne `fehlt`)."""
+    bereitstellt: neue Prüfsumme, neues Versionswort, App-Dateien aus einer Kopie (mit Probe-Zeile, ohne `fehlt`).
+    `notizen` (Issue #24) kommt vorher in beide Textkataloge: `{n: {"de": (satz, [punkte]), "en": (satz, [punkte])}}`;
+    `ohne_kennung` liefert einen Helfer aus, der wie vor #24 nicht auf `{typ: 'kennung'}` antwortet."""
     import shutil
-    from paula import dienst
+    from paula import dienst, texte
     daten = beispiel.anlegen(planer)
     server = await aiohttp_server(app_bauen(Einstellungen(daten=":memory:"), planer))
     schluessel = daten["event"]["schluessel"]
@@ -2685,13 +2687,24 @@ async def versionen(request, aiohttp_server, planer, tmp_path, monkeypatch, helf
         await expect(seite.locator("#titel")).to_have_text("Weihnachtstage")
         await helfer_bereit(seite)
 
-        def ausliefern(wort, fehlt=None):
+        def ausliefern(wort, fehlt=None, notizen=None, ohne_kennung=False):
+            for n, je_sprache in (notizen or {}).items():
+                for sprache, (satz, punkte) in je_sprache.items():
+                    monkeypatch.setitem(texte.KATALOGE[sprache], f"app.notiz.{n}.satz", satz)
+                    for k, punkt in enumerate(punkte, 1):
+                        monkeypatch.setitem(texte.KATALOGE[sprache], f"app.notiz.{n}.punkt.{k}", punkt)
             kopie = tmp_path / wort
             shutil.copytree(dienst.WEB, kopie)
             with open(kopie / "app.css", "a", encoding="utf-8") as f:
                 f.write("\n/* Probe #21 */\n")
             if fehlt:
                 (kopie / fehlt).unlink()
+            if ohne_kennung:
+                zeilen = (kopie / "sw.js").read_text(encoding="utf-8").splitlines(keepends=True)
+                bleibt = [z for z in zeilen if "'kennung'" not in z]
+                assert len(zeilen) - len(bleibt) == 1 and any("=== 'version'" in z for z in bleibt), (
+                    "sw.js: Die Antwort auf {typ: 'kennung'} steht nicht in einer eigenen Zeile (Spec #24: eine Zeile)")
+                (kopie / "sw.js").write_text("".join(bleibt), encoding="utf-8")
             monkeypatch.setattr(dienst, "WEB", kopie)
             monkeypatch.setattr(dienst, "STAND_DER_APP", "probe-" + wort)
             monkeypatch.setattr(dienst, "VERSION", wort + " · 24.12.2026")
@@ -3666,3 +3679,607 @@ async def test_kalender_seite_auf_englisch(buehne):
     await warte_bis(lambda: wahl_von(buehne, "Karl") == (["Programm", "Essen"], True))
     assert wahl_von(buehne) == (["Programm", "Essen"], False)
     assert not seite.fehler
+
+
+# ---- Änderungsnotizen im Hinweis (Issue #24) ------------------------------------------------------------------------
+# Der Hinweis „Neue Version verfügbar“ sagt, was neu ist: Die Notizen stehen im Textkatalog (`app.notiz.<n>.satz`,
+# `.punkt.<k>`), die App liest sie aus dem Vorrat der wartenden Version. Die Test-Notizen sind erfunden und zählen
+# von der höchsten echten Nummer `h` an weiter (`h+1`, `h+2`, …), damit die Tests spätere echte Notizen überstehen.
+
+N_MEHR, N_WENIGER = "Mehr erfahren", "Weniger"
+N_STANDARD = "Kleine Fehlerbehebungen und Verbesserungen."
+# Erfundene Notizen: (Deutsch, Englisch), je (Satz, [Punkte]). Die erste ist die aus AC-05.
+PROBE_NOTIZEN = [
+    (("Der Kalender zeigt jetzt die Feiertage.",
+      ["Feiertage stehen als eigene Zeile über den Einträgen des Tages.", "In den Einstellungen wählst du, für welches Land sie gelten."]),
+     ("The calendar now shows public holidays.",
+      ["Public holidays appear as a separate line above the day's entries.", "In the settings you choose which country they apply to."])),
+    (("Einträge lassen sich jetzt auf einen anderen Tag kopieren.",
+      ["Halte eine Karte gedrückt und wähle „Kopieren“ aus dem Menü.", "Unterpunkte und Zuständige wandern mit auf den neuen Tag."]),
+     ("Entries can now be copied to another day.",
+      ["Press and hold a card and choose “Copy” from the menu.", "Subtasks and the people in charge move along to the new day."])),
+    (("Die Einkaufsliste sortiert sich jetzt nach den Abteilungen im Laden.",
+      ["Obst und Gemüse stehen oben, Getränke und Vorräte weiter unten.", "Die Reihenfolge stellst du einmal ein, sie gilt dann für alle."]),
+     ("The shopping list is now sorted by the aisles of the shop.",
+      ["Fruit and vegetables come first, drinks and supplies further down.", "You set the order once and it then applies to everyone."])),
+    (("Erinnerungen kommen jetzt auch am Vorabend eines Eintrags.",
+      ["Wähle beim Eintrag „Am Abend davor“, dann meldet sich Paula um 19 Uhr.", "Die Mitteilung nennt den Tag, die Uhrzeit und wer zuständig ist."]),
+     ("Reminders now also arrive the evening before an entry.",
+      ["Choose “The evening before” on the entry and Paula reminds you at 7 pm.", "The notification names the day, the time and who is in charge."])),
+    (("An jeden Eintrag lässt sich jetzt ein Foto hängen.",
+      ["Tippe im Eintrag auf die Kamera und wähle ein Bild vom Gerät aus.", "Alle Beteiligten sehen das Foto, sobald der Eintrag gespeichert ist."]),
+     ("You can now attach a photo to every entry.",
+      ["Tap the camera in the entry and pick a picture from your device.", "Everyone involved sees the photo as soon as the entry is saved."])),
+    (("Der Plan lässt sich jetzt als Blatt zum Ausdrucken öffnen.",
+      ["Unter „Teilen“ steht der neue Punkt „Drucken“ für den ganzen Zeitraum.", "Jeder Tag beginnt auf einer eigenen Seite, Erledigtes ist abgehakt."]),
+     ("The plan can now be opened as a sheet for printing.",
+      ["Under “Share” there is the new item “Print” for the whole period.", "Each day starts on its own page, finished things are ticked off."])),
+]
+# Wie FRAGE_HELFER, mit wählbarer Nachrichtenart.
+FRAGE_HELFER_ART = """async ([wer, typ]) => { const r = await navigator.serviceWorker.getRegistration();
+  const w = wer === 'wartet' ? r && r.waiting : navigator.serviceWorker.controller;
+  if (!w) return null;
+  return await new Promise(fertig => { const k = new MessageChannel(); k.port1.onmessage = m => fertig(m.data);
+    setTimeout(() => fertig('keine Antwort'), 3000); w.postMessage({ typ }, [k.port2]); }); }"""
+# Was der Hinweis gerade zeigt (nur Sichtbares): Titel, Satz, Kurzliste, Zeile „und N weitere“, Knopf, Gruppen
+# (je Liste in den Einzelheiten: der Text direkt darüber, ihre Punkte, die Schriftstärke des Textes darüber).
+LAGE_NEU = """() => { const q = s => document.querySelector(s), da = e => !!e && e.getClientRects().length > 0;
+  const text = e => e.textContent.replace(/\\s+/g, ' ').trim();
+  const ohneListe = e => { const k = e.cloneNode(true); k.querySelectorAll('ul, ol').forEach(l => l.remove()); return text(k); };
+  const kopf = l => { let k = l.previousElementSibling; if (!k) return [null, 0];
+    while (k.children.length === 1 && text(k.firstElementChild) === text(k)) k = k.firstElementChild;
+    return [text(k), Number(getComputedStyle(k).fontWeight)]; };
+  const kurz = q('#neuKurz'), mehr = q('#neuMehr'), knopf = q('#neuMehrKnopf');
+  return { titel: da(q('#neuTitel')) ? text(q('#neuTitel')) : null, satz: da(q('#neuSatz')) ? text(q('#neuSatz')) : null,
+    kurz: da(kurz) ? [...kurz.querySelectorAll('li')].map(text) : null, rest: da(kurz) ? ohneListe(kurz) : null,
+    knopf: da(knopf) ? [text(knopf), knopf.getAttribute('aria-expanded')] : null,
+    gruppen: da(mehr) ? [...mehr.querySelectorAll('ul, ol')].map(l => [kopf(l)[0], [...l.querySelectorAll('li')].map(text), kopf(l)[1]]) : null }; }"""
+# Maße des aufgeklappten Hinweises; rollt die Einzelheiten dabei ans Ende.
+MASSE_NEU = """() => { const r = s => document.querySelector(s).getBoundingClientRect(), m = document.querySelector('#neuMehr');
+  m.scrollTop = m.scrollHeight;
+  const letzter = [...m.querySelectorAll('li')].pop().getBoundingClientRect(), mr = m.getBoundingClientRect();
+  const knoepfe = ['#neuMehrKnopf', '#neuSpaeter', '#neuLaden'].map(s => { const e = document.querySelector(s), b = e.getBoundingClientRect();
+    const treffer = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+    return { wer: s, oben: b.top, unten: b.bottom, trifft: !!treffer && e.contains(treffer) }; });
+  return { kopf: r('header.top').bottom, oben: r('#neu').top, unten: r('#neu').bottom, fenster: innerHeight,
+    hoehe: [m.scrollHeight, m.clientHeight], gerollt: m.scrollTop, letzter: [letzter.top, letzter.bottom], mehr: [mr.top, mr.bottom], knoepfe }; }"""
+
+
+def n_mehrere(m, sprache="de"):
+    return f"{m} Aktualisierungen auf einmal:" if sprache == "de" else f"{m} updates at once:"
+
+
+def n_rest(n, sprache="de"):
+    return f"und {n} weitere, unter „Mehr erfahren“" if sprache == "de" else f"and {n} more, under “More info”"
+
+
+def hoechste_notiz():
+    """Die höchste Notiznummer im deutschen Katalog, wie er gerade ist; ohne Notiz 0."""
+    from paula import texte
+    return max((int(m.group(1)) for m in (re.match(r"app\.notiz\.(\d+)\.satz$", s) for s in texte.KATALOGE["de"]) if m), default=0)
+
+
+def probe_notizen(h, anzahl):
+    """Die ersten `anzahl` erfundenen Notizen mit den Nummern `h+1` bis `h+anzahl`, in der Form für `ausliefern`."""
+    return {h + 1 + i: {"de": PROBE_NOTIZEN[i][0], "en": PROBE_NOTIZEN[i][1]} for i in range(anzahl)}
+
+
+def saetze(notizen, sprache="de"):
+    """Die Sätze, neueste zuerst."""
+    return [notizen[n][sprache][0] for n in sorted(notizen, reverse=True)]
+
+
+def gruppen(notizen, sprache="de"):
+    """Je Notiz [Satz, Punkte], neueste zuerst."""
+    return [[notizen[n][sprache][0], list(notizen[n][sprache][1])] for n in sorted(notizen, reverse=True)]
+
+
+@pytest.fixture
+def ohne_notizen(monkeypatch):
+    """Die laufende App hat keine Notiz im Katalog („von“ gilt als 0). Muss im Test vor `versionen` stehen."""
+    from paula import texte
+    for katalog in texte.KATALOGE.values():
+        for schluessel in [s for s in katalog if s.startswith("app.notiz.")]:
+            monkeypatch.delitem(katalog, schluessel)
+
+
+async def version_wartet(seite, ausliefern, wort, notizen=None, da="Neue Version verfügbar: ", **angaben):
+    """Liefert eine Version aus, lässt die Seite nachsehen und wartet, bis der Hinweis sie nennt."""
+    ausliefern(wort, notizen=notizen, **angaben)
+    await seite.evaluate(NACHSEHEN)
+    hinweis = seite.locator("#neu")
+    await expect(hinweis).to_be_visible(timeout=15000)
+    await expect(hinweis).to_contain_text(da + wort, timeout=15000)
+    return hinweis
+
+
+async def test_helfer_antwortet_mit_kennung_und_weiter_mit_dem_wort(versionen):
+    # AC-04: GIVEN die App läuft mit einem Helfer / WHEN die Seite ihm `{typ: 'kennung'}` und `{typ: 'version'}`
+    # schickt / THEN antwortet er auf `kennung` mit dem Stand der App und auf `version` weiter mit dem Versionswort als
+    # Zeichenkette (ältere Apps lesen die Antwort mit String(…)). Dasselbe gilt für eine wartende Version.
+    from paula import dienst
+    seite, ausliefern = versionen
+    stand, wort = dienst.STAND_DER_APP, dienst.VERSION.split(" · ")[0]
+    assert await seite.evaluate(FRAGE_HELFER_ART, ["laeuft", "kennung"]) == stand
+    assert await seite.evaluate(FRAGE_HELFER_ART, ["laeuft", "version"]) == wort
+    ausliefern("Lamm-Lampe")
+    await seite.evaluate(NACHSEHEN)
+    await warte_bis_wartet(seite)
+    assert await seite.evaluate(FRAGE_HELFER_ART, ["wartet", "kennung"]) == "probe-Lamm-Lampe"
+    antwort = await seite.evaluate(FRAGE_HELFER_ART, ["wartet", "version"])
+    assert antwort == "Lamm-Lampe" and isinstance(antwort, str)
+    # Der Vorrat der wartenden Version heißt nach ihrer Kennung; dort liest die App die Notizen.
+    assert await seite.evaluate("caches.has('paula-probe-Lamm-Lampe')")
+
+
+async def test_hinweis_zeigt_den_satz_der_wartenden_version(versionen):
+    # AC-05, Test 1: GIVEN die laufende App kennt Notiz h, und „Lamm-Lampe“ mit der Notiz h+1 ist ausgeliefert / WHEN
+    # der Hinweis erscheint / THEN zeigt er die Überschrift, genau den Satz der Notiz h+1 (aus dem Vorrat der
+    # wartenden Version, nicht aus den laufenden Texten), „Mehr erfahren“ zugeklappt, keine Punkte, „Später“ und
+    # „Aktualisieren“; der Tipp auf „Aktualisieren“ lädt die neue Version wie bisher.
+    from paula import texte
+    seite, ausliefern = versionen
+    h = hoechste_notiz()
+    alter_satz = texte.KATALOGE["de"].get(f"app.notiz.{h}.satz")
+    notizen = probe_notizen(h, 1)
+    (satz, punkte), = (notizen[h + 1]["de"],)
+    hinweis = await version_wartet(seite, ausliefern, "Lamm-Lampe", notizen)
+    await expect(seite.locator("#neuTitel")).to_have_text("Neue Version verfügbar: Lamm-Lampe")
+    await expect(seite.locator("#neuSatz")).to_have_text(satz)
+    knopf = seite.locator("#neuMehrKnopf")
+    await expect(knopf).to_have_text(N_MEHR)
+    await expect(knopf).to_have_attribute("aria-expanded", "false")
+    await expect(hinweis.locator("button")).to_have_text([N_MEHR, "Später", "Aktualisieren"])
+    await expect(seite.locator("#neuMehr")).to_be_hidden()
+    lage = await seite.evaluate(LAGE_NEU)
+    assert lage == {"titel": "Neue Version verfügbar: Lamm-Lampe", "satz": satz, "kurz": None, "rest": None,
+                    "knopf": [N_MEHR, "false"], "gruppen": None}, lage
+    sichtbar = await hinweis.inner_text()
+    assert sichtbar.count(satz) == 1 and not [p for p in punkte if p in sichtbar], sichtbar
+    assert not alter_satz or alter_satz not in sichtbar, sichtbar
+    assert await seite.locator("#neuTitel").evaluate("e => Number(getComputedStyle(e).fontWeight)") >= 600
+    # Die laufende App selbst kennt die Notiz nicht: Ihre Texte (aus ihrem eigenen Vorrat) enthalten den Satz nicht.
+    assert f"app.notiz.{h + 1}.satz" not in await seite.evaluate("fetch('/api/texte/de').then(a => a.json())")
+    async with seite.expect_navigation():
+        await seite.locator("#neuLaden").click()
+    await neue_version_laeuft(seite, "Lamm-Lampe")
+    await expect(hinweis).to_be_hidden()
+
+
+async def test_mehr_erfahren_klappt_die_punkte_im_hinweis_auf_und_zu(versionen):
+    # AC-06, Test 2: GIVEN der Hinweis mit einer Notiz / WHEN Ida „Mehr erfahren“ tippt / THEN steht der Knopf auf
+    # aria-expanded="true" mit „Weniger“, die zwei Punkte stehen als Liste unter dem Satz (der Satz bleibt, nicht
+    # doppelt), der Fokus bleibt auf dem Knopf; „Weniger“ stellt den Anfangszustand wieder her.
+    seite, ausliefern = versionen
+    h = hoechste_notiz()
+    notizen = probe_notizen(h, 1)
+    satz, punkte = notizen[h + 1]["de"]
+    hinweis = await version_wartet(seite, ausliefern, "Lamm-Lampe", notizen)
+    knopf, mehr = seite.locator("#neuMehrKnopf"), seite.locator("#neuMehr")
+    anfang = {"titel": "Neue Version verfügbar: Lamm-Lampe", "satz": satz, "kurz": None, "rest": None,
+              "knopf": [N_MEHR, "false"], "gruppen": None}
+    await expect(knopf).to_have_text(N_MEHR)
+    assert await seite.evaluate(LAGE_NEU) == anfang
+    assert await knopf.evaluate("k => k.tagName + ' ' + k.type + ' ' + k.getAttribute('aria-controls')") == "BUTTON button neuMehr"
+    # Mit der Tastatur: Der Fokus liegt auf dem Knopf und bleibt dort.
+    await knopf.focus()
+    await seite.keyboard.press("Enter")
+    await expect(knopf).to_have_attribute("aria-expanded", "true")
+    await expect(knopf).to_have_text(N_WENIGER)
+    await expect(mehr).to_be_visible()
+    await expect(mehr.locator("li")).to_have_text(punkte)
+    await expect(seite.locator("#neuSatz")).to_have_text(satz)
+    lage = await seite.evaluate(LAGE_NEU)
+    assert lage["gruppen"] is not None and [g[1] for g in lage["gruppen"]] == [punkte] and lage["kurz"] is None, lage
+    assert (await hinweis.inner_text()).count(satz) == 1
+    oben, unten = await seite.locator("#neuSatz").bounding_box(), await mehr.bounding_box()
+    assert unten["y"] >= oben["y"] + oben["height"] - 1, (oben, unten)
+    assert await seite.evaluate("document.activeElement.id") == "neuMehrKnopf"
+    await expect(hinweis.locator("button")).to_have_text([N_WENIGER, "Später", "Aktualisieren"])
+    await seite.keyboard.press("Enter")
+    await expect(knopf).to_have_attribute("aria-expanded", "false")
+    await expect(mehr).to_be_hidden()
+    assert await seite.evaluate(LAGE_NEU) == anfang
+    assert await seite.evaluate("document.activeElement.id") == "neuMehrKnopf"
+    # Mit dem Finger ebenso, auf und wieder zu.
+    await knopf.click()
+    await expect(knopf).to_have_text(N_WENIGER)
+    await expect(mehr.locator("li")).to_have_text(punkte)
+    await knopf.click()
+    await expect(knopf).to_have_text(N_MEHR)
+    assert await seite.evaluate(LAGE_NEU) == anfang
+
+
+async def test_mehrere_notizen_werden_zusammengefasst_neueste_zuerst(versionen):
+    # AC-07, Test 3: GIVEN die wartende Version bringt die Notizen h+1 bis h+3 / WHEN der Hinweis erscheint / THEN
+    # lautet die Zeile „3 Aktualisierungen auf einmal:“, darunter die drei Sätze, neueste zuerst, ohne „und … weitere“;
+    # aufgeklappt stehen statt der Satzliste drei Gruppen: Satz in fett, darunter seine Punkte; kein Satz doppelt.
+    seite, ausliefern = versionen
+    notizen = probe_notizen(hoechste_notiz(), 3)
+    hinweis = await version_wartet(seite, ausliefern, "Lamm-Lampe", notizen)
+    knopf = seite.locator("#neuMehrKnopf")
+    await expect(seite.locator("#neuSatz")).to_have_text(n_mehrere(3))
+    await expect(seite.locator("#neuKurz li")).to_have_text(saetze(notizen))
+    lage = await seite.evaluate(LAGE_NEU)
+    assert lage == {"titel": "Neue Version verfügbar: Lamm-Lampe", "satz": n_mehrere(3), "kurz": saetze(notizen), "rest": "",
+                    "knopf": [N_MEHR, "false"], "gruppen": None}, lage
+    assert "weitere" not in await hinweis.inner_text()
+    await knopf.click()
+    await expect(knopf).to_have_attribute("aria-expanded", "true")
+    await expect(knopf).to_have_text(N_WENIGER)
+    await expect(seite.locator("#neuKurz")).to_be_hidden()
+    await expect(seite.locator("#neuSatz")).to_have_text(n_mehrere(3))
+    lage = await seite.evaluate(LAGE_NEU)
+    assert lage["kurz"] is None and [g[:2] for g in lage["gruppen"]] == gruppen(notizen), lage
+    assert all(g[2] >= 600 for g in lage["gruppen"]), lage  # der Satz über jeder Gruppe ist fett
+    sichtbar = await hinweis.inner_text()
+    assert [sichtbar.count(s) for s in saetze(notizen)] == [1, 1, 1] and sichtbar.count(n_mehrere(3)) == 1, sichtbar
+    # „Weniger“ zeigt wieder die Satzliste.
+    await knopf.click()
+    await expect(seite.locator("#neuKurz li")).to_have_text(saetze(notizen))
+    await expect(seite.locator("#neuMehr")).to_be_hidden()
+
+
+@NUR_CHROMIUM
+async def test_mehr_als_vier_notizen_zeigen_den_rest_unter_mehr_erfahren(versionen):
+    # AC-08: GIVEN fünf neue Notizen / WHEN der Hinweis erscheint / THEN „5 Aktualisierungen auf einmal:“, genau vier
+    # Sätze (h+5 bis h+2) und „und 1 weitere, unter „Mehr erfahren““; bei sechs „6 …“ und „und 2 weitere, …“;
+    # aufgeklappt stehen alle Gruppen, und die Zeile „und … weitere“ ist weg.
+    seite, ausliefern = versionen
+    h = hoechste_notiz()
+    knopf = seite.locator("#neuMehrKnopf")
+    for wort, anzahl in (("Lamm-Lampe", 5), ("Lamm-Leiter", 6)):
+        notizen = probe_notizen(h, anzahl)
+        hinweis = await version_wartet(seite, ausliefern, wort, notizen)
+        await expect(seite.locator("#neuSatz")).to_have_text(n_mehrere(anzahl))
+        await expect(seite.locator("#neuKurz li")).to_have_text(saetze(notizen)[:4])
+        lage = await seite.evaluate(LAGE_NEU)
+        assert lage["rest"] == n_rest(anzahl - 4) and lage["knopf"] == [N_MEHR, "false"] and lage["gruppen"] is None, lage
+        # Die Zeile steht unter den vier Sätzen.
+        sichtbar = await hinweis.inner_text()
+        assert sichtbar.index(saetze(notizen)[3]) < sichtbar.index(n_rest(anzahl - 4)), sichtbar
+        assert saetze(notizen)[4] not in sichtbar, sichtbar
+        await knopf.click()
+        await expect(knopf).to_have_text(N_WENIGER)
+        lage = await seite.evaluate(LAGE_NEU)
+        assert lage["kurz"] is None and [g[:2] for g in lage["gruppen"]] == gruppen(notizen), lage
+        assert "weitere" not in await hinweis.inner_text()
+        await knopf.click()
+        await expect(knopf).to_have_text(N_MEHR)
+
+
+async def test_hinweis_ohne_neue_notiz_oder_mit_altem_helfer_zeigt_den_standardsatz(versionen):
+    # AC-09, Test 4: GIVEN (a) die wartende Version hat keine neuere Notiz als die laufende, oder (b) sie ist ein
+    # Helfer, der nicht auf `kennung` antwortet (mit neuer Notiz im Katalog) / WHEN der Hinweis erscheint / THEN steht
+    # dort „Kleine Fehlerbehebungen und Verbesserungen.“, ohne „Mehr erfahren“, mit genau „Später“ und „Aktualisieren“.
+    seite, ausliefern = versionen
+    h = hoechste_notiz()
+
+    async def standard(wort):
+        await expect(seite.locator("#neuTitel")).to_have_text("Neue Version verfügbar: " + wort)
+        await expect(seite.locator("#neuSatz")).to_have_text(N_STANDARD)
+        await expect(seite.locator("#neuMehrKnopf")).to_be_hidden()
+        await expect(seite.locator("#neu button")).to_have_text(["Später", "Aktualisieren"])
+        lage = await seite.evaluate(LAGE_NEU)
+        assert lage == {"titel": "Neue Version verfügbar: " + wort, "satz": N_STANDARD, "kurz": None, "rest": None,
+                        "knopf": None, "gruppen": None}, lage
+        assert N_MEHR not in await seite.locator("#neu").inner_text()
+
+    # (a) ohne neue Notiz
+    await version_wartet(seite, ausliefern, "Lamm-Lampe")
+    await standard("Lamm-Lampe")
+    # (b) alter Helfer: Die Notiz liegt in seinem Vorrat, aber er nennt seine Kennung nicht.
+    notizen = probe_notizen(h, 1)
+    await version_wartet(seite, ausliefern, "Lamm-Leiter", notizen, ohne_kennung=True)
+    assert await seite.evaluate(FRAGE_HELFER_ART, ["wartet", "kennung"]) == "keine Antwort"
+    assert await seite.evaluate(FRAGE_HELFER_ART, ["wartet", "version"]) == "Lamm-Leiter"
+    im_vorrat = await seite.evaluate("caches.open('paula-probe-Lamm-Leiter').then(v => v.match('/api/texte/de')).then(a => a.json())")
+    assert im_vorrat[f"app.notiz.{h + 1}.satz"] == notizen[h + 1]["de"][0]
+    await standard("Lamm-Leiter")
+    # Auch nach dem Neuladen der Seite (die Notizen werden neu gelesen) bleibt es beim Standardsatz.
+    await seite.reload()
+    await expect(seite.locator("#neu")).to_be_visible(timeout=15000)
+    await standard("Lamm-Leiter")
+
+
+async def test_hinweis_bei_unlesbarem_vorrat_zeigt_den_standardsatz(versionen):
+    # AC-10: GIVEN die wartende Version bringt eine neue Notiz, aber ihr Vorrat hat `/api/texte/de` nicht mehr / WHEN
+    # die Seite neu geladen wird und der Hinweis wieder erscheint / THEN steht dort der Standardsatz ohne „Mehr
+    # erfahren“, ohne Skriptfehler, und „Aktualisieren“ lädt die neue Version trotzdem.
+    seite, ausliefern = versionen
+    h = hoechste_notiz()
+    notizen = probe_notizen(h, 1)
+    hinweis = await version_wartet(seite, ausliefern, "Lamm-Lampe", notizen)
+    await expect(seite.locator("#neuSatz")).to_have_text(notizen[h + 1]["de"][0])  # Gegenprobe: lesbar zeigt er die Notiz
+    assert await seite.evaluate("caches.open('paula-probe-Lamm-Lampe').then(v => v.delete('/api/texte/de'))") is True
+    skript = []
+    seite.on("pageerror", lambda f: skript.append(str(f)))
+    await seite.reload()
+    await expect(hinweis).to_be_visible(timeout=15000)
+    await expect(seite.locator("#neuTitel")).to_have_text("Neue Version verfügbar: Lamm-Lampe")
+    await expect(seite.locator("#neuSatz")).to_have_text(N_STANDARD)
+    await expect(seite.locator("#neuMehrKnopf")).to_be_hidden()
+    await expect(hinweis.locator("button")).to_have_text(["Später", "Aktualisieren"])
+    # Das Lesen hat keinen weiteren Vorrat angelegt.
+    assert len(await seite.evaluate("caches.keys().then(k => k.filter(n => n.startsWith('paula-')))")) == 2
+    assert skript == []
+    async with seite.expect_navigation():
+        await seite.locator("#neuLaden").click()
+    await neue_version_laeuft(seite, "Lamm-Lampe")
+    assert skript == []
+
+
+@NUR_CHROMIUM
+async def test_laufende_app_ohne_notiznummer_zeigt_alle_notizen_der_wartenden(ohne_notizen, versionen):
+    # AC-11: GIVEN die laufende App hat keine Notiz im Katalog („von“ gilt als 0), und die wartende Version bringt die
+    # Notizen 1 und 2 / WHEN der Hinweis erscheint / THEN zeigt er „2 Aktualisierungen auf einmal:“ mit den Sätzen der
+    # Notizen 2 und 1.
+    seite, ausliefern = versionen
+    assert hoechste_notiz() == 0
+    assert not [s for s in await seite.evaluate("fetch('/api/texte/de').then(a => a.json())") if s.startswith("app.notiz.")]
+    notizen = probe_notizen(0, 2)
+    assert sorted(notizen) == [1, 2]
+    await version_wartet(seite, ausliefern, "Lamm-Lampe", notizen)
+    await expect(seite.locator("#neuSatz")).to_have_text(n_mehrere(2))
+    await expect(seite.locator("#neuKurz li")).to_have_text([notizen[2]["de"][0], notizen[1]["de"][0]])
+    await expect(seite.locator("#neuMehrKnopf")).to_have_text(N_MEHR)
+    await seite.locator("#neuMehrKnopf").click()
+    await expect(seite.locator("#neuMehrKnopf")).to_have_text(N_WENIGER)
+    assert [g[:2] for g in (await seite.evaluate(LAGE_NEU))["gruppen"]] == gruppen(notizen)
+
+
+async def test_aufklappzustand_gehoert_zum_erscheinen_des_hinweises(versionen):
+    # AC-12: GIVEN der Hinweis ist aufgeklappt / WHEN (a) ein Ereignis im leeren Schnellfeld ihn nur neu aufbaut, THEN
+    # bleibt er aufgeklappt; WHEN (c) ein Eintrag geöffnet und geschlossen oder das Schnellfeld angefangen und wieder
+    # geleert wird, THEN ist er dazwischen verborgen und danach zugeklappt wieder da; WHEN (b) „Später“ getippt wird,
+    # THEN ist er verborgen und erscheint nach dem Neuladen zugeklappt.
+    seite, ausliefern = versionen
+    h = hoechste_notiz()
+    notizen = probe_notizen(h, 1)
+    satz, punkte = notizen[h + 1]["de"]
+    hinweis = await version_wartet(seite, ausliefern, "Lamm-Lampe", notizen)
+    knopf, mehr = seite.locator("#neuMehrKnopf"), seite.locator("#neuMehr")
+    feld = seite.locator("#pager .quick").first
+
+    async def aufklappen():
+        await expect(knopf).to_have_attribute("aria-expanded", "false")
+        await knopf.click()
+        await expect(knopf).to_have_attribute("aria-expanded", "true")
+        await expect(mehr.locator("li")).to_have_text(punkte)
+
+    async def zugeklappt_da():
+        await expect(hinweis).to_be_visible(timeout=15000)
+        await expect(seite.locator("#neuSatz")).to_have_text(satz)
+        await expect(knopf).to_have_attribute("aria-expanded", "false")
+        await expect(knopf).to_have_text(N_MEHR)
+        await expect(mehr).to_be_hidden()
+
+    await aufklappen()
+    # (a) Nur neu aufgebaut: Der Zustand bleibt.
+    await feld.dispatch_event("input")
+    await seite.wait_for_timeout(300)
+    await expect(hinweis).to_be_visible()
+    await expect(knopf).to_have_attribute("aria-expanded", "true")
+    await expect(knopf).to_have_text(N_WENIGER)
+    await expect(mehr.locator("li")).to_have_text(punkte)
+    # (c) Offenes Formular: verborgen, danach zugeklappt wieder da.
+    await seite.locator("#pager .card").first.click()
+    await expect(seite.locator("#dlg")).to_be_visible()
+    await expect(hinweis).to_be_hidden()
+    await seite.keyboard.press("Escape")
+    await expect(seite.locator("#dlg")).to_be_hidden()
+    await zugeklappt_da()
+    # (c) Angefangenes Schnellfeld, wieder geleert: ebenso.
+    await aufklappen()
+    await feld.fill("15:00 Kaffee")
+    await expect(hinweis).to_be_hidden()
+    await feld.fill("")
+    await zugeklappt_da()
+    # (b) „Später“: verborgen; nach dem Neuladen zugeklappt wieder da.
+    await aufklappen()
+    await seite.locator("#neuSpaeter").click()
+    await expect(hinweis).to_be_hidden()
+    await seite.reload()
+    await zugeklappt_da()
+    await expect(seite.locator("#neuTitel")).to_have_text("Neue Version verfügbar: Lamm-Lampe")
+
+
+async def test_einstellungen_zeigen_den_satz_der_wartenden_version(versionen):
+    # AC-13: GIVEN eine Version wartet / WHEN Ida die Einstellungen öffnet / THEN steht unter der Statuszeile in
+    # `#versionSatz` derselbe Satz wie im Hinweis, ohne „Mehr erfahren“ und ohne Aufklappen: ohne neue Notiz der
+    # Standardsatz, bei einer Notiz ihr Satz, bei dreien „3 Aktualisierungen auf einmal:“ mit den drei Sätzen; in Ruhe
+    # und bei „Aktuell“ ist die Zeile leer und nicht sichtbar. „Später“ auf dem Plan ändert daran nichts.
+    seite, ausliefern = versionen
+    h = hoechste_notiz()
+    status, knopf = await versionsblock(seite)
+    satz, block = seite.locator("#versionSatz"), seite.locator("#versionBlock")
+    leer = "(document.querySelector('#versionSatz')?.textContent ?? '').trim() === ''"
+
+    async def wartet(wort, text):
+        await expect(status).to_have_text(V_DA + wort, timeout=15000)
+        await expect(knopf).to_have_text(V_LADEN)
+        await expect(satz).to_be_visible()
+        await expect(satz).to_contain_text(text)
+        assert "hint" in (await satz.get_attribute("class")).split()
+        assert await seite.evaluate("!!(document.querySelector('#versionStatus').compareDocumentPosition(document.querySelector('#versionSatz')) & 4)"
+                                    " && document.querySelector('#versionBlock').contains(document.querySelector('#versionSatz'))")
+        # Die Einstellungen klappen nichts auf.
+        await expect(block.locator("button")).to_have_count(1)
+        await expect(block.locator("[aria-expanded]")).to_have_count(0)
+        sichtbar = await block.inner_text()
+        assert N_MEHR not in sichtbar and "weitere" not in sichtbar, sichtbar
+        return sichtbar
+
+    # Ruhe und „Aktuell“: leer und nicht sichtbar.
+    await expect(knopf).to_have_text(V_PRUEFEN)
+    await expect(satz).to_be_hidden()
+    assert await seite.evaluate(leer)
+    await knopf.click()
+    await expect(status).to_have_text(V_AKTUELL, timeout=15000)
+    await expect(satz).to_be_hidden()
+    assert await seite.evaluate(leer)
+    # Ohne neue Notiz: der Standardsatz.
+    ausliefern("Lamm-Lampe")
+    await knopf.click()
+    await wartet("Lamm-Lampe", N_STANDARD)
+    await expect(satz).to_have_text(N_STANDARD)
+    # Eine Notiz: ihr Satz, ohne die Punkte. Die offenen Einstellungen ziehen nach.
+    eine = probe_notizen(h, 1)
+    ausliefern("Lamm-Leiter", notizen=eine)
+    await seite.evaluate(NACHSEHEN)
+    sichtbar = await wartet("Lamm-Leiter", eine[h + 1]["de"][0])
+    await expect(satz).to_have_text(eine[h + 1]["de"][0])
+    assert not [p for p in eine[h + 1]["de"][1] if p in sichtbar], sichtbar
+    await expect(block.locator("li")).to_have_count(0)
+    # Drei Notizen: die Zusammenfassungszeile, darunter die drei Sätze als Liste, neueste zuerst.
+    drei = probe_notizen(h, 3)
+    ausliefern("Lamm-Laterne", notizen=drei)
+    await seite.evaluate(NACHSEHEN)
+    sichtbar = await wartet("Lamm-Laterne", n_mehrere(3))
+    await expect(block.locator("li")).to_have_text(saetze(drei))
+    assert sichtbar.count(n_mehrere(3)) == 1 and [sichtbar.count(s) for s in saetze(drei)] == [1, 1, 1], sichtbar
+    assert sichtbar.index(V_DA + "Lamm-Laterne") < sichtbar.index(n_mehrere(3)) < sichtbar.index(saetze(drei)[0]), sichtbar
+    # Nach „Später“ auf dem Plan steht der Satz weiter in den Einstellungen, derselbe wie im Hinweis.
+    await seite.keyboard.press("Escape")
+    await expect(seite.locator("#dlg")).to_be_hidden()
+    await expect(seite.locator("#neuSatz")).to_have_text(n_mehrere(3))
+    await expect(seite.locator("#neuKurz li")).to_have_text(saetze(drei))
+    await seite.locator("#neuSpaeter").click()
+    await expect(seite.locator("#neu")).to_be_hidden()
+    status, knopf = await versionsblock(seite)
+    await wartet("Lamm-Laterne", n_mehrere(3))
+    await expect(block.locator("li")).to_have_text(saetze(drei))
+
+
+@NUR_CHROMIUM
+async def test_hinweis_zeigt_die_notizen_auf_englisch(versionen, planer):
+    # AC-14: GIVEN Idas Sprache ist Englisch / WHEN der Hinweis erscheint / THEN ohne neue Notiz „Small fixes and
+    # improvements.“; bei drei Notizen „3 updates at once:“, die englischen Sätze neueste zuerst, „More info“ und
+    # aufgeklappt „Less“; bei fünf „and 1 more, under “More info””. Die Notizen stammen aus dem englischen Katalog
+    # der wartenden Version.
+    seite, ausliefern = versionen
+    h = hoechste_notiz()
+    nr = planer.event_zu_schluessel(seite.url.rstrip("/").rsplit("/", 1)[1])
+    ida = next(p["id"] for p in planer.personen(nr) if p["name"] == "Ida")
+    planer.person_aendern(nr, ida, {"sprache": "en"})
+    await seite.reload()
+    await expect(seite.locator("#titel")).to_have_text("Weihnachtstage")
+    await helfer_bereit(seite)
+    await expect(seite.locator("html")).to_have_attribute("lang", "en")
+    knopf, da = seite.locator("#neuMehrKnopf"), "New version available: "
+    # Ohne neue Notiz.
+    await version_wartet(seite, ausliefern, "Lamm-Lampe", da=da)
+    await expect(seite.locator("#neuTitel")).to_have_text(da + "Lamm-Lampe")
+    await expect(seite.locator("#neuSatz")).to_have_text("Small fixes and improvements.")
+    await expect(knopf).to_be_hidden()
+    await expect(seite.locator("#neu button")).to_have_text(["Later", "Update"])
+    # Drei Notizen.
+    drei = probe_notizen(h, 3)
+    hinweis = await version_wartet(seite, ausliefern, "Lamm-Leiter", drei, da=da)
+    await expect(seite.locator("#neuSatz")).to_have_text("3 updates at once:")
+    await expect(seite.locator("#neuKurz li")).to_have_text(saetze(drei, "en"))
+    await expect(knopf).to_have_text("More info")
+    await expect(seite.locator("#neu button")).to_have_text(["More info", "Later", "Update"])
+    await knopf.click()
+    await expect(knopf).to_have_text("Less")
+    lage = await seite.evaluate(LAGE_NEU)
+    assert lage["satz"] == "3 updates at once:" and [g[:2] for g in lage["gruppen"]] == gruppen(drei, "en"), lage
+    sichtbar = await hinweis.inner_text()
+    assert not [s for s in saetze(drei, "de") if s in sichtbar], sichtbar  # nichts aus dem deutschen Katalog
+    await knopf.click()
+    await expect(knopf).to_have_text("More info")
+    # Fünf Notizen.
+    fuenf = probe_notizen(h, 5)
+    await version_wartet(seite, ausliefern, "Lamm-Laterne", fuenf, da=da)
+    await expect(seite.locator("#neuSatz")).to_have_text("5 updates at once:")
+    await expect(seite.locator("#neuKurz li")).to_have_text(saetze(fuenf, "en")[:4])
+    assert (await seite.evaluate(LAGE_NEU))["rest"] == n_rest(1, "en")
+
+
+@NUR_CHROMIUM
+@pytest.mark.parametrize("dunkel", [False, True])
+async def test_aenderungsnotizen_zugaenglich_hell_und_dunkel(versionen, dunkel):
+    # AC-15: GIVEN der Hinweis zugeklappt (eine Notiz), aufgeklappt (mehrere Notizen) und die Einstellungen mit
+    # `#versionSatz`, hell und dunkel, auf Handybreite / WHEN geprüft / THEN trägt der Knopf aria-expanded und
+    # aria-controls auf `#neuMehr`; die Knöpfe sind mindestens 44 px hoch; axe meldet keinen Verstoß gegen
+    # color-contrast und, aufgeklappt, keinen gegen scrollable-region-focusable; die Seite rollt nicht seitlich; im
+    # HTML von `#neu` und `#dlg` steht kein style="…".
+    seite, ausliefern = versionen
+    await seite.emulate_media(color_scheme="dark" if dunkel else "light")
+    h = hoechste_notiz()
+    knopf = seite.locator("#neuMehrKnopf")
+
+    async def pruefen(zustand, auf):
+        await expect(knopf).to_have_attribute("aria-expanded", auf)
+        await expect(knopf).to_have_attribute("aria-controls", "neuMehr")
+        assert await seite.evaluate("!!document.getElementById('neuMehr') && document.querySelector('#neu').contains(document.getElementById('neuMehr'))"), zustand
+        for wer in ("#neuMehrKnopf", "#neuSpaeter", "#neuLaden"):
+            assert (await seite.locator(wer).bounding_box())["height"] >= 44, (zustand, wer)
+        assert await axe(seite, "color-contrast") == [], zustand
+        await kein_seitliches_rollen(seite)
+        assert "style=" not in await seite.evaluate("document.querySelector('#neu').outerHTML"), zustand
+
+    # Zugeklappt, eine Notiz.
+    eine = probe_notizen(h, 1)
+    await version_wartet(seite, ausliefern, "Lamm-Lampe", eine)
+    await expect(seite.locator("#neuSatz")).to_have_text(eine[h + 1]["de"][0])
+    await pruefen("zugeklappt", "false")
+    # Die Einstellungen mit dem Satz.
+    status, _ = await versionsblock(seite)
+    await expect(status).to_have_text(V_DA + "Lamm-Lampe")
+    await expect(seite.locator("#versionSatz")).to_have_text(eine[h + 1]["de"][0])
+    await expect(seite.locator("#versionSatz")).to_be_visible()
+    assert await axe(seite, "color-contrast") == []
+    await kein_seitliches_rollen(seite)
+    assert "style=" not in await seite.inner_html("#dlg")
+    await seite.keyboard.press("Escape")
+    await expect(seite.locator("#dlg")).to_be_hidden()
+    # Aufgeklappt, mehrere Notizen (so viele, dass die Einzelheiten rollen).
+    sechs = probe_notizen(h, 6)
+    await version_wartet(seite, ausliefern, "Lamm-Leiter", sechs)
+    await expect(seite.locator("#neuSatz")).to_have_text(n_mehrere(6))
+    await pruefen("mehrere, zugeklappt", "false")
+    await knopf.click()
+    await expect(knopf).to_have_text(N_WENIGER)
+    await expect(seite.locator("#neuMehr")).to_be_visible()
+    await pruefen("aufgeklappt", "true")
+    assert await axe(seite, "scrollable-region-focusable") == []
+    assert await seite.evaluate("(m => m.scrollHeight > m.clientHeight)(document.querySelector('#neuMehr'))")  # sonst prüfte axe nichts
+
+
+async def test_aufgeklappter_hinweis_ueberdeckt_die_kopfzeile_nie(versionen):
+    # AC-16: GIVEN der Hinweis aufgeklappt mit sechs Notizen / WHEN er in 390 × 844 px und in 390 × 560 px angezeigt
+    # wird / THEN liegt seine Oberkante nicht über der Unterkante der Kopfzeile, seine Unterkante nicht unter dem
+    # Fenster, die Einzelheiten rollen bis zum letzten Punkt, und „Weniger“, „Später“ und „Aktualisieren“ sind
+    # sichtbar und anklickbar.
+    seite, ausliefern = versionen
+    sechs = probe_notizen(hoechste_notiz(), 6)
+    hinweis = await version_wartet(seite, ausliefern, "Lamm-Lampe", sechs)
+    knopf = seite.locator("#neuMehrKnopf")
+    await expect(seite.locator("#neuSatz")).to_have_text(n_mehrere(6))
+    await knopf.click()
+    await expect(knopf).to_have_text(N_WENIGER)
+    for groesse in ((390, 844), (390, 560)):
+        await seite.set_viewport_size({"width": groesse[0], "height": groesse[1]})
+        await seite.wait_for_timeout(300)
+        await expect(hinweis).to_be_visible()
+        await expect(knopf).to_have_attribute("aria-expanded", "true")
+        assert [g[:2] for g in (await seite.evaluate(LAGE_NEU))["gruppen"]] == gruppen(sechs), groesse
+        m = await seite.evaluate(MASSE_NEU)
+        assert m["fenster"] == groesse[1], (groesse, m)
+        assert m["oben"] >= m["kopf"] - 0.5, (groesse, m)      # überdeckt die Kopfzeile nicht
+        assert m["unten"] <= m["fenster"] + 0.5, (groesse, m)  # ragt nicht unter das Fenster
+        assert m["hoehe"][0] > m["hoehe"][1] and m["gerollt"] > 0, (groesse, m)  # die Einzelheiten rollen
+        # Am Ende ist der letzte Punkt ganz zu sehen.
+        assert m["letzter"][0] >= m["mehr"][0] - 1 and m["letzter"][1] <= m["mehr"][1] + 1, (groesse, m)
+        for k in m["knoepfe"]:
+            assert k["oben"] >= m["kopf"] - 0.5 and k["unten"] <= m["fenster"] + 0.5 and k["trifft"], (groesse, k, m)
+        for wer in ("#neuMehrKnopf", "#neuSpaeter", "#neuLaden"):
+            await expect(seite.locator(wer)).to_be_visible()
+        assert (await seite.locator("#neuTitel").bounding_box())["y"] >= m["kopf"] - 0.5, groesse
+    # Im niedrigen Fenster: Ein Tipp auf „Weniger“ klappt zu, „Später“ verbirgt den Hinweis.
+    await knopf.click()
+    await expect(knopf).to_have_attribute("aria-expanded", "false")
+    await expect(seite.locator("#neuMehr")).to_be_hidden()
+    await seite.locator("#neuSpaeter").click()
+    await expect(hinweis).to_be_hidden()
