@@ -842,12 +842,19 @@ async function kalenderWahl() {
   $('#kalListe').innerHTML = stand.arten.map(a => zeile(esc(`${a.emoji} ${a.bezeichnung}`.trim()), `data-kalender-art="${a.id}"`, a.zeigen)).join('')
     + zeile(te('kalender.ohne_art'), 'data-kalender-ohne', stand.ohne_art);
   const ohne = c => 'kalenderOhne' in c.dataset;
-  const setzen = () => dlg.querySelectorAll('#kalListe input').forEach(c => {
-    c.checked = ohne(c) ? stand.ohne_art : !!stand.arten.find(a => String(a.id) === c.dataset.kalenderArt)?.zeigen;
-  });
+  const eins = c => { c.checked = ohne(c) ? stand.ohne_art : !!stand.arten.find(a => String(a.id) === c.dataset.kalenderArt)?.zeigen; };
+  const setzen = () => dlg.querySelectorAll('#kalListe input').forEach(eins);
+  // Die Änderungen gehen nacheinander an den Dienst; erst nach der letzten ausstehenden zeigen alle Haken den
+  // gespeicherten Stand. So überschreibt die Antwort auf einen früheren Haken keinen späteren.
+  let kette = Promise.resolve(), ausstehend = 0;
   dlg.querySelectorAll('#kalListe input').forEach(c => {
-    c.onchange = () => api('PATCH', pfad, ohne(c) ? { ohne_art: c.checked } : { arten: { [c.dataset.kalenderArt]: c.checked } })
-      .then(neu => { stand = neu; }, () => {}).then(setzen); // bei einem Fehler: zurück auf den alten Zustand
+    c.onchange = () => {
+      const daten = ohne(c) ? { ohne_art: c.checked } : { arten: { [c.dataset.kalenderArt]: c.checked } };
+      ausstehend++;
+      kette = kette.then(() => api('PATCH', pfad, daten))
+        .then(neu => { stand = neu; }, () => eins(c)) // bei einem Fehler: nur dieser Haken zurück auf den alten Zustand
+        .then(() => { if (!--ausstehend) setzen(); });
+    };
   });
   $('#kalWahl').hidden = $('#kalWahlHinweis').hidden = false;
 }

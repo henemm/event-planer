@@ -995,6 +995,30 @@ def test_kalender_wahl_eingabefehler_aendern_nichts(fest):
     assert _wahl_zeilen(planer) == [(wer["Ida"], art["Einkauf"], 1)] and _wahl(planer, eid, wer["Ida"])[1] is True
 
 
+def test_kalender_wahl_schluessel_ist_nur_die_nummer_einer_art(fest):
+    # AC-07 (Befund F001): GIVEN ein Schlüssel in `arten`, der keine Nummer einer Art dieses Events ist / WHEN
+    # `kalender_wahl_setzen` ihn bekommt / THEN ist es `eingabe`, wenn er keine ganze Zahl aus den Ziffern 0 bis 9 ist,
+    # und `unbekannt`, wenn es die Zahl als Art nicht gibt, auch bei mehr Ziffern, als Python in eine Zahl umwandelt;
+    # nichts ist gespeichert, auch der gültige Teil nicht.
+    planer, event, wer = fest
+    eid, art = event["id"], _arten(planer, event["id"])
+    nr = str(art["Einkauf"])
+    gut = {str(art["Aufgabe"]): True}
+    for schluessel, code in (("9" * 5000, "unbekannt"), ("9" * 4301, "unbekannt"), ("9" * 30, "unbekannt"), (str(2 ** 63), "unbekannt"),
+                             ("0", "unbekannt"), ("0" * 5000, "unbekannt"),
+                             ("", "eingabe"), (" ", "eingabe"), (nr + ".0", "eingabe"), (" " + nr, "eingabe"), (nr + " ", "eingabe"),
+                             ("+" + nr, "eingabe"), ("-" + nr, "eingabe"), (nr + "\n", "eingabe"), ("1e3", "eingabe"), ("0x1", "eingabe"),
+                             ("1_0", "eingabe"), ("١", "eingabe"), ("１", "eingabe"), ("²", "eingabe"), ("9" * 5000 + "x", "eingabe")):
+        with fehler(code):
+            planer.kalender_wahl_setzen(eid, wer["Ida"], {"arten": {**gut, schluessel: True}, "ohne_art": True})
+        assert _wahl_zeilen(planer) == [] and _wahl(planer, eid, wer["Ida"]) == (VORGABE, False), schluessel[:20]
+    # Ein unlesbarer Wert zählt vor einer unbekannten Nummer, wie bei kurzen Nummern.
+    for unbekannte in ("99999", "9" * 5000):
+        with fehler("eingabe"):
+            planer.kalender_wahl_setzen(eid, wer["Ida"], {"arten": {unbekannte: True, nr: "ja"}})
+    assert _wahl_zeilen(planer) == []
+
+
 def test_kalender_wahl_zaehlt_den_stand_nicht_und_laesst_adressen_und_plan(fest):
     # AC-08, AC-37, AC-33: GIVEN ein Event mit Stand N / WHEN eine Wahl gesetzt oder zurückgenommen wird / THEN ist
     # `stand_nummer` weiter N, `adressen()` liefert jedes Mal dieselben Schlüssel und der Plan ist unverändert.

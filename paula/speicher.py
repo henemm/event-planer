@@ -542,7 +542,11 @@ class Planer:
         for nummer, zeigen in arten.items():
             if not (isinstance(nummer, str) and nummer.isascii() and nummer.isdigit()):
                 raise Fehler("eingabe")
-            wahl[int(nummer)] = _wahr(zeigen)
+            try:
+                art_id = int(nummer)
+            except ValueError:  # mehr Ziffern, als Python in eine Zahl umwandelt: Eine solche Art gibt es nicht
+                art_id = None
+            wahl[art_id] = _wahr(zeigen)
         if set(wahl) - set(vorgabe):
             raise Fehler("unbekannt")
         with self._Schreiben(self, None) as db:

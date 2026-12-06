@@ -2911,6 +2911,62 @@ async def test_kalender_haken_springt_bei_fehler_zurueck(buehne):
     assert not [f for f in seite.fehler if "503" not in f]
 
 
+def kalender_antworten_verzoegern(antworten, sekunden=1.0, scheitert=False):
+    """Routing für `…/kalender`: Die Antwort auf den ersten `PATCH` kommt erst nach `sekunden` bei der Seite an
+    (auf Wunsch als Fehler, ohne den Dienst zu erreichen); alle weiteren gehen sofort durch."""
+    async def weg_nehmen(weg):
+        if weg.request.method != "PATCH":
+            return await weg.continue_()
+        erste = not antworten
+        antworten.append(None)
+        platz = len(antworten) - 1
+        if erste and scheitert:
+            await asyncio.sleep(sekunden)
+            await weg.fulfill(status=503, content_type="application/json", body='{"fehler": "eingabe", "meldung": "Erfundener Fehler."}')
+        else:
+            antwort = await weg.fetch()
+            if erste:
+                await asyncio.sleep(sekunden)
+            await weg.fulfill(response=antwort)
+        antworten[platz] = weg.request.post_data_json
+    return weg_nehmen
+
+
+async def test_kalender_zwei_haken_schnell_nacheinander_bleiben_beide(buehne):
+    # Befund F002 (zu AC-24): GIVEN die Antwort auf den ersten `PATCH` kommt verzögert / WHEN Ida zwei Haken schnell
+    # nacheinander setzt / THEN stehen am Ende beide Haken, und beide sind gespeichert.
+    seite = await buehne["oeffnen"](DESKTOP)
+    antworten = []
+    await seite.route(re.compile(r"/personen/\d+/kalender$"), kalender_antworten_verzoegern(antworten))
+    haken, ohne = await kalender_seite(seite)
+    await seite.locator("#dlg label.sw", has_text="Einkauf").click()
+    await seite.locator("#dlg label.sw", has_text="Aufgabe").click()
+    assert await gesetzt(haken) == [True, True, True, True]  # sofort, vor jeder Antwort
+    einkauf, aufgabe = art_nr(buehne, "Einkauf"), art_nr(buehne, "Aufgabe")
+    await warte_bis(lambda: antworten == [{"arten": {str(einkauf): True}}, {"arten": {str(aufgabe): True}}])
+    await asyncio.sleep(0.3)  # die Seite hat beide Antworten verarbeitet
+    assert await gesetzt(haken) == [True, True, True, True]
+    await expect(ohne).not_to_be_checked()
+    assert wahl_von(buehne) == (["Programm", "Essen", "Einkauf", "Aufgabe"], False)
+    assert not seite.fehler
+
+
+async def test_kalender_fehler_zwischen_zwei_haken_nimmt_nur_den_einen_zurueck(buehne):
+    # Befund F002 mit AC-26: GIVEN der erste `PATCH` scheitert verzögert, der zweite gelingt / WHEN Ida zwei Haken
+    # schnell nacheinander setzt / THEN springt nur der erste zurück; der zweite steht und ist gespeichert.
+    seite = await buehne["oeffnen"](DESKTOP)
+    antworten = []
+    await seite.route(re.compile(r"/personen/\d+/kalender$"), kalender_antworten_verzoegern(antworten, scheitert=True))
+    haken, ohne = await kalender_seite(seite)
+    await seite.locator("#dlg label.sw", has_text="Einkauf").click()
+    await seite.locator("#dlg label.sw", has_text="Aufgabe").click()
+    await warte_bis(lambda: len(antworten) == 2 and None not in antworten)
+    await asyncio.sleep(0.3)
+    assert await gesetzt(haken) == [True, True, False, True]
+    assert wahl_von(buehne) == (["Programm", "Essen", "Aufgabe"], False) and abweichungen(buehne["planer"]) == 1
+    assert not [f for f in seite.fehler if "503" not in f]
+
+
 async def test_kalender_wahl_bleibt_und_jede_person_hat_ihre(buehne):
     # AC-27: GIVEN Ida hat Einkauf und „Einträge ohne Art“ gesetzt / WHEN die Seite geschlossen und neu geöffnet wird
     # (auch nach Neuladen der App) / THEN stehen die Haken wie gespeichert; Karl sieht auf seinem Gerät seine Vorgabe.

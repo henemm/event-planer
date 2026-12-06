@@ -609,6 +609,25 @@ async def test_kalender_wahl_aendern(fest, planer):
     assert _kurz(await (await dienst.get(f"{pfad}/personen/{karl}/kalender")).json()) == (VORGABE, False)
 
 
+async def test_kalender_wahl_aendern_mit_unmoeglicher_nummer_ist_ein_eingabefehler(fest, planer):
+    # AC-17 mit AC-07 (Befund F001): GIVEN eine Person / WHEN `PATCH` einen Schlüssel schickt, der keine Nummer einer
+    # Art dieses Events ist (auch 5000 Ziffern) / THEN kommt 400 bzw. 404 mit `fehler` und `meldung`, nie 500, und
+    # nichts ist gespeichert.
+    dienst, pfad, stand = fest
+    ida = stand["personen"][0]["id"]
+    einkauf, aufgabe = stand["arten"][2]["id"], stand["arten"][3]["id"]
+    ziel = f"{pfad}/personen/{ida}/kalender"
+    vorher = await (await dienst.get(ziel)).json()
+    meldung = {"eingabe": "Die Angaben konnten nicht gelesen werden.", "unbekannt": "Das gibt es nicht (mehr)."}
+    for schluessel, status, code in (("9" * 5000, 404, "unbekannt"), ("9" * 4301, 404, "unbekannt"), (str(2 ** 63), 404, "unbekannt"),
+                                     ("", 400, "eingabe"), (f"{einkauf}.0", 400, "eingabe"), (f" {einkauf}", 400, "eingabe"),
+                                     (f"+{einkauf}", 400, "eingabe"), ("١", 400, "eingabe")):
+        antwort = await dienst.patch(ziel, json={"arten": {str(aufgabe): True, schluessel: True}, "ohne_art": True})
+        assert antwort.status == status, schluessel[:20]
+        assert await antwort.json() == {"fehler": code, "meldung": meldung[code]}, schluessel[:20]
+        assert _abweichungen(planer) == [] and await (await dienst.get(ziel)).json() == vorher
+
+
 async def test_kalender_wahl_laesst_stand_plan_erinnerungen_und_adressen(fest, planer):
     # AC-08, AC-33, AC-37: GIVEN ein Event mit Stand N / WHEN eine Wahl gesetzt oder zurückgenommen wird / THEN
     # antwortet `GET /api/e/<s>?seit=N` mit 304, der Plan (Einträge, `zuletzt`, Erinnerungs-Schalter) ist unverändert,
