@@ -35,6 +35,7 @@ ANGABEN = {
     "schnelleingabe": _JA_NEIN, "feld": _TEXT, "auf_karte": _JA_NEIN, "erinnerung_eintrag": _JA_NEIN,
     "erinnerung_frist": _JA_NEIN, "event": _ZAHL, "erster_tag": _TEXT, "letzter_tag": _TEXT, "personen": _NAMEN,
     "in_event": {"type": ["integer", "string"]}, "adresse": _TEXT, "anleger": _TEXT, "email": _TEXT,
+    "kalender_zeigen": _NAMEN, "kalender_ausblenden": _NAMEN,
 }
 _EINTRAG = ["titel", "tag", "uhrzeit", "dauer", "tageszeit", "frist", "zustaendig", "alle", "art", "emoji", "ort",
             "notiz", "unterpunkte", "zusatz"]
@@ -59,7 +60,8 @@ WERKZEUGE = (
     ("feld_anlegen", ["bezeichnung", "auf_karte"], ["bezeichnung"], "aendern"),
     ("feld_aendern", ["feld", "bezeichnung", "auf_karte"], ["feld"], "aendern"),
     ("feld_loeschen", ["feld"], ["feld"], "loeschen"),
-    ("einstellungen", ["name", "sprache", "erinnerung_eintrag", "erinnerung_frist", "emoji"], [], "aendern"),
+    ("einstellungen", ["name", "sprache", "erinnerung_eintrag", "erinnerung_frist", "emoji", "kalender_zeigen",
+                       "kalender_ausblenden"], [], "aendern"),
     ("meine_events", [], [], "lesen"),
     ("mein_event_anlegen", ["titel", "erster_tag", "letzter_tag", "personen", "email"], ["titel", "erster_tag", "letzter_tag"], "aendern"),
     ("mein_event_aendern", ["titel", "erster_tag", "letzter_tag", "email"], [], "aendern"),
@@ -571,14 +573,53 @@ def _feld_loeschen(z, a):
     return z.t("aus.geloescht", was=feld["bezeichnung"])
 
 
+def _kalender_daten(z, a: dict) -> dict | None:
+    """Die Angaben `kalender_zeigen` und `kalender_ausblenden` (Bezeichnungen) in der Form von `kalender_wahl_setzen`.
+
+    Das Wort für „ohne Art“ (beider Sprachen) meint Einträge ohne Art; eine Art, die wirklich so heißt, hat Vorrang.
+    Hier wird nur geprüft: unbekannte Bezeichnung oder dieselbe in beiden Listen ist ein Fehler. Ohne Angaben: nichts.
+    """
+    listen = [(a.pop(angabe), zeigen) for angabe, zeigen in (("kalender_zeigen", True), ("kalender_ausblenden", False)) if angabe in a]
+    if any(not isinstance(liste, list) or not all(isinstance(n, str) for n in liste) for liste, _ in listen):
+        raise Fehler("eingabe")
+    arten, wahl = z.planer.arten(z.event_id), {}
+    for liste, zeigen in listen:
+        for bezeichnung in liste:
+            try:
+                ziel = str(_finden(arten, "bezeichnung", bezeichnung, "art_unbekannt")["id"])
+            except Fehler:
+                if bezeichnung.strip().casefold() not in {_k(s, "kalender.ohne_art").casefold() for s in texte.KATALOGE}:
+                    raise
+                ziel = None  # Einträge ohne Art
+            if wahl.setdefault(ziel, zeigen) != zeigen:
+                raise Fehler("eingabe")
+    if not wahl:
+        return None
+    ohne = {"ohne_art": wahl.pop(None)} if None in wahl else {}
+    return {"arten": wahl, **ohne}
+
+
+def _kalender_text(z: Zugang, wahl: dict, zeigen: bool) -> str:
+    """Was im Kalender-Abo erscheint (oder nicht): Bezeichnungen der Arten, am Ende „Einträge ohne Art“."""
+    namen = [a["bezeichnung"] for a in wahl["arten"] if a["zeigen"] == zeigen]
+    if wahl["ohne_art"] == zeigen:
+        namen.append(z.t("aus.kalender_ohne_art"))
+    return ", ".join(namen) or z.t("aus.kalender_keine")
+
+
 def _einstellungen(z, a):
+    kalender_wahl = _kalender_daten(z, a)  # zuerst prüfen: Bei einem Fehler ändert der Aufruf nichts
     if a:
         z.sprache = z.planer.person_aendern(z.event_id, z.person_id, a)["sprache"]
+    if kalender_wahl:
+        z.planer.kalender_wahl_setzen(z.event_id, z.person_id, kalender_wahl)
     person = z.planer.person_lesen(z.event_id, z.person_id)
+    wahl = z.planer.kalender_wahl(z.event_id, z.person_id)
     schluessel = z.planer.adressen(z.event_id, z.person_id)
     kalender, alle = (f"{z.wurzel}/kalender/{schluessel[s]}" for s in ("kalender", "kalender_alle"))
     return z.t("aus.einstellungen", name=person["name"], sprache=z.t("sprache." + person["sprache"]),
                eintrag=_ja_nein(z, person["erinnerung_eintrag"]), frist=_ja_nein(z, person["erinnerung_frist"]),
+               zeigt=_kalender_text(z, wahl, True), fehlt=_kalender_text(z, wahl, False),
                alles=kalender + "/alles.ics", meins=kalender + "/meins.ics",
                alle_alles=alle + "/alles.ics", alle_meins=alle + "/meins.ics")
 

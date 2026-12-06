@@ -818,17 +818,38 @@ async function adresseZeigen(seite, welche) {
 
 function kalender() {
   offen = { art: 'kalender' };
-  const arten = plan.arten.filter(a => a.im_kalender).map(a => a.bezeichnung);
-  const hinweis = arten.length ? t('kalender.hinweis', { arten: new Intl.ListFormat(sprache, { type: 'conjunction' }).format(arten) }) : t('kalender.hinweis.ohne');
-  oeffnen(t('kalender'), `<p class="hint" id="kalHinweis">${esc(hinweis)}</p>
+  oeffnen(t('kalender'), `<p class="hint" id="kalHinweis">${te('kalender.hinweis')}</p>
    <div class="opts">${wahl('umfang', 'kalender', t('kalender.dieses'), true)}${wahl('umfang', 'kalender_alle', t('kalender.alle'), false)}</div>
-   <div class="opts">${wahl('abo', 'alles', t('kalender.alles'), true)}${wahl('abo', 'meins', t('kalender.meins'), false)}</div>${adressFeld()}${zurueck()}`);
+   <div class="opts">${wahl('abo', 'alles', t('kalender.alles'), true)}${wahl('abo', 'meins', t('kalender.meins'), false)}</div>
+   <div class="fld" id="kalWahl" hidden><span class="lb">${te('kalender.liste')}</span><div id="kalListe"></div></div>
+   <p class="hint" id="kalWahlHinweis" hidden>${te('kalender.wahl.hinweis')}</p>${adressFeld()}${zurueck()}`);
   const gewaehlt = name => dlg.querySelector(`[name=${name}]:checked`).value;
   adresseZeigen('kalender', () => `${gewaehlt('umfang')}_${gewaehlt('abo')}`).then(setzen => {
     if (setzen) dlg.querySelectorAll('.opt input').forEach(k => {
-      k.onchange = () => { $('#kalHinweis').textContent = gewaehlt('umfang') === 'kalender' ? hinweis : t('kalender.alle.hinweis'); setzen(); };
+      k.onchange = () => { $('#kalHinweis').textContent = gewaehlt('umfang') === 'kalender' ? t('kalender.hinweis') : t('kalender.alle.hinweis'); setzen(); };
     });
   });
+  kalenderWahl();
+}
+
+/** Welche Arten dieses Events im eigenen Kalender-Abo erscheinen: ein Haken je Art und einer für alles, was keine Art hat.
+ *  Jede Änderung gilt sofort (wie bei den Erinnerungen); scheitert schon das Laden, bleibt die Seite beim Adressfeld. */
+async function kalenderWahl() {
+  const pfad = `/personen/${st.ich}/kalender`;
+  let stand = await api('GET', pfad, undefined, true).catch(() => null);
+  if (!stand || offen?.art !== 'kalender' || !$('#kalListe')) return;
+  const zeile = (name, merkmal, an) => `<label class="sw"><span>${name}</span><input type="checkbox" ${merkmal}${an ? ' checked' : ''}></label>`;
+  $('#kalListe').innerHTML = stand.arten.map(a => zeile(esc(`${a.emoji} ${a.bezeichnung}`.trim()), `data-kalender-art="${a.id}"`, a.zeigen)).join('')
+    + zeile(te('kalender.ohne_art'), 'data-kalender-ohne', stand.ohne_art);
+  const ohne = c => 'kalenderOhne' in c.dataset;
+  const setzen = () => dlg.querySelectorAll('#kalListe input').forEach(c => {
+    c.checked = ohne(c) ? stand.ohne_art : !!stand.arten.find(a => String(a.id) === c.dataset.kalenderArt)?.zeigen;
+  });
+  dlg.querySelectorAll('#kalListe input').forEach(c => {
+    c.onchange = () => api('PATCH', pfad, ohne(c) ? { ohne_art: c.checked } : { arten: { [c.dataset.kalenderArt]: c.checked } })
+      .then(neu => { stand = neu; }, () => {}).then(setzen); // bei einem Fehler: zurück auf den alten Zustand
+  });
+  $('#kalWahl').hidden = $('#kalWahlHinweis').hidden = false;
 }
 
 function claude() {

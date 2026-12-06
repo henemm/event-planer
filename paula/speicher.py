@@ -100,6 +100,16 @@ SCHEMA = (
         am TEXT NOT NULL, art TEXT NOT NULL, angaben TEXT NOT NULL DEFAULT '[]');
     CREATE INDEX aenderungen_eintrag ON aenderungen(eintrag_id, id);
     """,
+    # Stufe 6 (Kalender-Arten je Person): Welche Arten im Kalender-Abo einer Person erscheinen. Gespeichert wird nur,
+    # wo sie von der Vorgabe des Events (arten.im_kalender) abweicht; ohne Zeile folgt sie der Vorgabe. Dazu je Person,
+    # ob Einträge ohne Art erscheinen (Vorgabe: nein). Der Bestand bekommt keine Zeilen: Alle Abos bleiben, wie sie sind.
+    """
+    CREATE TABLE kalender_wahl (
+        person_id INTEGER NOT NULL REFERENCES personen(id) ON DELETE CASCADE,
+        art_id INTEGER NOT NULL REFERENCES arten(id) ON DELETE CASCADE,
+        zeigen INTEGER NOT NULL, PRIMARY KEY (person_id, art_id));
+    ALTER TABLE personen ADD COLUMN kalender_ohne_art INTEGER NOT NULL DEFAULT 0;
+    """,
 )
 
 FARBEN = 8  # Anzahl der Farben für Personen-Kreise (Klassen .f0 bis .f7 in app.css)
@@ -502,6 +512,49 @@ class Planer:
         with self._Schreiben(self, event_id) as db:
             db.execute("DELETE FROM personen WHERE id = ?", (person_id,))
             self._aufraeumen(db)
+
+    # ---- Kalender-Abo: Arten je Person ------------------------------------------------------------------------
+
+    def kalender_wahl(self, event_id: int, person_id: int) -> dict:
+        """Welche Arten im Kalender-Abo dieser Person erscheinen: ihre eigene Wahl, sonst die Vorgabe des Events."""
+        ohne = self._eins("SELECT kalender_ohne_art FROM personen WHERE event_id = ? AND id = ?", event_id, person_id)[0]
+        eigene = {z["art_id"]: bool(z["zeigen"]) for z in
+                  self.db.execute("SELECT art_id, zeigen FROM kalender_wahl WHERE person_id = ?", (person_id,))}
+        return {"arten": [{"id": a["id"], "bezeichnung": a["bezeichnung"], "emoji": a["emoji"],
+                           "zeigen": eigene.get(a["id"], a["im_kalender"]), "vorgabe": a["im_kalender"]}
+                          for a in self.arten(event_id)],
+                "ohne_art": bool(ohne)}
+
+    def kalender_wahl_setzen(self, event_id: int, person_id: int, daten: dict) -> dict:
+        """Setzt die Wahl für einzelne Arten (`arten`: Nummer → wahr/falsch) und für Einträge ohne Art (`ohne_art`).
+
+        Gespeichert wird nur die Abweichung von der Vorgabe des Events; ein Wert gleich der Vorgabe nimmt sie zurück.
+        Die Wahl ist persönlich: Der Stand des Events zählt nicht weiter.
+        """
+        daten = _nur(daten, {"arten", "ohne_art"})
+        self.person_lesen(event_id, person_id)
+        arten = daten.get("arten", {})
+        if not isinstance(arten, dict):
+            raise Fehler("eingabe")
+        ohne = _wahr(daten["ohne_art"]) if "ohne_art" in daten else None
+        vorgabe = {a["id"]: a["im_kalender"] for a in self.arten(event_id)}
+        wahl = {}
+        for nummer, zeigen in arten.items():
+            if not (isinstance(nummer, str) and nummer.isascii() and nummer.isdigit()):
+                raise Fehler("eingabe")
+            wahl[int(nummer)] = _wahr(zeigen)
+        if set(wahl) - set(vorgabe):
+            raise Fehler("unbekannt")
+        with self._Schreiben(self, None) as db:
+            for art_id, zeigen in wahl.items():
+                if bool(zeigen) == vorgabe[art_id]:
+                    db.execute("DELETE FROM kalender_wahl WHERE person_id = ? AND art_id = ?", (person_id, art_id))
+                else:
+                    db.execute("INSERT OR REPLACE INTO kalender_wahl (person_id, art_id, zeigen) VALUES (?,?,?)",
+                               (person_id, art_id, zeigen))
+            if ohne is not None:
+                db.execute("UPDATE personen SET kalender_ohne_art = ? WHERE id = ?", (ohne, person_id))
+        return self.kalender_wahl(event_id, person_id)
 
     # ---- Geräte für Erinnerungen ------------------------------------------------------------------------------
 

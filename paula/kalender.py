@@ -76,13 +76,15 @@ def _eintraege(planer: Planer, event_id: int, person_id: int, nur_meins: bool, s
         return texte.text(sprache, schluessel, **angaben)
 
     arten = {a["id"]: a for a in planer.arten(event_id)}
+    wahl = planer.kalender_wahl(event_id, person_id)
+    zeigen = {a["id"] for a in wahl["arten"] if a["zeigen"]}
     namen = {p["id"]: p["name"] for p in planer.personen(event_id)}
     felder = planer.felder(event_id)
     zeilen = []
     for e in planer.eintraege(event_id):
         art = arten.get(e["art"])
-        if not art or not art["im_kalender"]:
-            continue  # nur Arten, die für den Kalender freigegeben sind; ein Eintrag ohne Art ist es nicht
+        if not (art["id"] in zeigen if art else wahl["ohne_art"]):
+            continue  # nur, was diese Person für ihren Kalender gewählt hat (ohne eigene Wahl: die Vorgabe des Events)
         if nur_meins and not _gehoert_mir(e, person_id):
             continue
         titel = e["titel"]
@@ -100,7 +102,7 @@ def _eintraege(planer: Planer, event_id: int, person_id: int, nur_meins: bool, s
             tag, beginn, ende = e["tag"], None, None
             if e["zeit"]["wert"] != "irgendwann":
                 titel = t("kalender.titel.tageszeit", titel=titel, tageszeit=t("tageszeit." + e["zeit"]["wert"]))
-        emoji = e["emoji"] or art["emoji"]
+        emoji = e["emoji"] or (art["emoji"] if art else "")
         if emoji:
             titel = f"{emoji} {titel}"
         if e["erledigt"]:
