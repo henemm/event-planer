@@ -1,0 +1,101 @@
+.FFF...F                                                                 [100%]
+=================================== FAILURES ===================================
+__________ test_abgelegte_app_bittet_um_dauerhaften_speicher[als_app] __________
+
+buehne = {'event': {'id': 1, 'schluessel': '2O-AqTqdpxv0nwhdwvxTbA', 'titel': 'Weihnachtstage', 'erster_tag': '2026-12-23', ......personen': {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4}, 'heute': '2026-12-24', 'felder': {'kosten': 1, 'bringt': 2}, ...}
+fall = 'als_app'
+
+    @pytest.mark.parametrize("fall", list(BITTE_UM_SPEICHER))
+    async def test_abgelegte_app_bittet_um_dauerhaften_speicher(buehne, fall):
+        als_app, skript, erwartet = BITTE_UM_SPEICHER[fall]
+        seite = await buehne["oeffnen"](HANDY)
+        await expect(seite.locator("#titel")).to_have_text("Weihnachtstage")
+        # GIVEN dasselbe Gerät öffnet Paula als abgelegte App oder im Browser-Tab / WHEN die App startet
+        for vorweg in ([ALS_APP] if als_app else []) + [skript]:
+            await seite.context.add_init_script(vorweg)
+        await seite.reload()
+        await expect(seite.locator("#titel")).to_have_text("Weihnachtstage")
+        await expect(seite.locator("#pager .card", has_text="Kartoffelsalat vorbereiten")).to_be_visible()
+        assert await seite.evaluate("matchMedia('(display-mode: standalone)').matches") is als_app  # der Aufbau stimmt
+        # THEN geht als App genau eine Bitte an den Browser, im Tab keine, auch nicht beim späteren Nachfragen.
+        await neu_geladen(seite)
+        if erwartet is None:
+            assert await seite.evaluate("navigator.storage === undefined")
+        else:
+>           assert await seite.evaluate("window.__bitten") == erwartet
+E           assert 0 == 1
+
+tests/test_oberflaeche.py:1127: AssertionError
+_____ test_abgelegte_app_bittet_um_dauerhaften_speicher[browser_lehnt_ab] ______
+
+buehne = {'event': {'id': 1, 'schluessel': '79EJyKv1Wcn2aRdXCDBOzA', 'titel': 'Weihnachtstage', 'erster_tag': '2026-12-23', ......personen': {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4}, 'heute': '2026-12-24', 'felder': {'kosten': 1, 'bringt': 2}, ...}
+fall = 'browser_lehnt_ab'
+
+    @pytest.mark.parametrize("fall", list(BITTE_UM_SPEICHER))
+    async def test_abgelegte_app_bittet_um_dauerhaften_speicher(buehne, fall):
+        als_app, skript, erwartet = BITTE_UM_SPEICHER[fall]
+        seite = await buehne["oeffnen"](HANDY)
+        await expect(seite.locator("#titel")).to_have_text("Weihnachtstage")
+        # GIVEN dasselbe Gerät öffnet Paula als abgelegte App oder im Browser-Tab / WHEN die App startet
+        for vorweg in ([ALS_APP] if als_app else []) + [skript]:
+            await seite.context.add_init_script(vorweg)
+        await seite.reload()
+        await expect(seite.locator("#titel")).to_have_text("Weihnachtstage")
+        await expect(seite.locator("#pager .card", has_text="Kartoffelsalat vorbereiten")).to_be_visible()
+        assert await seite.evaluate("matchMedia('(display-mode: standalone)').matches") is als_app  # der Aufbau stimmt
+        # THEN geht als App genau eine Bitte an den Browser, im Tab keine, auch nicht beim späteren Nachfragen.
+        await neu_geladen(seite)
+        if erwartet is None:
+            assert await seite.evaluate("navigator.storage === undefined")
+        else:
+>           assert await seite.evaluate("window.__bitten") == erwartet
+E           assert 0 == 1
+
+tests/test_oberflaeche.py:1127: AssertionError
+_______ test_abgelegte_app_bittet_um_dauerhaften_speicher[persist_wirft] _______
+
+buehne = {'event': {'id': 1, 'schluessel': '23chdIbOviKVjpCm6aTqMg', 'titel': 'Weihnachtstage', 'erster_tag': '2026-12-23', ......personen': {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4}, 'heute': '2026-12-24', 'felder': {'kosten': 1, 'bringt': 2}, ...}
+fall = 'persist_wirft'
+
+    @pytest.mark.parametrize("fall", list(BITTE_UM_SPEICHER))
+    async def test_abgelegte_app_bittet_um_dauerhaften_speicher(buehne, fall):
+        als_app, skript, erwartet = BITTE_UM_SPEICHER[fall]
+        seite = await buehne["oeffnen"](HANDY)
+        await expect(seite.locator("#titel")).to_have_text("Weihnachtstage")
+        # GIVEN dasselbe Gerät öffnet Paula als abgelegte App oder im Browser-Tab / WHEN die App startet
+        for vorweg in ([ALS_APP] if als_app else []) + [skript]:
+            await seite.context.add_init_script(vorweg)
+        await seite.reload()
+        await expect(seite.locator("#titel")).to_have_text("Weihnachtstage")
+        await expect(seite.locator("#pager .card", has_text="Kartoffelsalat vorbereiten")).to_be_visible()
+        assert await seite.evaluate("matchMedia('(display-mode: standalone)').matches") is als_app  # der Aufbau stimmt
+        # THEN geht als App genau eine Bitte an den Browser, im Tab keine, auch nicht beim späteren Nachfragen.
+        await neu_geladen(seite)
+        if erwartet is None:
+            assert await seite.evaluate("navigator.storage === undefined")
+        else:
+>           assert await seite.evaluate("window.__bitten") == erwartet
+E           assert 0 == 1
+
+tests/test_oberflaeche.py:1127: AssertionError
+_______________ test_wortlaut_der_notiz_zum_dauerhaften_speicher _______________
+
+    def test_wortlaut_der_notiz_zum_dauerhaften_speicher():
+        # GIVEN die Kataloge und tests/notizen_stand.json / WHEN sie geprüft werden / THEN hat Notiz 3 in beiden Sprachen
+        # den Wortlaut der Mini-Spec (ein Satz, ein Punkt, einzeilig, ohne { und }), die Notiznummern laufen lückenlos ab
+        # 1, Notiz 1 und 2 sind unverändert, und ihre Stände stehen vor dem Stand dieser Auslieferung mit dem Wert 3.
+        de, en = texte.KATALOGE["de"], texte.KATALOGE["en"]
+        for schluessel, (deutsch, englisch) in DRITTE_NOTIZ.items():
+>           assert de.get(schluessel) == deutsch, schluessel
+E           AssertionError: app.notiz.3.satz
+E           assert None == 'Als App abgelegt, bittet Paula dein Gerät jetzt, ihre Daten nicht wegzuräumen.'
+E            +  where None = <built-in method get of dict object at 0x10a06c680>('app.notiz.3.satz')
+E            +    where <built-in method get of dict object at 0x10a06c680> = {'art.programm': 'Programm', 'art.essen': 'Essen', 'art.einkauf': 'Einkauf', 'art.aufgabe': 'Aufgabe', ...}.get
+
+tests/test_auslieferung.py:858: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_oberflaeche.py::test_abgelegte_app_bittet_um_dauerhaften_speicher[als_app]
+FAILED tests/test_oberflaeche.py::test_abgelegte_app_bittet_um_dauerhaften_speicher[browser_lehnt_ab]
+FAILED tests/test_oberflaeche.py::test_abgelegte_app_bittet_um_dauerhaften_speicher[persist_wirft]
+FAILED tests/test_auslieferung.py::test_wortlaut_der_notiz_zum_dauerhaften_speicher
+4 failed, 4 passed, 248 deselected in 11.69s
