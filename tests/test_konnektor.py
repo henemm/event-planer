@@ -442,3 +442,25 @@ async def test_email_beim_anlegen_ist_freiwillig_und_bleibt_verborgen(ida, plane
     werkzeuge = {w["name"]: w for w in (await ida.frage("tools/list"))["result"]["tools"]}
     assert "email" in werkzeuge["event_anlegen"]["inputSchema"]["properties"] and "email" not in werkzeuge["event_anlegen"]["inputSchema"]["required"]
     assert "event" in werkzeuge["plan_lesen"]["inputSchema"]["properties"] and "event" not in werkzeuge["meine_events"]["inputSchema"]["properties"]
+
+
+# ---- Emoji: leer oder genau eines (Nachtrag 11) --------------------------------------------------------------------
+
+async def test_emoji_wird_geprueft(ida, planer, fest):
+    # GIVEN der Konnektor / WHEN ein Eintrag oder eine Art genau ein Emoji bekommt / THEN wird es gespeichert.
+    await ida.ruf("eintrag_anlegen", titel="Flagge hissen", tag=T2, emoji="🇦🇹")
+    assert fest["eintrag"]("Flagge hissen")["emoji"] == "🇦🇹"
+    await ida.ruf("art_anlegen", bezeichnung="Ausflug", emoji="🏔️")
+    assert next(a for a in planer.arten(fest["nr"]) if a["bezeichnung"] == "Ausflug")["emoji"] == "🏔️"
+    # WHEN Text oder mehrere Emojis kommen / THEN lehnt er mit der Meldung aus dem Katalog ab und ändert nichts.
+    meldung = texte.text("de", "fehler.emoji")
+    assert meldung in await ida.ruf("eintrag_anlegen", fehler=True, titel="Zwei Emojis", tag=T2, emoji="🎉🎉")
+    assert meldung in await ida.ruf("eintrag_aendern", fehler=True, nummer=fest["eintrag"]("Flagge hissen")["id"], emoji="x")
+    assert meldung in await ida.ruf("art_anlegen", fehler=True, bezeichnung="Deko", emoji="ab")
+    assert meldung in await ida.ruf("art_aendern", fehler=True, art="Ausflug", emoji="🎉x")
+    assert fest["eintrag"]("Flagge hissen")["emoji"] == "🇦🇹"
+    assert not any(e["titel"] == "Zwei Emojis" for e in planer.eintraege(fest["nr"]))
+    assert not any(a["bezeichnung"] == "Deko" for a in planer.arten(fest["nr"]))
+    # THEN sagt die Beschreibung der Angabe in beiden Sprachen, dass genau ein Emoji erwartet wird.
+    assert "genau ein Emoji" in texte.text("de", "konnektor.angabe.emoji.text")
+    assert "exactly one emoji" in texte.text("en", "konnektor.angabe.emoji.text")

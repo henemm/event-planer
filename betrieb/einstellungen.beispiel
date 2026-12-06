@@ -11,10 +11,11 @@ PAULA_PORT=8717
 PAULA_ADRESSE=https://paula.example.org
 
 # Admin-Schlüssel: Zugang zur Seite <ADRESSE>/admin und zum Admin-Konnektor <ADRESSE>/mcp/<Schlüssel>.
-# Lang und zufällig, weil er in einer Adresse steht. Erzeugen: python3 -c "import secrets; print(secrets.token_urlsafe(32))"
+# Lang und zufällig, weil er in einer Adresse steht. Die Zeile leer lassen: den Wert trägt
+# <PYTHON> -m paula schluessel <ORDNER>/einstellungen.env ein, ohne ihn anzuzeigen.
 PAULA_BETREIBER_SCHLUESSEL=
 
-# Mitteilungen (Erinnerungen). Schlüssel einmal erzeugen mit: <PYTHON> -m paula push-schluessel
+# Mitteilungen (Erinnerungen). Die Zeile leer lassen: den Schlüssel trägt derselbe Befehl (schluessel) einmal ein.
 # Danach nie mehr wechseln, sonst verlieren alle Geräte ihre Erinnerungen. Kontakt: mailto:… oder https://…
 PAULA_PUSH_SCHLUESSEL=
 PAULA_PUSH_KONTAKT=mailto:admin@example.org
@@ -27,3 +28,9 @@ PAULA_SMTP_PORT=587
 PAULA_SMTP_BENUTZER=
 PAULA_SMTP_PASSWORT=
 PAULA_ABSENDER=paula@example.org
+# Antworten auf die Mails gehen an diese Adresse (Kopf Reply-To). Leer: kein solcher Kopf, Antworten gehen an den Absender.
+PAULA_ANTWORT_AN=
+
+# Überwachung der Sicherung: Adresse (https://…), die nach jeder gelungenen Sicherung einmal aufgerufen wird, etwa ein
+# Heartbeat des Überwachungsdienstes. Scheitert die Sicherung, bleibt der Aufruf aus. Leer: keine Meldung.
+PAULA_SICHERUNG_MELDEN=

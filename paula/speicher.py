@@ -559,7 +559,7 @@ class Planer:
                 "INSERT INTO arten (event_id, bezeichnung, emoji, im_kalender, position) VALUES (?,?,?,?,?)",
                 (
                     event_id, self._bezeichnung(db, "arten", event_id, daten.get("bezeichnung")),
-                    regeln.text_lesen(daten.get("emoji"), 16, "eingabe"), _wahr(daten.get("im_kalender", True)),
+                    regeln.emoji_lesen(daten.get("emoji")), _wahr(daten.get("im_kalender", True)),
                     self._naechste_position(db, "arten", event_id),
                 ),
             ).lastrowid
@@ -567,12 +567,12 @@ class Planer:
 
     def art_aendern(self, event_id: int, art_id: int, daten: dict) -> dict:
         daten = _nur(daten, {"bezeichnung", "emoji", "im_kalender"})
-        self.art_lesen(event_id, art_id)
+        bisher = self.art_lesen(event_id, art_id)
         with self._Schreiben(self, event_id) as db:
             if "bezeichnung" in daten:
                 db.execute("UPDATE arten SET bezeichnung = ? WHERE id = ?", (self._bezeichnung(db, "arten", event_id, daten["bezeichnung"], art_id), art_id))
-            if "emoji" in daten:
-                db.execute("UPDATE arten SET emoji = ? WHERE id = ?", (regeln.text_lesen(daten["emoji"], 16, "eingabe"), art_id))
+            if "emoji" in daten and daten["emoji"] != bisher["emoji"]:  # geprüft wird nur, was neu gesetzt wird
+                db.execute("UPDATE arten SET emoji = ? WHERE id = ?", (regeln.emoji_lesen(daten["emoji"]), art_id))
             if "im_kalender" in daten:
                 db.execute("UPDATE arten SET im_kalender = ? WHERE id = ?", (_wahr(daten["im_kalender"]), art_id))
         return self.art_lesen(event_id, art_id)
@@ -672,7 +672,9 @@ class Planer:
             "emoji": "", "erledigt": False, "ort": "", "notiz": "", "unterpunkte": [], "zusatz": {},
         }
         e["titel"] = regeln.text_lesen(daten.get("titel", e["titel"]), 200, "titel", pflicht=True)
-        for feld, laenge in (("emoji", 16), ("ort", 200), ("notiz", 4000)):
+        if "emoji" in daten and daten["emoji"] != e["emoji"]:  # ein alter, nicht regelgerechter Wert bleibt erhalten
+            e["emoji"] = regeln.emoji_lesen(daten["emoji"])
+        for feld, laenge in (("ort", 200), ("notiz", 4000)):
             if feld in daten:
                 e[feld] = regeln.text_lesen(daten[feld], laenge, "eingabe")
         for feld in ("alle", "erledigt"):

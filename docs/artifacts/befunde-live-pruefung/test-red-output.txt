@@ -1,0 +1,1371 @@
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-9.2.0, pluggy-1.7.0 -- /home/hem/event-planer/.claude/worktrees/dreamy-pondering-puppy/.venv/bin/python
+cachedir: .pytest_cache
+rootdir: /home/hem/event-planer/.claude/worktrees/dreamy-pondering-puppy
+configfile: pytest.ini
+plugins: asyncio-1.5.0, aiohttp-1.1.1
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collecting ... collected 222 items
+
+tests/test_auslieferung.py::test_seiten_ohne_event_mit_strengen_koepfen PASSED [  0%]
+tests/test_auslieferung.py::test_seiten_laden_nichts_fremdes_und_kennen_ihre_texte FAILED [  0%]
+tests/test_auslieferung.py::test_betreiber_sieht_link_und_anleger PASSED [  1%]
+tests/test_auslieferung.py::test_bekannte_adresse_bekommt_ihre_links PASSED [  1%]
+tests/test_auslieferung.py::test_unbekannte_adresse_bekommt_dieselbe_antwort_und_keine_mail PASSED [  2%]
+tests/test_auslieferung.py::test_unsinn_wird_abgelehnt PASSED            [  2%]
+tests/test_auslieferung.py::test_mail_in_der_sprache_der_seite PASSED    [  3%]
+tests/test_auslieferung.py::test_bremse_je_adresse_und_je_herkunft PASSED [  3%]
+tests/test_auslieferung.py::test_bremse_vergisst_nach_dem_zeitfenster PASSED [  4%]
+tests/test_auslieferung.py::test_ohne_eingerichtete_mail PASSED          [  4%]
+tests/test_auslieferung.py::test_versand_ueber_smtp PASSED               [  4%]
+tests/test_auslieferung.py::test_einstellungen_fuer_mails PASSED         [  5%]
+tests/test_auslieferung.py::test_sicherung_der_datenbank PASSED          [  5%]
+tests/test_auslieferung.py::test_mail_reply_to_aus_einstellung PASSED    [  6%]
+tests/test_auslieferung.py::test_schluessel_eintragen_ohne_ausgabe_der_werte ERROR [  6%]
+tests/test_auslieferung.py::test_schluessel_eintragen_bricht_bei_fehlender_datei_oder_zeile_ab ERROR [  7%]
+tests/test_auslieferung.py::test_schluessel_befehl_in_main FAILED        [  7%]
+tests/test_auslieferung.py::test_sicherung_meldet_nur_bei_erfolg FAILED  [  8%]
+tests/test_auslieferung.py::test_nginx_vorlagen_zone_getrennt FAILED     [  8%]
+tests/test_auslieferung.py::test_schlanke_abhaengigkeitsliste FAILED     [  9%]
+tests/test_auslieferung.py::test_betriebsanleitung_nennt_alle_korrekturen FAILED [  9%]
+tests/test_auslieferung.py::test_doku_nachgezogen FAILED                 [  9%]
+tests/test_dienst.py::test_gesundheit PASSED                             [ 10%]
+tests/test_dienst.py::test_betreiber_braucht_den_schluessel PASSED       [ 10%]
+tests/test_dienst.py::test_betreiber_verwaltet_events PASSED             [ 11%]
+tests/test_dienst.py::test_stand_und_abfrage_seit PASSED                 [ 11%]
+tests/test_dienst.py::test_eintrag_ueber_die_schnittstelle PASSED        [ 12%]
+tests/test_dienst.py::test_schnelleingabe_kennt_die_handelnde_person PASSED [ 12%]
+tests/test_dienst.py::test_personen_arten_und_felder PASSED              [ 13%]
+tests/test_dienst.py::test_art_der_schnelleingabe_ueber_die_schnittstelle PASSED [ 13%]
+tests/test_dienst.py::test_adressen_einer_person PASSED                  [ 13%]
+tests/test_dienst.py::test_fehlermeldung_in_der_sprache_der_person PASSED [ 14%]
+tests/test_dienst.py::test_web_app_wird_unter_dem_link_des_events_ausgeliefert PASSED [ 14%]
+tests/test_dienst.py::test_texte_der_web_app_je_sprache PASSED           [ 15%]
+tests/test_dienst.py::test_web_app_enthaelt_keine_fremden_adressen_und_nur_bekannte_textschluessel PASSED [ 15%]
+tests/test_dienst.py::test_person_legt_eigenes_event_an_aendert_und_loescht_es PASSED [ 16%]
+tests/test_dienst.py::test_helfer_und_vorrat_fuer_ohne_netz PASSED       [ 16%]
+tests/test_dienst.py::test_installierbare_app_startet_im_event PASSED    [ 17%]
+tests/test_dienst.py::test_geraet_fuer_erinnerungen_an_und_abmelden PASSED [ 17%]
+tests/test_dienst.py::test_oeffentlicher_schluessel_fuer_mitteilungen PASSED [ 18%]
+tests/test_dienst.py::test_emoji_wird_geprueft FAILED                    [ 18%]
+tests/test_erinnern.py::test_eintrag_mit_uhrzeit_dreissig_minuten_vorher PASSED [ 18%]
+tests/test_erinnern.py::test_die_uhr_des_geraets_zaehlt PASSED           [ 19%]
+tests/test_erinnern.py::test_ohne_uhrzeit_eine_mitteilung_am_morgen PASSED [ 19%]
+tests/test_erinnern.py::test_frist_am_morgen_des_tages_und_auf_englisch PASSED [ 20%]
+tests/test_erinnern.py::test_lauf_verschickt_einmal_und_vergisst_abgemeldete_geraete PASSED [ 20%]
+tests/test_erinnern.py::test_geraet_verschwindet_mit_der_person PASSED   [ 21%]
+tests/test_kalender.py::test_uhrzeit_steht_mit_beginn_und_dauer_als_ortszeit PASSED [ 21%]
+tests/test_kalender.py::test_uhrzeit_ueber_mitternacht_endet_am_folgetag PASSED [ 22%]
+tests/test_kalender.py::test_tageszeit_ist_ganztaegig_mit_angabe_im_titel PASSED [ 22%]
+tests/test_kalender.py::test_ganztaegig_ueber_den_jahreswechsel PASSED   [ 22%]
+tests/test_kalender.py::test_moeglichst_bald_nur_mit_frist_und_am_tag_der_frist PASSED [ 23%]
+tests/test_kalender.py::test_nur_freigegebene_arten PASSED               [ 23%]
+tests/test_kalender.py::test_nur_meins_sind_eigene_eintraege_und_die_fuer_alle PASSED [ 24%]
+tests/test_kalender.py::test_eigenes_emoji_erledigt_und_beschreibung PASSED [ 24%]
+tests/test_kalender.py::test_texte_in_der_sprache_der_person PASSED      [ 25%]
+tests/test_kalender.py::test_aenderung_ersetzt_statt_zu_verdoppeln PASSED [ 25%]
+tests/test_kalender.py::test_lange_zeilen_werden_umbrochen_ohne_zeichen_zu_teilen PASSED [ 26%]
+tests/test_kalender.py::test_abo_fuer_alle_eigenen_events PASSED         [ 26%]
+tests/test_kalender.py::test_abo_fuer_alle_folgt_aufgenommenen_und_geloeschten_events PASSED [ 27%]
+tests/test_kalender.py::test_schema_stufe_3_gibt_bestehenden_verbindungen_einen_kalender PASSED [ 27%]
+tests/test_kalender.py::test_abo_ueber_http PASSED                       [ 27%]
+tests/test_kalender.py::test_abo_unveraendert_ist_304_und_nach_aenderung_neu PASSED [ 28%]
+tests/test_kalender.py::test_abo_unbekannt_ist_404 PASSED                [ 28%]
+tests/test_konnektor.py::test_jedes_werkzeug_ist_in_beiden_sprachen_beschrieben PASSED [ 29%]
+tests/test_konnektor.py::test_unbekannter_schluessel_bekommt_keinen_zugang PASSED [ 29%]
+tests/test_konnektor.py::test_ohne_betreiber_schluessel_gibt_es_keinen_betreiber_konnektor PASSED [ 30%]
+tests/test_konnektor.py::test_adresse_der_web_app_fuehrt_zum_konnektor PASSED [ 30%]
+tests/test_konnektor.py::test_anmeldung_sagt_wer_spricht PASSED          [ 31%]
+tests/test_konnektor.py::test_werkzeugliste_in_der_sprache_der_person PASSED [ 31%]
+tests/test_konnektor.py::test_plan_lesen PASSED                          [ 31%]
+tests/test_konnektor.py::test_frist_steht_am_tag_als_hinweis PASSED      [ 32%]
+tests/test_konnektor.py::test_eintrag_lesen_und_event_ansehen PASSED     [ 32%]
+tests/test_konnektor.py::test_eintrag_anlegen_mit_namen_statt_nummern PASSED [ 33%]
+tests/test_konnektor.py::test_schnelleingabe PASSED                      [ 33%]
+tests/test_konnektor.py::test_eintrag_aendern_und_verschieben PASSED     [ 34%]
+tests/test_konnektor.py::test_abhaken_und_unterpunkte PASSED             [ 34%]
+tests/test_konnektor.py::test_eintrag_loeschen PASSED                    [ 35%]
+tests/test_konnektor.py::test_personen_verwalten PASSED                  [ 35%]
+tests/test_konnektor.py::test_wer_entfernt_wurde_hat_keinen_zugang_mehr PASSED [ 36%]
+tests/test_konnektor.py::test_arten_verwalten PASSED                     [ 36%]
+tests/test_konnektor.py::test_zusatzfelder_verwalten PASSED              [ 36%]
+tests/test_konnektor.py::test_meine_einstellungen PASSED                 [ 37%]
+tests/test_konnektor.py::test_betreiber_verwaltet_events PASSED          [ 37%]
+tests/test_konnektor.py::test_person_hat_die_werkzeuge_des_betreibers_nicht PASSED [ 38%]
+tests/test_konnektor.py::test_person_legt_eigenes_event_an_und_hat_es_sofort_in_der_verbindung PASSED [ 38%]
+tests/test_konnektor.py::test_anleger_aendert_und_loescht_andere_nicht PASSED [ 39%]
+tests/test_konnektor.py::test_event_in_bestehende_verbindung_aufnehmen PASSED [ 39%]
+tests/test_konnektor.py::test_betreiber_macht_eine_person_zum_anleger PASSED [ 40%]
+tests/test_konnektor.py::test_mehrere_events_auf_englisch PASSED         [ 40%]
+tests/test_konnektor.py::test_email_beim_anlegen_ist_freiwillig_und_bleibt_verborgen PASSED [ 40%]
+tests/test_konnektor.py::test_emoji_wird_geprueft FAILED                 [ 41%]
+tests/test_oberflaeche.py::test_erstes_oeffnen_fragt_wer_bist_du_und_merkt_es_sich PASSED [ 41%]
+tests/test_oberflaeche.py::test_neue_person_eintragen_und_namen_wechseln PASSED [ 42%]
+tests/test_oberflaeche.py::test_zeitraum_am_desktop PASSED               [ 42%]
+tests/test_oberflaeche.py::test_vergangene_tage_ein_und_ausblenden PASSED [ 43%]
+tests/test_oberflaeche.py::test_leeres_event_zeigt_noch_nichts_geplant PASSED [ 43%]
+tests/test_oberflaeche.py::test_unbekannter_link PASSED                  [ 44%]
+tests/test_oberflaeche.py::test_abhaken_auf_der_karte_oeffnet_nicht PASSED [ 44%]
+tests/test_oberflaeche.py::test_schnelleingabe_mit_und_ohne_uhrzeit PASSED [ 45%]
+tests/test_oberflaeche.py::test_eintrag_oeffnen_leseansicht_und_verschieben PASSED [ 45%]
+tests/test_oberflaeche.py::test_unterpunkte_und_haken_in_der_leseansicht FAILED [ 45%]
+tests/test_oberflaeche.py::test_frist_hinweis_oeffnet_den_eintrag PASSED [ 46%]
+tests/test_oberflaeche.py::test_eintrag_bearbeiten_alle_felder PASSED    [ 46%]
+tests/test_oberflaeche.py::test_fehlermeldung_des_dienstes_laesst_das_formular_offen PASSED [ 47%]
+tests/test_oberflaeche.py::test_eintrag_loeschen_erst_beim_zweiten_tipp PASSED [ 47%]
+tests/test_oberflaeche.py::test_filter FAILED                            [ 48%]
+tests/test_oberflaeche.py::test_tag_ansicht_am_desktop FAILED            [ 48%]
+tests/test_oberflaeche.py::test_handy_startet_im_tag_und_wischt FAILED   [ 49%]
+tests/test_oberflaeche.py::test_handy_zeitraum_spalten_zum_wischen_und_eintrag_als_blatt PASSED [ 49%]
+tests/test_oberflaeche.py::test_tablet PASSED                            [ 50%]
+tests/test_oberflaeche.py::test_app_haelt_sich_ueber_den_stand_zaehler_aktuell PASSED [ 50%]
+tests/test_oberflaeche.py::test_offene_leseansicht_zieht_nach PASSED     [ 50%]
+tests/test_oberflaeche.py::test_englisch_fuer_eine_person PASSED         [ 51%]
+tests/test_oberflaeche.py::test_dunkel_folgt_dem_geraet PASSED           [ 51%]
+tests/test_oberflaeche.py::test_einstellungen_menue_und_zurueck[groesse0] PASSED [ 52%]
+tests/test_oberflaeche.py::test_einstellungen_menue_und_zurueck[groesse1] PASSED [ 52%]
+tests/test_oberflaeche.py::test_einstellungen_menue_und_zurueck[groesse2] PASSED [ 53%]
+tests/test_oberflaeche.py::test_kalender_abonnieren_adresse_kopieren PASSED [ 53%]
+tests/test_oberflaeche.py::test_mit_claude_verbinden_zeigt_die_adresse_der_person PASSED [ 54%]
+tests/test_oberflaeche.py::test_erinnerungen_schalter_werden_je_person_gespeichert PASSED [ 54%]
+tests/test_oberflaeche.py::test_sprache_wechseln_gilt_fuer_die_person PASSED [ 54%]
+tests/test_oberflaeche.py::test_personen_umbenennen_hinzufuegen_entfernen[groesse0] PASSED [ 55%]
+tests/test_oberflaeche.py::test_personen_umbenennen_hinzufuegen_entfernen[groesse1] PASSED [ 55%]
+tests/test_oberflaeche.py::test_personen_umbenennen_hinzufuegen_entfernen[groesse2] PASSED [ 56%]
+tests/test_oberflaeche.py::test_wer_sich_selbst_entfernt_wird_neu_gefragt PASSED [ 56%]
+tests/test_oberflaeche.py::test_arten_verwalten[groesse0] PASSED         [ 57%]
+tests/test_oberflaeche.py::test_arten_verwalten[groesse1] PASSED         [ 57%]
+tests/test_oberflaeche.py::test_zusatzfelder_verwalten PASSED            [ 58%]
+tests/test_oberflaeche.py::test_verwaltung_auf_englisch PASSED           [ 58%]
+tests/test_oberflaeche.py::test_karte_auf_andere_spalte_ziehen_verschiebt[groesse0] PASSED [ 59%]
+tests/test_oberflaeche.py::test_karte_auf_andere_spalte_ziehen_verschiebt[groesse1] PASSED [ 59%]
+tests/test_oberflaeche.py::test_ziehen_nach_moeglichst_bald_nimmt_die_zeit_weg PASSED [ 59%]
+tests/test_oberflaeche.py::test_handy_und_tag_ansicht_ohne_ziehen PASSED [ 60%]
+tests/test_oberflaeche.py::test_neues_event_anlegen_link_weitergeben_und_wechseln[groesse0] PASSED [ 60%]
+tests/test_oberflaeche.py::test_neues_event_anlegen_link_weitergeben_und_wechseln[groesse1] PASSED [ 61%]
+tests/test_oberflaeche.py::test_titel_und_zeitraum_aendert_nur_wer_angelegt_hat FAILED [ 61%]
+tests/test_oberflaeche.py::test_ohne_netz_bleibt_der_plan_und_haken_werden_nachgetragen[groesse0] PASSED [ 62%]
+tests/test_oberflaeche.py::test_ohne_netz_bleibt_der_plan_und_haken_werden_nachgetragen[groesse1] PASSED [ 62%]
+tests/test_oberflaeche.py::test_unterpunkt_ohne_netz_abhaken FAILED      [ 63%]
+tests/test_oberflaeche.py::test_erinnerungen_ohne_einrichtung_und_installieren PASSED [ 63%]
+tests/test_oberflaeche.py::test_erinnerungen_auf_dem_geraet_ein_und_ausschalten PASSED [ 63%]
+tests/test_oberflaeche.py::test_installierte_app_springt_in_das_zuletzt_geoeffnete_event PASSED [ 64%]
+tests/test_oberflaeche.py::test_link_erneut_schicken PASSED              [ 64%]
+tests/test_oberflaeche.py::test_betreiber_seite PASSED                   [ 65%]
+tests/test_oberflaeche.py::test_zeitraum_spalten_mindestens_240px_auf_allen_breiten[groesse0] PASSED [ 65%]
+tests/test_oberflaeche.py::test_zeitraum_spalten_mindestens_240px_auf_allen_breiten[groesse1] PASSED [ 66%]
+tests/test_oberflaeche.py::test_zeitraum_spalten_mindestens_240px_auf_allen_breiten[groesse2] FAILED [ 66%]
+tests/test_oberflaeche.py::test_zeitraum_knoepfe_nur_bei_ueberlauf_und_ab_640px FAILED [ 67%]
+tests/test_oberflaeche.py::test_zeitraum_pfeile_blaettern_und_heute_steht_vorn FAILED [ 67%]
+tests/test_oberflaeche.py::test_zeitraum_kurzes_event_teilt_die_breite PASSED [ 68%]
+tests/test_oberflaeche.py::test_datum_und_uhrzeitfelder_regeln_in_der_gestaltung PASSED [ 68%]
+tests/test_oberflaeche.py::test_datum_und_uhrzeitfelder_regeln_und_breite FAILED [ 68%]
+tests/test_oberflaeche.py::test_datumsfelder_nicht_breiter_als_eltern PASSED [ 69%]
+tests/test_oberflaeche.py::test_eingabefelder_mindestens_16px PASSED     [ 69%]
+tests/test_oberflaeche.py::test_e_tag_volle_breite_am_kleinen_handy PASSED [ 70%]
+tests/test_oberflaeche.py::test_haken_tipp_geht_bei_antwort_dazwischen_nicht_verloren PASSED [ 70%]
+tests/test_oberflaeche.py::test_tipp_sperre_loest_sich_bei_notausstieg[pointercancel] PASSED [ 71%]
+tests/test_oberflaeche.py::test_tipp_sperre_loest_sich_bei_notausstieg[contextmenu] FAILED [ 71%]
+tests/test_oberflaeche.py::test_tipp_sperre_loest_sich_bei_notausstieg[blur] FAILED [ 72%]
+tests/test_oberflaeche.py::test_tipp_sperre_loest_sich_bei_notausstieg[visibilitychange] FAILED [ 72%]
+tests/test_oberflaeche.py::test_tipp_sperre_loest_sich_bei_notausstieg[drei_sekunden] FAILED [ 72%]
+tests/test_oberflaeche.py::test_veraltete_antwort_nimmt_haken_nicht_zurueck PASSED [ 73%]
+tests/test_oberflaeche.py::test_kontrast_hell_und_dunkel_mit_axe[False] FAILED [ 73%]
+tests/test_oberflaeche.py::test_kontrast_hell_und_dunkel_mit_axe[True] FAILED [ 74%]
+tests/test_oberflaeche.py::test_karte_zwei_knoepfe_ohne_verschachtelung_mit_axe PASSED [ 74%]
+tests/test_oberflaeche.py::test_karte_ziehen_in_firefox PASSED           [ 75%]
+tests/test_oberflaeche.py::test_tippziele_mindestens_44px[groesse0] FAILED [ 75%]
+tests/test_oberflaeche.py::test_tippziele_mindestens_44px[groesse1] FAILED [ 76%]
+tests/test_oberflaeche.py::test_haken_tippflaeche_bleibt_auf_der_karte[groesse0] PASSED [ 76%]
+tests/test_oberflaeche.py::test_haken_tippflaeche_bleibt_auf_der_karte[groesse1] FAILED [ 77%]
+tests/test_oberflaeche.py::test_schriftgroessen_in_rem_in_der_gestaltung PASSED [ 77%]
+tests/test_oberflaeche.py::test_schriftgroessen_in_rem PASSED            [ 77%]
+tests/test_oberflaeche.py::test_titel_im_kopf_am_handy_ein_oder_zwei_zeilen FAILED [ 78%]
+tests/test_oberflaeche.py::test_langer_name_laeuft_nicht_ueber PASSED    [ 78%]
+tests/test_oberflaeche.py::test_frist_x_sichtbar_nur_mit_frist_und_leert PASSED [ 79%]
+tests/test_oberflaeche.py::test_frist_nach_letztem_tag_wird_begrenzt PASSED [ 79%]
+tests/test_oberflaeche.py::test_einstellungen_zeigen_event_loeschen_als_eigenen_punkt FAILED [ 80%]
+tests/test_oberflaeche.py::test_event_loeschen_erst_beim_zweiten_tipp FAILED [ 80%]
+tests/test_oberflaeche.py::test_event_loeschen_oeffnet_das_naechste_gemerkte_event FAILED [ 81%]
+tests/test_oberflaeche.py::test_event_loeschen_fuer_andere_nur_hinweis FAILED [ 81%]
+tests/test_oberflaeche.py::test_event_loeschen_knoepfe_im_sichtbaren_bereich FAILED [ 81%]
+tests/test_oberflaeche.py::test_eigenes_emoji_eingeben_im_eintrag_und_bei_arten FAILED [ 82%]
+tests/test_oberflaeche.py::test_emoji_auswahl_hat_48_und_behaelt_freies_emoji FAILED [ 82%]
+tests/test_push.py::test_verschluesselung_trifft_das_beispiel_der_norm PASSED [ 83%]
+tests/test_push.py::test_jede_nachricht_ist_anders_verschluesselt_und_fuer_das_geraet_lesbar PASSED [ 83%]
+tests/test_push.py::test_ausweis_ist_mit_dem_schluessel_der_instanz_signiert PASSED [ 84%]
+tests/test_push.py::test_nur_push_dienste_der_browser_sind_erlaubt PASSED [ 84%]
+tests/test_push.py::test_senden_schickt_verschluesselt_mit_ausweis PASSED [ 85%]
+tests/test_regeln.py::test_schnelleingabe_mit_uhrzeit PASSED             [ 85%]
+tests/test_regeln.py::test_schnelleingabe_ohne_uhrzeit PASSED            [ 86%]
+tests/test_regeln.py::test_gruppe_folgt_der_uhrzeit PASSED               [ 86%]
+tests/test_regeln.py::test_zeit_lesen PASSED                             [ 86%]
+tests/test_regeln.py::test_kataloge_haben_dieselben_schluessel PASSED    [ 87%]
+tests/test_regeln.py::test_text_und_sprache PASSED                       [ 87%]
+tests/test_regeln.py::test_einstellungen_aus_der_umgebung PASSED         [ 88%]
+tests/test_regeln.py::test_emoji_genau_eines FAILED                      [ 88%]
+tests/test_speicher.py::test_event_bringt_tage_personen_und_arten_mit PASSED [ 89%]
+tests/test_speicher.py::test_event_auf_englisch_hat_englische_arten PASSED [ 89%]
+tests/test_speicher.py::test_event_prueft_die_angaben PASSED             [ 90%]
+tests/test_speicher.py::test_event_aendern_und_loeschen PASSED           [ 90%]
+tests/test_speicher.py::test_stand_zaehlt_mit_jeder_aenderung PASSED     [ 90%]
+tests/test_speicher.py::test_personen_anlegen_aendern_entfernen PASSED   [ 91%]
+tests/test_speicher.py::test_jede_person_hat_eigene_adressen PASSED      [ 91%]
+tests/test_speicher.py::test_events_sind_voneinander_getrennt PASSED     [ 92%]
+tests/test_speicher.py::test_arten_verwalten PASSED                      [ 92%]
+tests/test_speicher.py::test_zusatzfelder_verwalten PASSED               [ 93%]
+tests/test_speicher.py::test_eintrag_mit_allen_feldern PASSED            [ 93%]
+tests/test_speicher.py::test_eintrag_prueft_die_angaben PASSED           [ 94%]
+tests/test_speicher.py::test_frist_nur_in_moeglichst_bald_und_zeit_nur_am_tag PASSED [ 94%]
+tests/test_speicher.py::test_abhaken_und_teilweise_aendern PASSED        [ 95%]
+tests/test_speicher.py::test_unterpunkte_ersetzen_und_abhaken PASSED     [ 95%]
+tests/test_speicher.py::test_reihenfolge_im_tag_und_in_moeglichst_bald PASSED [ 95%]
+tests/test_speicher.py::test_schnelleingabe PASSED                       [ 96%]
+tests/test_speicher.py::test_eintrag_loeschen PASSED                     [ 96%]
+tests/test_speicher.py::test_daten_bleiben_in_der_datei PASSED           [ 97%]
+tests/test_speicher.py::test_art_der_schnelleingabe_setzen PASSED        [ 97%]
+tests/test_speicher.py::test_person_legt_event_an_und_ist_anleger PASSED [ 98%]
+tests/test_speicher.py::test_nur_der_anleger_aendert_titel_zeitraum_und_loescht PASSED [ 98%]
+tests/test_speicher.py::test_event_aufnehmen_fuehrt_verbindungen_zusammen PASSED [ 99%]
+tests/test_speicher.py::test_alte_datenbank_bekommt_verbindungen_und_bleibt_erreichbar PASSED [ 99%]
+tests/test_speicher.py::test_freiwillige_email_des_anlegers PASSED       [100%]
+
+==================================== ERRORS ====================================
+______ ERROR at setup of test_schluessel_eintragen_ohne_ausgabe_der_werte ______
+tests/test_auslieferung.py:222: in einrichten
+    return importlib.import_module("paula.einrichten")
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/lib/python3.12/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+<frozen importlib._bootstrap>:1387: in _gcd_import
+    ???
+<frozen importlib._bootstrap>:1360: in _find_and_load
+    ???
+<frozen importlib._bootstrap>:1324: in _find_and_load_unlocked
+    ???
+E   ModuleNotFoundError: No module named 'paula.einrichten'
+_ ERROR at setup of test_schluessel_eintragen_bricht_bei_fehlender_datei_oder_zeile_ab _
+tests/test_auslieferung.py:222: in einrichten
+    return importlib.import_module("paula.einrichten")
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/lib/python3.12/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+<frozen importlib._bootstrap>:1387: in _gcd_import
+    ???
+<frozen importlib._bootstrap>:1360: in _find_and_load
+    ???
+<frozen importlib._bootstrap>:1324: in _find_and_load_unlocked
+    ???
+E   ModuleNotFoundError: No module named 'paula.einrichten'
+=================================== FAILURES ===================================
+____________ test_seiten_laden_nichts_fremdes_und_kennen_ihre_texte ____________
+tests/test_auslieferung.py:82: in test_seiten_laden_nichts_fremdes_und_kennen_ihre_texte
+    assert texte.KATALOGE[sprache].get(schluessel), (sprache, schluessel)
+E   AssertionError: ('de', 'app.zeitraum.zurueck')
+E   assert None
+E    +  where None = <built-in method get of dict object at 0x71c952574540>('app.zeitraum.zurueck')
+E    +    where <built-in method get of dict object at 0x71c952574540> = {'art.programm': 'Programm', 'art.essen': 'Essen', 'art.einkauf': 'Einkauf', 'art.aufgabe': 'Aufgabe', ...}.get
+________________________ test_schluessel_befehl_in_main ________________________
+tests/test_auslieferung.py:333: in test_schluessel_befehl_in_main
+    haupt("schluessel", str(datei))
+tests/test_auslieferung.py:230: in rufen
+    importlib.import_module("paula.__main__").main()
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/lib/python3.12/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+<frozen importlib._bootstrap>:1387: in _gcd_import
+    ???
+<frozen importlib._bootstrap>:1360: in _find_and_load
+    ???
+<frozen importlib._bootstrap>:1331: in _find_and_load_unlocked
+    ???
+<frozen importlib._bootstrap>:935: in _load_unlocked
+    ???
+<frozen importlib._bootstrap_external>:995: in exec_module
+    ???
+<frozen importlib._bootstrap>:488: in _call_with_frames_removed
+    ???
+paula/__main__.py:11: in <module>
+    from . import einrichten, push, sichern, texte
+E   ImportError: cannot import name 'einrichten' from 'paula' (/home/hem/event-planer/.claude/worktrees/dreamy-pondering-puppy/paula/__init__.py)
+_____________________ test_sicherung_meldet_nur_bei_erfolg _____________________
+tests/test_auslieferung.py:367: in test_sicherung_meldet_nur_bei_erfolg
+    haupt("sichern", str(ordner))
+tests/test_auslieferung.py:230: in rufen
+    importlib.import_module("paula.__main__").main()
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/lib/python3.12/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+<frozen importlib._bootstrap>:1387: in _gcd_import
+    ???
+<frozen importlib._bootstrap>:1360: in _find_and_load
+    ???
+<frozen importlib._bootstrap>:1331: in _find_and_load_unlocked
+    ???
+<frozen importlib._bootstrap>:935: in _load_unlocked
+    ???
+<frozen importlib._bootstrap_external>:995: in exec_module
+    ???
+<frozen importlib._bootstrap>:488: in _call_with_frames_removed
+    ???
+paula/__main__.py:11: in <module>
+    from . import einrichten, push, sichern, texte
+E   ImportError: cannot import name 'einrichten' from 'paula' (/home/hem/event-planer/.claude/worktrees/dreamy-pondering-puppy/paula/__init__.py)
+______________________ test_nginx_vorlagen_zone_getrennt _______________________
+tests/test_auslieferung.py:391: in test_nginx_vorlagen_zone_getrennt
+    zonen, seite, anleitung = lies("betrieb/nginx-paula-zone.conf"), lies("betrieb/nginx-paula.conf"), lies("docs/betrieb.md")
+                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_auslieferung.py:386: in lies
+    assert datei.exists(), f"{pfad} fehlt"
+E   AssertionError: betrieb/nginx-paula-zone.conf fehlt
+E   assert False
+E    +  where False = exists()
+E    +    where exists = PosixPath('/home/hem/event-planer/.claude/worktrees/dreamy-pondering-puppy/betrieb/nginx-paula-zone.conf').exists
+______________________ test_schlanke_abhaengigkeitsliste _______________________
+tests/test_auslieferung.py:405: in test_schlanke_abhaengigkeitsliste
+    betrieb = [z.strip() for z in lies("requirements-betrieb.txt").splitlines() if z.strip() and not z.startswith("#")]
+                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_auslieferung.py:386: in lies
+    assert datei.exists(), f"{pfad} fehlt"
+E   AssertionError: requirements-betrieb.txt fehlt
+E   assert False
+E    +  where False = exists()
+E    +    where exists = PosixPath('/home/hem/event-planer/.claude/worktrees/dreamy-pondering-puppy/requirements-betrieb.txt').exists
+________________ test_betriebsanleitung_nennt_alle_korrekturen _________________
+tests/test_auslieferung.py:434: in test_betriebsanleitung_nennt_alle_korrekturen
+    assert wort in anleitung, f"Korrektur {nummer}: „{wort}“ fehlt"
+E   AssertionError: Korrektur 1: „relay.data.userName“ fehlt
+E   assert 'relay.data.userName' in "# Paula plant: Betrieb einer Instanz\n\nWie Paula auf einem eigenen Server läuft. Vorlagen liegen in `betrieb/`; sie enthalten nur Platzhalter. Adresse, Schlüssel und Zugangsdaten stehen nur in der Datei `einstellungen.env` auf dem Server, nie im Repo (es ist öffentlich) und nie im Chat.\n\nGedacht ist: neben Frieda auf demselben Server, unter einer eigenen Unteradresse (etwa `paula.<Domain>`), mit nginx davor und HTTPS von Let's Encrypt; Mails über den Mail-Dienst Brevo (Entscheidungen des Product Owners vom 5.12.2026). Eingerichtet wird von einer Claude-Sitzung auf dem Server nach Teil B; der Product Owner erledigt nur Teil A.\n\n## A. Was der Product Owner selbst tut\n\n1. **Adresse anlegen.** Beim Anbieter der Domain einen neuen Eintrag für die Unteradresse `paula` anlegen, der auf denselben Server zeigt wie Frieda (am einfachsten: den Eintrag von Frieda abschreiben, nur mit dem Namen `paula`). Es dauert bis zu einer Stunde, bis er überall gilt.\n2. **Brevo einrichten.** Auf brevo.com ein kostenloses Konto anlegen. Unter „Absender, Domains“ die eigene Domain hinzufügen; Brevo zeigt dann zwei oder drei Einträge, die beim Anbieter der Domain dazukommen (wie in Schritt 1). Dana...* (nach jedem Paket, das in `main` ist): `sudo -u paula git -C <ORDNER>/software pull --ff-only origin main`; `<ORDNER>/python/bin/pip install -r <ORDNER>/software/requirements.txt`; `systemctl restart paula`; dann Schritt 7. Die Datenbank hebt ihr Schema beim Start selbst an; vorher sichern (`systemctl start paula-sichern`).\n\n## C. Ausprobieren mit dem Product Owner (nach der Einrichtung)\n\nAuf einem Android-Gerät und einem iPhone, mit einem Test-Event von der Seite `/admin`:\n\n1. Link öffnen, Namen wählen, „App installieren“ (iPhone: Teilen, „Zum Home-Bildschirm“), die App vom Startbildschirm öffnen.\n2. In den Einstellungen „Erinnerungen“, „Auf diesem Gerät einschalten“, Mitteilungen erlauben.\n3. Einen eigenen Eintrag mit Uhrzeit in etwa 35 Minuten anlegen (Erinnerung kommt 30 Minuten vorher), die Mitteilung abwarten und antippen: Die App öffnet das Event.\n4. Flugmodus an, einen Eintrag abhaken („Ohne Netz, Haken werden nachgetragen“), Flugmodus aus: Der Haken ist nach ein paar Sekunden auch auf dem anderen Gerät da.\n5. „Link verloren?“ mit der eigenen Adresse ausprobieren.\n\nWas dabei auffällt, beheben (in einer Sitzung mit dem Repo), dann „Neue Version einspielen“.\n"
+____________________________ test_doku_nachgezogen _____________________________
+tests/test_auslieferung.py:456: in test_doku_nachgezogen
+    assert wort in umsetzung, f"umsetzung.md: „{wort}“ fehlt"
+E   AssertionError: umsetzung.md: „Live-Prüfung“ fehlt
+E   assert 'Live-Prüfung' in '# Paula plant: Umsetzung\n\nGedächtnis zwischen den Sitzungen. Je Arbeitspaket eine frische Sitzung; sie liest `CLAUDE.md`, diese Datei und nur die beim Paket genannten Dokumente. Am Ende eines Pakets: Stand hier nachtragen, committen, pushen, nächste Sitzung starten, Vorgängersitzung archivieren.\n\n## Stand\n\n| Nr. | Paket | Stand |\n|---|---|---|\n| 1 | Grundgerüst, Datenmodell, Schnittstelle des Dienstes | fertig (5.12.2026) |\n| 2 | Web-App: Board (Zeitraum und Tag), Karte, Eintrag lesen und bearbeiten, Schnelleingabe, Filter, „Wer bist du?“ | fertig (5.12.2026) |\n| 3 | Web-App: Einstellungen (Name, Sprache, Adressen kopieren, Erinnerungs-Schalter), Verwaltung von Personen, Arten, Zusatzfeldern; Englisch; Ziehen | fertig (5.12.2026) |\n| 4 | Konnektor (MCP) mit vollem Umfang, eigene Verbindungsadresse je Person, Betreiber-Konnektor für Events | fertig (5.12.2026) |\n| 4b | Events für alle: Wer dabei ist, legt eigene Events an (Web-App und Konnektor); Titel, Zeitraum, Löschen nur durch Anleger und Betreiber; eine Verbindung zu Claude für alle eigenen Events; freiwillige E-Mail-Adresse des Anlegers | fertig (5.12.2026) |\n| 5 | Kalender-Abo (iCalendar) je Person, alles oder...onl PAULA_BETREIBER_SCHLUESSEL=probe .venv/bin/python -m paula   # Mails nur in eine Datei\n```\n\nDie Oberfläche prüft `tests/test_oberflaeche.py` im echten Browser (Playwright, Chromium) in Handy-, Tablet- und Desktop-Breite. In einer Claude-Sitzung ist der Browser schon da: statt `playwright install` die Tests mit `PAULA_CHROMIUM=/opt/pw-browsers/chromium` starten. Ohne installiertes Playwright werden diese Tests übersprungen.\n\nNeue Bibliothek: in `requirements.in` eintragen, in frischer Umgebung installieren, `pip freeze` nach `requirements.txt`. Tests nutzen nur erfundene Daten (`tests/conftest.py`).\n\n## Hinweise für die nächsten Pakete\n\n- **Erste Version steht** mit Paket 7. Offen ist nur der Betrieb: Einrichtung auf dem Server nach `docs/betrieb.md` (Teil B, in einer Claude-Sitzung auf dem Server) und das Ausprobieren auf einem Android-Gerät und einem iPhone (Teil C: Installieren, Erinnerung abwarten und antippen, Haken im Flugmodus). Was dabei auffällt, in einer eigenen Sitzung mit dem Repo beheben.\n- Echte Mitteilungen ließen sich in Claude-Sitzungen nicht ausprobieren (kein Push-Dienst im Test-Browser); deshalb ist Teil C die erste echte Probe der Erinnerungen.\n'
+___________________________ test_emoji_wird_geprueft ___________________________
+tests/test_dienst.py:304: in test_emoji_wird_geprueft
+    meldung = texte.text("de", "fehler.emoji")
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+paula/texte.py:13: in text
+    return katalog[schluessel].format(**angaben)
+           ^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'fehler.emoji'
+___________________________ test_emoji_wird_geprueft ___________________________
+tests/test_konnektor.py:456: in test_emoji_wird_geprueft
+    meldung = texte.text("de", "fehler.emoji")
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+paula/texte.py:13: in text
+    return katalog[schluessel].format(**angaben)
+           ^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'fehler.emoji'
+________________ test_unterpunkte_und_haken_in_der_leseansicht _________________
+tests/test_oberflaeche.py:276: in test_unterpunkte_und_haken_in_der_leseansicht
+    await expect(dialog.locator(".subs label")).to_have_text(["Kartoffeln kochen", "Brühe ansetzen", "Gurken schneiden", "Abschmecken"])
+E   AssertionError: Locator expected to have text '['Kartoffeln kochen', 'Brühe ansetzen', 'Gurken schneiden', 'Abschmecken']'
+E   Actual value: [] 
+E   Call log:
+E     - Expect "to_have_text" locator("#dlg").locator(".subs label") with timeout 5000ms
+E     - waiting for locator("#dlg").locator(".subs label")
+E       14 × locator resolved to 0 elements
+_________________________________ test_filter __________________________________
+tests/test_oberflaeche.py:397: in test_filter
+    await dialog.locator("#nurMeine").check()
+.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:10894: in check
+    await self._impl_obj.check(
+.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:197: in check
+    return await self._frame.check(
+.venv/lib/python3.12/site-packages/playwright/_impl/frame.py:1129: in check
+    await self._channel.check(
+.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:387: in finish
+    raise e from None
+.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:352: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.check: Timeout 30000ms exceeded.
+E   Call log:
+E     - waiting for locator("#dlg").locator("#nurMeine")
+E       - locator resolved to <input id="nurMeine" type="checkbox" data-schalter="nurMeine"/>
+E     - attempting click action
+E       2 × waiting for element to be visible, enabled and stable
+E         - element is visible, enabled and stable
+E         - scrolling into view if needed
+E         - done scrolling
+E         - <label class="sw">…</label> intercepts pointer events
+E       - retrying click action
+E       - waiting 20ms
+E       2 × waiting for element to be visible, enabled and stable
+E         - element is visible, enabled and stable
+E         - scrolling into view if needed
+E         - done scrolling
+E         - <label class="sw">…</label> intercepts pointer events
+E       - retrying click action
+E         - waiting 100ms
+E       58 × waiting for element to be visible, enabled and stable
+E          - element is visible, enabled and stable
+E          - scrolling into view if needed
+E          - done scrolling
+E          - <label class="sw">…</label> intercepts pointer events
+E        - retrying click action
+E          - waiting 500ms
+_________________________ test_tag_ansicht_am_desktop __________________________
+tests/test_oberflaeche.py:423: in test_tag_ansicht_am_desktop
+    await expect(seite.locator('#strip [aria-pressed="true"]')).to_have_text("Do24")
+E   AssertionError: Locator expected to have text 'Do24'
+E   Actual value: Do 24 
+E   Call log:
+E     - Expect "to_have_text" locator("#strip [aria-pressed=\"true\"]") with timeout 5000ms
+E     - waiting for locator("#strip [aria-pressed=\"true\"]")
+E       14 × locator resolved to <button class="today" aria-pressed="true" data-tag="2026-12-24" title="Donnerstag, 24. Dezember">…</button>
+E          - unexpected value "Do 24"
+E   
+E   Aria snapshot:
+E   - button "Do 24 Hier bist du zuständig" [pressed]: Do 24
+_____________________ test_handy_startet_im_tag_und_wischt _____________________
+tests/test_oberflaeche.py:457: in test_handy_startet_im_tag_und_wischt
+    await expect(seite.locator('#strip [aria-pressed="true"]')).to_have_text("Do24")
+E   AssertionError: Locator expected to have text 'Do24'
+E   Actual value: Do 24 
+E   Call log:
+E     - Expect "to_have_text" locator("#strip [aria-pressed=\"true\"]") with timeout 5000ms
+E     - waiting for locator("#strip [aria-pressed=\"true\"]")
+E       14 × locator resolved to <button class="today" aria-pressed="true" data-tag="2026-12-24" title="Donnerstag, 24. Dezember">…</button>
+E          - unexpected value "Do 24"
+E   
+E   Aria snapshot:
+E   - button "Do 24 Hier bist du zuständig" [pressed]: Do 24
+_____________ test_titel_und_zeitraum_aendert_nur_wer_angelegt_hat _____________
+tests/test_oberflaeche.py:942: in test_titel_und_zeitraum_aendert_nur_wer_angelegt_hat
+    await expect(seite.locator("#evWeg")).to_have_count(0)
+E   AssertionError: Locator expected to have count '0'
+E   Actual value: 1 
+E   Call log:
+E     - Expect "to_have_count" locator("#evWeg") with timeout 5000ms
+E     - waiting for locator("#evWeg")
+E       14 × locator resolved to 1 element
+E          - unexpected value "1"
+______________________ test_unterpunkt_ohne_netz_abhaken _______________________
+tests/test_oberflaeche.py:993: in test_unterpunkt_ohne_netz_abhaken
+    await seite.locator(f'#dlg [data-punkt="{punkt["id"]}"]').check()
+.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:10894: in check
+    await self._impl_obj.check(
+.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:197: in check
+    return await self._frame.check(
+.venv/lib/python3.12/site-packages/playwright/_impl/frame.py:1129: in check
+    await self._channel.check(
+.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:387: in finish
+    raise e from None
+.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:352: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.check: Timeout 30000ms exceeded.
+E   Call log:
+E     - waiting for locator("#dlg [data-punkt=\"4\"]")
+E       - locator resolved to <input data-punkt="4" type="checkbox"/>
+E     - attempting click action
+E       2 × waiting for element to be visible, enabled and stable
+E         - element is visible, enabled and stable
+E         - scrolling into view if needed
+E         - done scrolling
+E         - <label>…</label> intercepts pointer events
+E       - retrying click action
+E       - waiting 20ms
+E       2 × waiting for element to be visible, enabled and stable
+E         - element is visible, enabled and stable
+E         - scrolling into view if needed
+E         - done scrolling
+E         - <label>…</label> intercepts pointer events
+E       - retrying click action
+E         - waiting 100ms
+E       58 × waiting for element to be visible, enabled and stable
+E          - element is visible, enabled and stable
+E          - scrolling into view if needed
+E          - done scrolling
+E          - <label>…</label> intercepts pointer events
+E        - retrying click action
+E          - waiting 500ms
+______ test_zeitraum_spalten_mindestens_240px_auf_allen_breiten[groesse2] ______
+tests/test_oberflaeche.py:1245: in test_zeitraum_spalten_mindestens_240px_auf_allen_breiten
+    assert min(mass["breiten"]) >= 240, mass["breiten"]
+E   AssertionError: [73.40625, 73.40625, 73.421875, 73.40625, 73.40625, 73.421875, ...]
+E   assert 73.40625 >= 240
+E    +  where 73.40625 = min([73.40625, 73.40625, 73.421875, 73.40625, 73.40625, 73.421875, ...])
+_____________ test_zeitraum_knoepfe_nur_bei_ueberlauf_und_ab_640px _____________
+tests/test_oberflaeche.py:1259: in test_zeitraum_knoepfe_nur_bei_ueberlauf_und_ab_640px
+    await expect(knopf).to_be_visible()
+E   AssertionError: Locator expected to be visible
+E   Actual value: None
+E   Error: element(s) not found 
+E   Call log:
+E     - Expect "to_be_visible" locator("header.top").get_by_role("button", name="Zurück", exact=True) with timeout 5000ms
+E     - waiting for locator("header.top").get_by_role("button", name="Zurück", exact=True)
+E   
+E   Aria snapshot:
+E   - banner:
+E     - heading "Sommerlager am See" [level=1]
+E     - paragraph: Do 24. Dezember bis Fr 8. Januar · Paula plant
+E     - group "Ansicht":
+E       - button "Zeitraum" [pressed]:
+E         - img
+E       - button "Tag":
+E         - img
+E     - button "Filter"
+E     - button "Einstellungen": I
+E   - text: Möglichst bald ohne festen Tag 0/0 Noch nichts geplant.
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag
+E   - text: 24 Donnerstag Heute 0/0 Noch nichts geplant.
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E   - text: 25 Freitag 0/0 Noch nichts geplant.
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E   - text: 26 Samstag 0/0 Noch nichts geplant.
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E   - text: 27 Sonntag 0/0 Noch nichts geplant.
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E   - text: 28 Montag 0/0 Noch nichts geplant.
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E   - text: 29 Dienstag 0/0 Noch nichts geplant.
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E   - text: 30 Mittwoch 0/0 Noch nichts geplant.
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E   - text: 31 Donnerstag 0/0 Noch nichts geplant.
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E   - text: 1 Freitag 0/0 Noch nichts geplant.
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E   - text: 2 Samstag 0/0 Noch nichts geplant.
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E   - text: 3 Sonntag 0/0 Noch nichts geplant.
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E   - text: 4 Montag 0/0 Noch nichts geplant.
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E   - text: 5 Dienstag 0/0 Noch nichts geplant.
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E   - text: 6 Mittwoch 0/0 Noch nichts geplant.
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E   - text: 7 Donnerstag 0/0 Noch nichts geplant.
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E   - text: 8 Freitag 0/0 Noch nichts geplant.
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+_____________ test_zeitraum_pfeile_blaettern_und_heute_steht_vorn ______________
+tests/test_oberflaeche.py:1282: in test_zeitraum_pfeile_blaettern_und_heute_steht_vorn
+    assert start > 0 and abs(await seite.evaluate(abstand)) <= 3
+E   assert (0 > 0)
+________________ test_datum_und_uhrzeitfelder_regeln_und_breite ________________
+tests/test_oberflaeche.py:1332: in test_datum_und_uhrzeitfelder_regeln_und_breite
+    assert mass["uhr"]["height"] >= 44 and abs(mass["uhr"]["height"] - mass["dauer"]["height"]) <= 1, mass
+E   AssertionError: {'uhr': {'x': 18, 'y': 476.71875, 'width': 172, 'height': 46.390625, ...}, 'dauer': {'x': 200, 'y': 476.71875, 'width': 172, 'height': 44, ...}, 'spalte': {'x': 18, 'y': 476.71875, 'width': 172, 'height': 46.390625, ...}, 'aussehen': 'none', ...}
+E   assert (46.390625 >= 44 and 2.390625 <= 1)
+E    +  where 2.390625 = abs((46.390625 - 44))
+___________ test_tipp_sperre_loest_sich_bei_notausstieg[contextmenu] ___________
+tests/test_oberflaeche.py:1459: in test_tipp_sperre_loest_sich_bei_notausstieg
+    await expect(heute.locator(".card", has_text="Bescherung am Baum")).to_be_visible(timeout=3600 if not NOTAUSSTIEG[ausloeser] else 1500)
+E   AssertionError: Locator expected to be visible
+E   Actual value: None
+E   Error: element(s) not found 
+E   Call log:
+E     - Expect "to_be_visible" locator("#board .col[data-tag=\"2026-12-24\"]").locator(".card").filter(has_text="Bescherung am Baum") with timeout 1500ms
+E     - waiting for locator("#board .col[data-tag=\"2026-12-24\"]").locator(".card").filter(has_text="Bescherung am Baum")
+E   
+E   Aria snapshot:
+E   - banner:
+E     - heading "Weihnachtstage" [level=1]
+E     - paragraph: Mi 23. bis So 27. Dezember · Paula plant
+E     - group "Ansicht":
+E       - button "Zeitraum" [pressed]:
+E         - img
+E         - text: Zeitraum
+E       - button "Tag":
+E         - img
+E         - text: Tag
+E     - button "Filter"
+E     - button "Einstellungen": I
+E   - button "Vergangene Tage zeigen": ‹ 1 vergangener Tag
+E   - text: Möglichst bald ohne festen Tag 3/6
+E   - button "Baum besorgen erledigt" [pressed]
+E   - button "🎄 Baum besorgen"
+E   - button "Getränke bestellen erledigt" [pressed]
+E   - button "🛒 Getränke bestellen"
+E   - button "Gästezimmer herrichten erledigt" [pressed]
+E   - button "📌 Gästezimmer herrichten"
+E   - button "Geschenke einpacken erledigt"
+E   - button "spätestens 24.12. 📌 Geschenke einpacken I L 3/5"
+E   - button "Leihstühle zurückbringen erledigt"
+E   - button "spätestens 27.12. 📌 Leihstühle zurückbringen T"
+E   - button "Tischkarten basteln erledigt"
+E   - button "📌 Tischkarten basteln L"
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag
+E   - text: 24 Donnerstag Heute 1/6
+E   - 'button "Spätestens heute: 📌 Geschenke einpacken"'
+E   - text: Früh
+E   - button "Frische Brötchen holen erledigt" [pressed]
+E   - button "🛒 Frische Brötchen holen"
+E   - text: Vormittag
+E   - button "Kartoffelsalat vorbereiten erledigt"
+E   - button "🍽️ Kartoffelsalat vorbereiten I 2/4"
+E   - text: Nachmittag
+E   - button "Spaziergang am See erledigt"
+E   - button "14:00 · 1,5 Std. 🎉 Spaziergang am See Alle"
+E   - button "Tisch decken erledigt"
+E   - button "📌 Tisch decken L"
+E   - button "Bescherung erledigt"
+E   - button "17:30 · 1 Std. 🎁 Bescherung Alle"
+E   - text: Abend
+E   - button "Würstchen und Kartoffelsalat erledigt"
+E   - button "19:00 · 1,5 Std. 🍽️ Würstchen und Kartoffelsalat K"
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E   - text: 25 Freitag 0/5 Vormittag
+E   - button "Rotkohl und Klöße erledigt"
+E   - button "🍽️ Rotkohl und Klöße I"
+E   - button "Gans in den Ofen erledigt"
+E   - button "10:00 · 4 Std. 🍽️ Gans in den Ofen K 1/3"
+E   - text: Nachmittag
+E   - button "Festessen erledigt"
+E   - button "14:00 · 2 Std. 🎉 Festessen Alle"
+E   - text: Abend
+E   - button "Spieleabend erledigt"
+E   - button "🎲 Spieleabend Alle"
+E   - text: Irgendwann
+E   - button "Abwasch erledigt"
+E   - button "📌 Abwasch T L"
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E   - text: 26 Samstag 0/3 Vormittag
+E   - button "Brunch erledigt"
+E   - button "10:30 · 2 Std. 🍽️ Brunch L Kosten 25 €"
+E   - text: Nachmittag
+E   - button "Besuch bei Tante Greta erledigt"
+E   - button "15:00 · 3 Std. 🎉 Besuch bei Tante Greta Alle"
+E   - text: Abend
+E   - button "Reste-Essen erledigt"
+E   - button "🍽️ Reste-Essen"
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E   - text: 27 Sonntag 0/3
+E   - 'button "Spätestens an diesem Tag: 📌 Leihstühle zurückbringen"'
+E   - text: Vormittag
+E   - button "Aufräumen erledigt"
+E   - button "📌 Aufräumen Alle 0/4"
+E   - text: Nachmittag
+E   - button "Lea zum Bahnhof bringen erledigt"
+E   - button "15:00 · 1 Std. 🎉 Lea zum Bahnhof bringen K L"
+E   - text: Irgendwann
+E   - button "Leergut wegbringen erledigt"
+E   - button "🛒 Leergut wegbringen T"
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+______________ test_tipp_sperre_loest_sich_bei_notausstieg[blur] _______________
+tests/test_oberflaeche.py:1459: in test_tipp_sperre_loest_sich_bei_notausstieg
+    await expect(heute.locator(".card", has_text="Bescherung am Baum")).to_be_visible(timeout=3600 if not NOTAUSSTIEG[ausloeser] else 1500)
+E   AssertionError: Locator expected to be visible
+E   Actual value: None
+E   Error: element(s) not found 
+E   Call log:
+E     - Expect "to_be_visible" locator("#board .col[data-tag=\"2026-12-24\"]").locator(".card").filter(has_text="Bescherung am Baum") with timeout 1500ms
+E     - waiting for locator("#board .col[data-tag=\"2026-12-24\"]").locator(".card").filter(has_text="Bescherung am Baum")
+E   
+E   Aria snapshot:
+E   - banner:
+E     - heading "Weihnachtstage" [level=1]
+E     - paragraph: Mi 23. bis So 27. Dezember · Paula plant
+E     - group "Ansicht":
+E       - button "Zeitraum" [pressed]:
+E         - img
+E         - text: Zeitraum
+E       - button "Tag":
+E         - img
+E         - text: Tag
+E     - button "Filter"
+E     - button "Einstellungen": I
+E   - button "Vergangene Tage zeigen": ‹ 1 vergangener Tag
+E   - text: Möglichst bald ohne festen Tag 3/6
+E   - button "Baum besorgen erledigt" [pressed]
+E   - button "🎄 Baum besorgen"
+E   - button "Getränke bestellen erledigt" [pressed]
+E   - button "🛒 Getränke bestellen"
+E   - button "Gästezimmer herrichten erledigt" [pressed]
+E   - button "📌 Gästezimmer herrichten"
+E   - button "Geschenke einpacken erledigt"
+E   - button "spätestens 24.12. 📌 Geschenke einpacken I L 3/5"
+E   - button "Leihstühle zurückbringen erledigt"
+E   - button "spätestens 27.12. 📌 Leihstühle zurückbringen T"
+E   - button "Tischkarten basteln erledigt"
+E   - button "📌 Tischkarten basteln L"
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag
+E   - text: 24 Donnerstag Heute 1/6
+E   - 'button "Spätestens heute: 📌 Geschenke einpacken"'
+E   - text: Früh
+E   - button "Frische Brötchen holen erledigt" [pressed]
+E   - button "🛒 Frische Brötchen holen"
+E   - text: Vormittag
+E   - button "Kartoffelsalat vorbereiten erledigt"
+E   - button "🍽️ Kartoffelsalat vorbereiten I 2/4"
+E   - text: Nachmittag
+E   - button "Spaziergang am See erledigt"
+E   - button "14:00 · 1,5 Std. 🎉 Spaziergang am See Alle"
+E   - button "Tisch decken erledigt"
+E   - button "📌 Tisch decken L"
+E   - button "Bescherung erledigt"
+E   - button "17:30 · 1 Std. 🎁 Bescherung Alle"
+E   - text: Abend
+E   - button "Würstchen und Kartoffelsalat erledigt"
+E   - button "19:00 · 1,5 Std. 🍽️ Würstchen und Kartoffelsalat K"
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E   - text: 25 Freitag 0/5 Vormittag
+E   - button "Rotkohl und Klöße erledigt"
+E   - button "🍽️ Rotkohl und Klöße I"
+E   - button "Gans in den Ofen erledigt"
+E   - button "10:00 · 4 Std. 🍽️ Gans in den Ofen K 1/3"
+E   - text: Nachmittag
+E   - button "Festessen erledigt"
+E   - button "14:00 · 2 Std. 🎉 Festessen Alle"
+E   - text: Abend
+E   - button "Spieleabend erledigt"
+E   - button "🎲 Spieleabend Alle"
+E   - text: Irgendwann
+E   - button "Abwasch erledigt"
+E   - button "📌 Abwasch T L"
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E   - text: 26 Samstag 0/3 Vormittag
+E   - button "Brunch erledigt"
+E   - button "10:30 · 2 Std. 🍽️ Brunch L Kosten 25 €"
+E   - text: Nachmittag
+E   - button "Besuch bei Tante Greta erledigt"
+E   - button "15:00 · 3 Std. 🎉 Besuch bei Tante Greta Alle"
+E   - text: Abend
+E   - button "Reste-Essen erledigt"
+E   - button "🍽️ Reste-Essen"
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E   - text: 27 Sonntag 0/3
+E   - 'button "Spätestens an diesem Tag: 📌 Leihstühle zurückbringen"'
+E   - text: Vormittag
+E   - button "Aufräumen erledigt"
+E   - button "📌 Aufräumen Alle 0/4"
+E   - text: Nachmittag
+E   - button "Lea zum Bahnhof bringen erledigt"
+E   - button "15:00 · 1 Std. 🎉 Lea zum Bahnhof bringen K L"
+E   - text: Irgendwann
+E   - button "Leergut wegbringen erledigt"
+E   - button "🛒 Leergut wegbringen T"
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+________ test_tipp_sperre_loest_sich_bei_notausstieg[visibilitychange] _________
+tests/test_oberflaeche.py:1459: in test_tipp_sperre_loest_sich_bei_notausstieg
+    await expect(heute.locator(".card", has_text="Bescherung am Baum")).to_be_visible(timeout=3600 if not NOTAUSSTIEG[ausloeser] else 1500)
+E   AssertionError: Locator expected to be visible
+E   Actual value: None
+E   Error: element(s) not found 
+E   Call log:
+E     - Expect "to_be_visible" locator("#board .col[data-tag=\"2026-12-24\"]").locator(".card").filter(has_text="Bescherung am Baum") with timeout 1500ms
+E     - waiting for locator("#board .col[data-tag=\"2026-12-24\"]").locator(".card").filter(has_text="Bescherung am Baum")
+E   
+E   Aria snapshot:
+E   - banner:
+E     - heading "Weihnachtstage" [level=1]
+E     - paragraph: Mi 23. bis So 27. Dezember · Paula plant
+E     - group "Ansicht":
+E       - button "Zeitraum" [pressed]:
+E         - img
+E         - text: Zeitraum
+E       - button "Tag":
+E         - img
+E         - text: Tag
+E     - button "Filter"
+E     - button "Einstellungen": I
+E   - button "Vergangene Tage zeigen": ‹ 1 vergangener Tag
+E   - text: Möglichst bald ohne festen Tag 3/6
+E   - button "Baum besorgen erledigt" [pressed]
+E   - button "🎄 Baum besorgen"
+E   - button "Getränke bestellen erledigt" [pressed]
+E   - button "🛒 Getränke bestellen"
+E   - button "Gästezimmer herrichten erledigt" [pressed]
+E   - button "📌 Gästezimmer herrichten"
+E   - button "Geschenke einpacken erledigt"
+E   - button "spätestens 24.12. 📌 Geschenke einpacken I L 3/5"
+E   - button "Leihstühle zurückbringen erledigt"
+E   - button "spätestens 27.12. 📌 Leihstühle zurückbringen T"
+E   - button "Tischkarten basteln erledigt"
+E   - button "📌 Tischkarten basteln L"
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag
+E   - text: 24 Donnerstag Heute 1/6
+E   - 'button "Spätestens heute: 📌 Geschenke einpacken"'
+E   - text: Früh
+E   - button "Frische Brötchen holen erledigt" [pressed]
+E   - button "🛒 Frische Brötchen holen"
+E   - text: Vormittag
+E   - button "Kartoffelsalat vorbereiten erledigt"
+E   - button "🍽️ Kartoffelsalat vorbereiten I 2/4"
+E   - text: Nachmittag
+E   - button "Spaziergang am See erledigt"
+E   - button "14:00 · 1,5 Std. 🎉 Spaziergang am See Alle"
+E   - button "Tisch decken erledigt"
+E   - button "📌 Tisch decken L"
+E   - button "Bescherung erledigt"
+E   - button "17:30 · 1 Std. 🎁 Bescherung Alle"
+E   - text: Abend
+E   - button "Würstchen und Kartoffelsalat erledigt"
+E   - button "19:00 · 1,5 Std. 🍽️ Würstchen und Kartoffelsalat K"
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E   - text: 25 Freitag 0/5 Vormittag
+E   - button "Rotkohl und Klöße erledigt"
+E   - button "🍽️ Rotkohl und Klöße I"
+E   - button "Gans in den Ofen erledigt"
+E   - button "10:00 · 4 Std. 🍽️ Gans in den Ofen K 1/3"
+E   - text: Nachmittag
+E   - button "Festessen erledigt"
+E   - button "14:00 · 2 Std. 🎉 Festessen Alle"
+E   - text: Abend
+E   - button "Spieleabend erledigt"
+E   - button "🎲 Spieleabend Alle"
+E   - text: Irgendwann
+E   - button "Abwasch erledigt"
+E   - button "📌 Abwasch T L"
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E   - text: 26 Samstag 0/3 Vormittag
+E   - button "Brunch erledigt"
+E   - button "10:30 · 2 Std. 🍽️ Brunch L Kosten 25 €"
+E   - text: Nachmittag
+E   - button "Besuch bei Tante Greta erledigt"
+E   - button "15:00 · 3 Std. 🎉 Besuch bei Tante Greta Alle"
+E   - text: Abend
+E   - button "Reste-Essen erledigt"
+E   - button "🍽️ Reste-Essen"
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E   - text: 27 Sonntag 0/3
+E   - 'button "Spätestens an diesem Tag: 📌 Leihstühle zurückbringen"'
+E   - text: Vormittag
+E   - button "Aufräumen erledigt"
+E   - button "📌 Aufräumen Alle 0/4"
+E   - text: Nachmittag
+E   - button "Lea zum Bahnhof bringen erledigt"
+E   - button "15:00 · 1 Std. 🎉 Lea zum Bahnhof bringen K L"
+E   - text: Irgendwann
+E   - button "Leergut wegbringen erledigt"
+E   - button "🛒 Leergut wegbringen T"
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+__________ test_tipp_sperre_loest_sich_bei_notausstieg[drei_sekunden] __________
+tests/test_oberflaeche.py:1459: in test_tipp_sperre_loest_sich_bei_notausstieg
+    await expect(heute.locator(".card", has_text="Bescherung am Baum")).to_be_visible(timeout=3600 if not NOTAUSSTIEG[ausloeser] else 1500)
+E   AssertionError: Locator expected to be visible
+E   Actual value: None
+E   Error: element(s) not found 
+E   Call log:
+E     - Expect "to_be_visible" locator("#board .col[data-tag=\"2026-12-24\"]").locator(".card").filter(has_text="Bescherung am Baum") with timeout 3600ms
+E     - waiting for locator("#board .col[data-tag=\"2026-12-24\"]").locator(".card").filter(has_text="Bescherung am Baum")
+E   
+E   Aria snapshot:
+E   - banner:
+E     - heading "Weihnachtstage" [level=1]
+E     - paragraph: Mi 23. bis So 27. Dezember · Paula plant
+E     - group "Ansicht":
+E       - button "Zeitraum" [pressed]:
+E         - img
+E         - text: Zeitraum
+E       - button "Tag":
+E         - img
+E         - text: Tag
+E     - button "Filter"
+E     - button "Einstellungen": I
+E   - button "Vergangene Tage zeigen": ‹ 1 vergangener Tag
+E   - text: Möglichst bald ohne festen Tag 3/6
+E   - button "Baum besorgen erledigt" [pressed]
+E   - button "🎄 Baum besorgen"
+E   - button "Getränke bestellen erledigt" [pressed]
+E   - button "🛒 Getränke bestellen"
+E   - button "Gästezimmer herrichten erledigt" [pressed]
+E   - button "📌 Gästezimmer herrichten"
+E   - button "Geschenke einpacken erledigt"
+E   - button "spätestens 24.12. 📌 Geschenke einpacken I L 3/5"
+E   - button "Leihstühle zurückbringen erledigt"
+E   - button "spätestens 27.12. 📌 Leihstühle zurückbringen T"
+E   - button "Tischkarten basteln erledigt"
+E   - button "📌 Tischkarten basteln L"
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag
+E   - text: 24 Donnerstag Heute 1/6
+E   - 'button "Spätestens heute: 📌 Geschenke einpacken"'
+E   - text: Früh
+E   - button "Frische Brötchen holen erledigt" [pressed]
+E   - button "🛒 Frische Brötchen holen"
+E   - text: Vormittag
+E   - button "Kartoffelsalat vorbereiten erledigt"
+E   - button "🍽️ Kartoffelsalat vorbereiten I 2/4"
+E   - text: Nachmittag
+E   - button "Spaziergang am See erledigt"
+E   - button "14:00 · 1,5 Std. 🎉 Spaziergang am See Alle"
+E   - button "Tisch decken erledigt"
+E   - button "📌 Tisch decken L"
+E   - button "Bescherung erledigt"
+E   - button "17:30 · 1 Std. 🎁 Bescherung Alle"
+E   - text: Abend
+E   - button "Würstchen und Kartoffelsalat erledigt"
+E   - button "19:00 · 1,5 Std. 🍽️ Würstchen und Kartoffelsalat K"
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E   - text: 25 Freitag 0/5 Vormittag
+E   - button "Rotkohl und Klöße erledigt"
+E   - button "🍽️ Rotkohl und Klöße I"
+E   - button "Gans in den Ofen erledigt"
+E   - button "10:00 · 4 Std. 🍽️ Gans in den Ofen K 1/3"
+E   - text: Nachmittag
+E   - button "Festessen erledigt"
+E   - button "14:00 · 2 Std. 🎉 Festessen Alle"
+E   - text: Abend
+E   - button "Spieleabend erledigt"
+E   - button "🎲 Spieleabend Alle"
+E   - text: Irgendwann
+E   - button "Abwasch erledigt"
+E   - button "📌 Abwasch T L"
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E   - text: 26 Samstag 0/3 Vormittag
+E   - button "Brunch erledigt"
+E   - button "10:30 · 2 Std. 🍽️ Brunch L Kosten 25 €"
+E   - text: Nachmittag
+E   - button "Besuch bei Tante Greta erledigt"
+E   - button "15:00 · 3 Std. 🎉 Besuch bei Tante Greta Alle"
+E   - text: Abend
+E   - button "Reste-Essen erledigt"
+E   - button "🍽️ Reste-Essen"
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E   - text: 27 Sonntag 0/3
+E   - 'button "Spätestens an diesem Tag: 📌 Leihstühle zurückbringen"'
+E   - text: Vormittag
+E   - button "Aufräumen erledigt"
+E   - button "📌 Aufräumen Alle 0/4"
+E   - text: Nachmittag
+E   - button "Lea zum Bahnhof bringen erledigt"
+E   - button "15:00 · 1 Std. 🎉 Lea zum Bahnhof bringen K L"
+E   - text: Irgendwann
+E   - button "Leergut wegbringen erledigt"
+E   - button "🛒 Leergut wegbringen T"
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+_________________ test_kontrast_hell_und_dunkel_mit_axe[False] _________________
+tests/test_oberflaeche.py:1490: in test_kontrast_hell_und_dunkel_mit_axe
+    assert await axe(seite, "color-contrast") == []
+E   AssertionError: assert [(['.link'], ...), fon'), ...] == []
+E     
+E     Left contains 16 more items, first extra item: (['.link'], 'Fix any of the following:\n  Element has insufficient color contrast of 3.13 (foreground color: #549080, background color: #ebede8, font size: 9.4pt (12.4992px),')
+E     
+E     Full diff: (-: missing in left side, +: extra in left side)
+E     - []
+E     + [
+E     +     (...
+E     
+E     ...Full output truncated, use '-vv' to show
+_________________ test_kontrast_hell_und_dunkel_mit_axe[True] __________________
+tests/test_oberflaeche.py:1490: in test_kontrast_hell_und_dunkel_mit_axe
+    assert await axe(seite, "color-contrast") == []
+E   assert [(['.ch > .pr..., font'), ...] == []
+E     
+E     Left contains 7 more items, first extra item: (['.ch > .prog[title="3 von 3 erledigt"]'], 'Fix any of the following:\n  Element has insufficient color contrast of 4.31 (foreground color: #76817c, background color: #161b19, font size: 9.0pt (12px), font')
+E     
+E     Full diff: (-: missing in left side, +: extra in left side)
+E     - []
+E     + [
+E     +     (...
+E     
+E     ...Full output truncated, use '-vv' to show
+___________________ test_tippziele_mindestens_44px[groesse0] ___________________
+tests/test_oberflaeche.py:1557: in test_tippziele_mindestens_44px
+    assert await ziel.evaluate(TIPP), name
+E   AssertionError: #vSpan
+E   assert False
+___________________ test_tippziele_mindestens_44px[groesse1] ___________________
+tests/test_oberflaeche.py:1557: in test_tippziele_mindestens_44px
+    assert await ziel.evaluate(TIPP), name
+E   AssertionError: .chk
+E   assert False
+____________ test_haken_tippflaeche_bleibt_auf_der_karte[groesse1] _____________
+tests/test_oberflaeche.py:1577: in test_haken_tippflaeche_bleibt_auf_der_karte
+    assert fremd[0] >= 5 and fremd[1] == [], fremd
+E   AssertionError: [23, [['zu flach', '🎄 Baum besorgen', 40], ['zu flach', '🛒 Getränke bestellen', 40]]]
+E   assert (23 >= 5 and [['zu flach',...stellen', 40]] == []
+E     
+E     Left contains 2 more items, first extra item: ['zu flach', '🎄 Baum besorgen', 40]
+E     
+E     Full diff: (-: missing in left side, +: extra in left side)
+E     - []
+E     + [
+E     +     [...
+E     
+E     ...Full output truncated, use '-vv' to show)
+_______________ test_titel_im_kopf_am_handy_ein_oder_zwei_zeilen _______________
+tests/test_oberflaeche.py:1623: in test_titel_im_kopf_am_handy_ein_oder_zwei_zeilen
+    assert m["zeilen"] == 2 and 15 <= m["schrift"] < 19 and m["klammer"] == "2" and m["gekuerzt"], m
+E   AssertionError: {'zeilen': 1, 'schrift': 19, 'gekuerzt': False, 'klammer': 'none', ...}
+E   assert (1 == 2)
+__________ test_einstellungen_zeigen_event_loeschen_als_eigenen_punkt __________
+tests/test_oberflaeche.py:1736: in test_einstellungen_zeigen_event_loeschen_als_eigenen_punkt
+    await expect(await punkt(ida)).to_have_text("Alle Einträge verschwinden, für alle")
+                 ^^^^^^^^^^^^^^^^
+tests/test_oberflaeche.py:1726: in punkt
+    ort = folge.index("Event löschen")
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   ValueError: 'Event löschen' is not in list
+__________________ test_event_loeschen_erst_beim_zweiten_tipp __________________
+tests/test_oberflaeche.py:1751: in test_event_loeschen_erst_beim_zweiten_tipp
+    await menue(seite, "Event löschen")
+tests/test_oberflaeche.py:588: in menue
+    await seite.locator("#dlg .menu button", has_text=punkt).click()
+.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:11036: in click
+    await self._impl_obj.click(
+.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:222: in click
+    return await self._frame.click(
+.venv/lib/python3.12/site-packages/playwright/_impl/frame.py:587: in click
+    return await self._channel.click(
+.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:387: in finish
+    raise e from None
+.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:352: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.click: Timeout 30000ms exceeded.
+E   Call log:
+E     - waiting for locator("#dlg .menu button").filter(has_text="Event löschen")
+___________ test_event_loeschen_oeffnet_das_naechste_gemerkte_event ____________
+tests/test_oberflaeche.py:1784: in test_event_loeschen_oeffnet_das_naechste_gemerkte_event
+    await menue(seite, "Event löschen")
+tests/test_oberflaeche.py:588: in menue
+    await seite.locator("#dlg .menu button", has_text=punkt).click()
+.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:11036: in click
+    await self._impl_obj.click(
+.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:222: in click
+    return await self._frame.click(
+.venv/lib/python3.12/site-packages/playwright/_impl/frame.py:587: in click
+    return await self._channel.click(
+.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:387: in finish
+    raise e from None
+.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:352: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.click: Timeout 30000ms exceeded.
+E   Call log:
+E     - waiting for locator("#dlg .menu button").filter(has_text="Event löschen")
+_________________ test_event_loeschen_fuer_andere_nur_hinweis __________________
+tests/test_oberflaeche.py:1795: in test_event_loeschen_fuer_andere_nur_hinweis
+    await menue(karl, "Event löschen")
+tests/test_oberflaeche.py:588: in menue
+    await seite.locator("#dlg .menu button", has_text=punkt).click()
+.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:11036: in click
+    await self._impl_obj.click(
+.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:222: in click
+    return await self._frame.click(
+.venv/lib/python3.12/site-packages/playwright/_impl/frame.py:587: in click
+    return await self._channel.click(
+.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:387: in finish
+    raise e from None
+.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:352: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.click: Timeout 30000ms exceeded.
+E   Call log:
+E     - waiting for locator("#dlg .menu button").filter(has_text="Event löschen")
+______________ test_event_loeschen_knoepfe_im_sichtbaren_bereich _______________
+tests/test_oberflaeche.py:1815: in test_event_loeschen_knoepfe_im_sichtbaren_bereich
+    await menue(seite, "Event löschen")
+tests/test_oberflaeche.py:588: in menue
+    await seite.locator("#dlg .menu button", has_text=punkt).click()
+.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:11036: in click
+    await self._impl_obj.click(
+.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:222: in click
+    return await self._frame.click(
+.venv/lib/python3.12/site-packages/playwright/_impl/frame.py:587: in click
+    return await self._channel.click(
+.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:387: in finish
+    raise e from None
+.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:352: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.click: Timeout 30000ms exceeded.
+E   Call log:
+E     - waiting for locator("#dlg .menu button").filter(has_text="Event löschen")
+_____________ test_eigenes_emoji_eingeben_im_eintrag_und_bei_arten _____________
+tests/test_oberflaeche.py:1839: in test_eigenes_emoji_eingeben_im_eintrag_und_bei_arten
+    await expect(feld).to_be_visible()
+E   AssertionError: Locator expected to be visible
+E   Actual value: None
+E   Error: element(s) not found 
+E   Call log:
+E     - Expect "to_be_visible" locator("#dlg").get_by_label("Eigenes Emoji", exact=True) with timeout 5000ms
+E     - waiting for locator("#dlg").get_by_label("Eigenes Emoji", exact=True)
+E   
+E   Aria snapshot:
+E   - banner:
+E     - heading "Weihnachtstage" [level=1]
+E     - paragraph: Mi 23. bis So 27. Dezember · Paula plant
+E     - group "Ansicht":
+E       - button "Zeitraum":
+E         - img
+E       - button "Tag" [pressed]:
+E         - img
+E     - button "Filter"
+E     - button "Einstellungen": I
+E   - button "Vergangene Tage zeigen": ‹
+E   - button "mögl. bald Hier bist du zuständig": mögl. bald
+E   - button "Do 24 Hier bist du zuständig" [pressed]: Do 24
+E   - button "Fr 25 Hier bist du zuständig": Fr 25
+E   - button "Sa 26"
+E   - button "So 27"
+E   - heading "Möglichst bald" [level=2]
+E   - text: 3/6
+E   - paragraph: Ohne festen Tag. Auf Wunsch mit „spätestens bis“.
+E   - button "Baum besorgen erledigt" [pressed]
+E   - button "🎄 Baum besorgen"
+E   - button "Getränke bestellen erledigt" [pressed]
+E   - button "🛒 Getränke bestellen"
+E   - button "Gästezimmer herrichten erledigt" [pressed]
+E   - button "📌 Gästezimmer herrichten"
+E   - button "Geschenke einpacken erledigt"
+E   - button "spätestens 24.12. 📌 Geschenke einpacken I L 3/5"
+E   - button "Leihstühle zurückbringen erledigt"
+E   - button "spätestens 27.12. 📌 Leihstühle zurückbringen Gemeindehaus T"
+E   - button "Tischkarten basteln erledigt"
+E   - button "📌 Tischkarten basteln L"
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag
+E   - heading "Donnerstag, 24. Dezember Heute" [level=2]
+E   - text: 1/6
+E   - 'button "Spätestens heute: 📌 Geschenke einpacken"'
+E   - text: Früh
+E   - button "Frische Brötchen holen erledigt" [pressed]
+E   - button "🛒 Frische Brötchen holen"
+E   - text: Vormittag
+E   - button "Kartoffelsalat vorbereiten erledigt"
+E   - button "🍽️ Kartoffelsalat vorbereiten Nach Omas Rezept, ohne Mayonnaise. I 2/4"
+E   - text: Nachmittag 14:00 1,5 Std.
+E   - button "Spaziergang am See erledigt"
+E   - button "🎉 Spaziergang am See Treffpunkt am Bootssteg Thermoskanne mit Punsch mitnehmen. Alle"
+E   - button "Tisch decken erledigt"
+E   - button "📌 Tisch decken L"
+E   - text: 17:30 1 Std.
+E   - button "Bescherung erledigt"
+E   - button "🎁 Bescherung Wohnzimmer Alle"
+E   - text: Abend 19:00 1,5 Std.
+E   - button "Würstchen und Kartoffelsalat erledigt"
+E   - button "🍽️ Würstchen und Kartoffelsalat K"
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E   - heading "Freitag, 25. Dezember" [level=2]
+E   - text: 0/5 Vormittag
+E   - button "Rotkohl und Klöße erledigt"
+E   - button "🍽️ Rotkohl und Klöße I"
+E   - text: 10:00 4 Std.
+E   - button "Gans in den Ofen erledigt"
+E   - button "🍽️ Gans in den Ofen K 1/3"
+E   - text: Nachmittag 14:00 2 Std.
+E   - button "Festessen erledigt"
+E   - button "🎉 Festessen Alle"
+E   - text: Abend
+E   - button "Spieleabend erledigt"
+E   - button "🎲 Spieleabend Alle Wer bringt mit Tom bringt die Spiele mit"
+E   - text: Irgendwann
+E   - button "Abwasch erledigt"
+E   - button "📌 Abwasch T L"
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E   - heading "Samstag, 26. Dezember" [level=2]
+E   - text: 0/3 Vormittag 10:30 2 Std.
+E   - button "Brunch erledigt"
+E   - button "🍽️ Brunch L Kosten 25 €"
+E   - text: Nachmittag 15:00 3 Std.
+E   - button "Besuch bei Tante Greta erledigt"
+E   - button "🎉 Besuch bei Tante Greta Lindenweg 4 Alle Wer bringt mit Ida bringt Stollen mit"
+E   - text: Abend
+E   - button "Reste-Essen erledigt"
+E   - button "🍽️ Reste-Essen"
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E   - heading "Sonntag, 27. Dezember" [level=2]
+E   - text: 0/3
+E   - 'button "Spätestens an diesem Tag: 📌 Leihstühle zurückbringen"'
+E   - text: Vormittag
+E   - button "Aufräumen erledigt"
+E   - button "📌 Aufräumen Alle 0/4"
+E   - text: Nachmittag 15:00 1 Std.
+E   - button "Lea zum Bahnhof bringen erledigt"
+E   - button "🎉 Lea zum Bahnhof bringen Hauptbahnhof K L"
+E   - text: Irgendwann
+E   - button "Leergut wegbringen erledigt"
+E   - button "🛒 Leergut wegbringen T"
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E   - button "Neuer Eintrag": +
+E   - dialog:
+E     - heading "Eintrag bearbeiten" [level=2]
+E     - button "Schließen": ×
+E     - text: Titel
+E     - button "Eigenes Emoji wählen" [expanded]: 📌
+E     - textbox "Titel":
+E       - /placeholder: Was steht an?
+E       - text: Tisch decken
+E     - button "Kein eigenes Emoji (das der Art gilt)"
+E     - button "🎄"
+E     - button "🎁"
+E     - button "⭐"
+E     - button "🕯️"
+E     - button "🎉"
+E     - button "🎂"
+E     - button "🥂"
+E     - button "🍽️"
+E     - button "🍗"
+E     - button "🥗"
+E     - button "🥐"
+E     - button "🍪"
+E     - button "☕"
+E     - button "🛒"
+E     - button "🧹"
+E     - button "🚗"
+E     - button "🚆"
+E     - button "🚶"
+E     - button "🎲"
+E     - button "🎵"
+E     - button "📷"
+E     - button "🏠"
+E     - button "❤️"
+E     - button "❗"
+E     - text: Art
+E     - radio "🎉 Programm"
+E     - text: 🎉 Programm
+E     - radio "🍽️ Essen"
+E     - text: 🍽️ Essen
+E     - radio "🛒 Einkauf"
+E     - text: 🛒 Einkauf
+E     - radio "📌 Aufgabe" [checked]
+E     - text: 📌 Aufgabe Tag
+E     - combobox "Tag":
+E       - option "Möglichst bald (ohne festen Tag)"
+E       - option "Mittwoch, 23.12."
+E       - option "Donnerstag, 24.12." [selected]
+E       - option "Freitag, 25.12."
+E       - option "Samstag, 26.12."
+E       - option "Sonntag, 27.12."
+E     - text: Zeit
+E     - radio "Tageszeit" [checked]
+E     - text: Tageszeit
+E     - radio "Uhrzeit"
+E     - text: Uhrzeit
+E     - combobox "Tageszeit":
+E       - option "möglichst früh"
+E       - option "vormittags"
+E       - option "nachmittags" [selected]
+E       - option "abends"
+E       - option "irgendwann"
+E     - text: Zuständig
+E     - checkbox "Alle"
+E     - text: Alle
+E     - checkbox "Ida"
+E     - text: Ida
+E     - checkbox "Karl"
+E     - text: Karl
+E     - checkbox "Tom"
+E     - text: Tom
+E     - checkbox "Lea" [checked]
+E     - text: Lea
+E     - group: "Weitere Angaben: Ort, Notiz, Unterpunkte, Zusatzfelder"
+E     - button "Speichern"
+E     - button "Abbrechen"
+E     - button "Löschen"
+______________ test_emoji_auswahl_hat_48_und_behaelt_freies_emoji ______________
+tests/test_oberflaeche.py:1883: in test_emoji_auswahl_hat_48_und_behaelt_freies_emoji
+    await expect(wahl).to_have_count(48)
+E   AssertionError: Locator expected to have count '48'
+E   Actual value: 24 
+E   Call log:
+E     - Expect "to_have_count" locator("#emgrid button[data-em]:not(.none)") with timeout 5000ms
+E     - waiting for locator("#emgrid button[data-em]:not(.none)")
+E       14 × locator resolved to 24 elements
+E          - unexpected value "24"
+____________________________ test_emoji_genau_eines ____________________________
+tests/test_regeln.py:69: in test_emoji_genau_eines
+    assert regeln.emoji_lesen(gut) == gut, gut
+           ^^^^^^^^^^^^^^^^^^
+E   AttributeError: module 'paula.regeln' has no attribute 'emoji_lesen'
+=========================== short test summary info ============================
+FAILED tests/test_auslieferung.py::test_seiten_laden_nichts_fremdes_und_kennen_ihre_texte
+FAILED tests/test_auslieferung.py::test_schluessel_befehl_in_main - ImportErr...
+FAILED tests/test_auslieferung.py::test_sicherung_meldet_nur_bei_erfolg - Imp...
+FAILED tests/test_auslieferung.py::test_nginx_vorlagen_zone_getrennt - Assert...
+FAILED tests/test_auslieferung.py::test_schlanke_abhaengigkeitsliste - Assert...
+FAILED tests/test_auslieferung.py::test_betriebsanleitung_nennt_alle_korrekturen
+FAILED tests/test_auslieferung.py::test_doku_nachgezogen - AssertionError: um...
+FAILED tests/test_dienst.py::test_emoji_wird_geprueft - KeyError: 'fehler.emoji'
+FAILED tests/test_konnektor.py::test_emoji_wird_geprueft - KeyError: 'fehler....
+FAILED tests/test_oberflaeche.py::test_unterpunkte_und_haken_in_der_leseansicht
+FAILED tests/test_oberflaeche.py::test_filter - playwright._impl._errors.Time...
+FAILED tests/test_oberflaeche.py::test_tag_ansicht_am_desktop - AssertionErro...
+FAILED tests/test_oberflaeche.py::test_handy_startet_im_tag_und_wischt - Asse...
+FAILED tests/test_oberflaeche.py::test_titel_und_zeitraum_aendert_nur_wer_angelegt_hat
+FAILED tests/test_oberflaeche.py::test_unterpunkt_ohne_netz_abhaken - playwri...
+FAILED tests/test_oberflaeche.py::test_zeitraum_spalten_mindestens_240px_auf_allen_breiten[groesse2]
+FAILED tests/test_oberflaeche.py::test_zeitraum_knoepfe_nur_bei_ueberlauf_und_ab_640px
+FAILED tests/test_oberflaeche.py::test_zeitraum_pfeile_blaettern_und_heute_steht_vorn
+FAILED tests/test_oberflaeche.py::test_datum_und_uhrzeitfelder_regeln_und_breite
+FAILED tests/test_oberflaeche.py::test_tipp_sperre_loest_sich_bei_notausstieg[contextmenu]
+FAILED tests/test_oberflaeche.py::test_tipp_sperre_loest_sich_bei_notausstieg[blur]
+FAILED tests/test_oberflaeche.py::test_tipp_sperre_loest_sich_bei_notausstieg[visibilitychange]
+FAILED tests/test_oberflaeche.py::test_tipp_sperre_loest_sich_bei_notausstieg[drei_sekunden]
+FAILED tests/test_oberflaeche.py::test_kontrast_hell_und_dunkel_mit_axe[False]
+FAILED tests/test_oberflaeche.py::test_kontrast_hell_und_dunkel_mit_axe[True]
+FAILED tests/test_oberflaeche.py::test_tippziele_mindestens_44px[groesse0] - ...
+FAILED tests/test_oberflaeche.py::test_tippziele_mindestens_44px[groesse1] - ...
+FAILED tests/test_oberflaeche.py::test_haken_tippflaeche_bleibt_auf_der_karte[groesse1]
+FAILED tests/test_oberflaeche.py::test_titel_im_kopf_am_handy_ein_oder_zwei_zeilen
+FAILED tests/test_oberflaeche.py::test_einstellungen_zeigen_event_loeschen_als_eigenen_punkt
+FAILED tests/test_oberflaeche.py::test_event_loeschen_erst_beim_zweiten_tipp
+FAILED tests/test_oberflaeche.py::test_event_loeschen_oeffnet_das_naechste_gemerkte_event
+FAILED tests/test_oberflaeche.py::test_event_loeschen_fuer_andere_nur_hinweis
+FAILED tests/test_oberflaeche.py::test_event_loeschen_knoepfe_im_sichtbaren_bereich
+FAILED tests/test_oberflaeche.py::test_eigenes_emoji_eingeben_im_eintrag_und_bei_arten
+FAILED tests/test_oberflaeche.py::test_emoji_auswahl_hat_48_und_behaelt_freies_emoji
+FAILED tests/test_regeln.py::test_emoji_genau_eines - AttributeError: module ...
+ERROR tests/test_auslieferung.py::test_schluessel_eintragen_ohne_ausgabe_der_werte
+ERROR tests/test_auslieferung.py::test_schluessel_eintragen_bricht_bei_fehlender_datei_oder_zeile_ab
+============= 37 failed, 183 passed, 2 errors in 322.96s (0:05:22) =============

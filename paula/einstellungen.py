@@ -20,6 +20,8 @@ class Einstellungen:
     smtp_benutzer: str = ""  # PAULA_SMTP_BENUTZER
     smtp_passwort: str = ""  # PAULA_SMTP_PASSWORT
     absender: str = ""  # PAULA_ABSENDER: Absenderadresse der Mails (Vorgabe: PAULA_SMTP_BENUTZER)
+    antwort_an: str = ""  # PAULA_ANTWORT_AN: wohin Antworten auf die Mails gehen (Reply-To); ohne Angabe an den Absender
+    sicherung_melden: str = ""  # PAULA_SICHERUNG_MELDEN: Adresse (https://…), die nach jeder gelungenen Sicherung aufgerufen wird
     mail_datei: str = ""  # PAULA_MAIL_DATEI: nur zum Ausprobieren; statt zu senden je Mail eine JSON-Zeile in diese Datei
 
     @property
@@ -43,5 +45,7 @@ def laden(umgebung=None) -> Einstellungen:
         smtp_benutzer=u.get("PAULA_SMTP_BENUTZER", ""),
         smtp_passwort=u.get("PAULA_SMTP_PASSWORT", ""),
         absender=u.get("PAULA_ABSENDER", "") or u.get("PAULA_SMTP_BENUTZER", ""),
+        antwort_an=u.get("PAULA_ANTWORT_AN", ""),
+        sicherung_melden=u.get("PAULA_SICHERUNG_MELDEN", ""),
         mail_datei=u.get("PAULA_MAIL_DATEI", ""),
     )

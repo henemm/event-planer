@@ -3,7 +3,8 @@
 
 const SCHLUESSEL = decodeURIComponent(location.pathname.split('/')[2] || '');
 const API = '/api/e/' + encodeURIComponent(SCHLUESSEL);
-const EMOJIS = ['🎄', '🎁', '⭐', '🕯️', '🎉', '🎂', '🥂', '🍽️', '🍗', '🥗', '🥐', '🍪', '☕', '🛒', '🧹', '🚗', '🚆', '🚶', '🎲', '🎵', '📷', '🏠', '❤️', '❗'];
+const EMOJIS = ['🎄', '🎁', '⭐', '🕯️', '🎉', '🎂', '🥂', '🍽️', '🍗', '🥗', '🥐', '🍪', '☕', '🛒', '🧹', '🚗', '🚆', '🚶', '🎲', '🎵', '📷', '🏠', '❤️', '❗',
+  '🎈', '🎆', '🍰', '🍕', '🍝', '🥘', '🍷', '🍺', '🧃', '🧊', '🔥', '🏕️', '🏖️', '🏔️', '🚲', '✈️', '🚌', '🧳', '🛏️', '🧺', '🐕', '👶', '💶', '📞'];
 const GRUPPEN = ['frueh', 'vormittag', 'nachmittag', 'abend', 'irgendwann'];
 const DAUERN = [30, 60, 90, 120, 180, 240];
 const SPRACHEN = ['de', 'en'];
@@ -131,6 +132,8 @@ let offen = null; // geöffneter Dialog: {art: 'lesen'|'bearbeiten'|'filter'|'we
 let zieht = null; // Nummer der Karte, die gerade gezogen wird
 let zeichnenOffen = false; // während des Ziehens eingetroffene Änderungen werden danach gezeichnet
 let ersteZeichnung = true;
+let gedrueckt = false; // ein Finger oder die Maustaste liegt gerade auf dem Plan
+let mindestStand = 0; // Stand nach der letzten eigenen Änderung; ältere Antworten des Dienstes gelten nicht mehr
 
 // ---- Texte und Formate ---------------------------------------------------------------------------------------
 const fuellen = (text, angaben = {}) => text.replace(/\{(\w+)\}/g, (_, n) => angaben[n] ?? '');
@@ -204,6 +207,7 @@ async function api(methode, pfad = '', daten, still = false) {
     if (!still) melden(inhalt.meldung || t('fehler.netz'));
     throw Object.assign(new Error(inhalt.fehler || 'fehler'), { status: antwort.status, meldung: inhalt.meldung });
   }
+  if (methode !== 'GET' && Number.isInteger(inhalt.stand)) mindestStand = Math.max(mindestStand, inhalt.stand);
   return inhalt;
 }
 
@@ -211,6 +215,8 @@ async function api(methode, pfad = '', daten, still = false) {
 async function laden({ ganz = false, still = false } = {}) {
   const neu = await api('GET', plan && !ganz ? '?seit=' + plan.stand : '', undefined, still);
   if (!neu) return false;
+  // Eine Antwort, die vor der letzten eigenen Änderung losgeschickt wurde, würde sie kurz zurücknehmen.
+  if (plan && neu.stand < Math.max(mindestStand, plan.stand)) return false;
   plan = neu;
   planMerken();
   ueberlagern();
@@ -264,6 +270,7 @@ const BILD = {
   titel: '<path d="M4 20l1-4.500L16.500 4l3.500 3.500L8.500 19z"/><path d="M14 6.500l3.500 3.500"/>',
   wechseln: '<path d="M4 8.500h14M14.500 5l3.500 3.500-3.500 3.500M20 15.500H6M9.500 12L6 15.500 9.500 19"/>',
   neu: '<circle cx="12" cy="12" r="8.500"/><path d="M12 8v8M8 12h8"/>',
+  loeschen: '<path d="M4.500 7h15M10 7V4.500h4V7M6.500 7l1 13h9l1-13M10.500 11v5.500M13.500 11v5.500"/>',
 };
 const anfang = name => esc([...name][0]?.toUpperCase() ?? '');
 const kreis = id => { const p = person(id); return p ? `<span class="av${id === st.ich ? ' me-av' : ''}" title="${esc(p.name)}">${anfang(p.name)}</span>` : ''; };
@@ -287,13 +294,14 @@ function karte(e, breit) {
     .map(f => `<span>${esc(f.bezeichnung)} ${esc(e.zusatz[f.id])}</span>`).join('');
   const fuss = wer + (e.unterpunkte.length ? `<span class="cnt">${svg(KASTEN)}${fertig}/${e.unterpunkte.length}</span>` : '') + zusatz;
   const zeit = e.tag === null
-    ? (e.frist ? `<div class="tm${zuSpaet(e) ? ' late' : ' soft'}">${te('frist.bis', { datum: dZahl(e.frist) })}</div>` : '')
-    : (!breit && fest(e) ? `<div class="tm">${e.zeit.beginn} · ${esc(dauer(e.zeit.dauer))}</div>` : '');
-  return `<div class="card${e.erledigt ? ' done' : ''}" data-id="${e.id}"${breit || schmal() ? '' : ' draggable="true"'} tabindex="0" role="button" aria-label="${te('karte.oeffnen', { titel: e.titel })}">
-    <button class="chk" aria-pressed="${e.erledigt}" aria-label="${te('erledigt')}">${HAKEN}</button>
-    <div class="cb">${e.erledigt ? '' : zeit}<div class="ct"><span class="em">${esc(emoji(e))}</span> ${esc(e.titel)}</div>
-      ${e.erledigt ? '' : `${breit && e.ort ? `<div class="cd">${esc(e.ort)}</div>` : ''}${breit && e.notiz ? `<div class="cd">${esc(e.notiz)}</div>` : ''}${fuss ? `<div class="cf">${fuss}</div>` : ''}`}
-    </div></div>`;
+    ? (e.frist ? `<span class="tm${zuSpaet(e) ? ' late' : ' soft'}">${te('frist.bis', { datum: dZahl(e.frist) })}</span>` : '')
+    : (!breit && fest(e) ? `<span class="tm">${e.zeit.beginn} · ${esc(dauer(e.zeit.dauer))}</span>` : '');
+  // Haken und Inhalt sind zwei Knöpfe nebeneinander; der Inhalt heißt für Screenreader so, wie er dasteht.
+  return `<div class="card${e.erledigt ? ' done' : ''}" data-id="${e.id}"${breit || schmal() ? '' : ' draggable="true"'}>
+    <button class="chk" type="button" aria-pressed="${e.erledigt}" aria-label="${te('erledigt.titel', { titel: e.titel })}">${HAKEN}</button>
+    <button class="cb" type="button">${e.erledigt ? '' : zeit}<span class="ct"><span class="em">${esc(emoji(e))}</span> ${esc(e.titel)}</span>
+      ${e.erledigt ? '' : `${breit && e.ort ? `<span class="cd">${esc(e.ort)}</span>` : ''}${breit && e.notiz ? `<span class="cd">${esc(e.notiz)}</span>` : ''}${fuss ? `<span class="cf">${fuss}</span>` : ''}`}
+    </button></div>`;
 }
 
 function inhalt(tag, breit) {
@@ -309,6 +317,23 @@ function inhalt(tag, breit) {
   }).join('');
 }
 
+// ---- Eigenes Emoji ---------------------------------------------------------------------------------------------
+// Genau ein Emoji: ein sichtbares Zeichen (Graphem) in der Bauform eines Emojis, auch zusammengesetzt (Hautton,
+// Verbindungszeichen, Flagge, Tastenzeichen). Die App prüft vorab; maßgeblich bleibt die Prüfung des Dienstes.
+const EMOJI_FORM = /^(?:\p{Regional_Indicator}{2}|[0-9#*]\uFE0F?\u20E3|\p{Extended_Pictographic}[\uFE0F\p{Emoji_Modifier}\u{E0020}-\u{E007F}]*(?:\u200D\p{Extended_Pictographic}[\uFE0F\p{Emoji_Modifier}]*)*)$/u;
+const einEmoji = text => [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text)].length === 1 && EMOJI_FORM.test(text);
+/** Feld „Eigenes Emoji“ oben im Emoji-Fenster; eine Webseite kann die Emoji-Tastatur nicht selbst aufklappen. */
+const emojiFeld = () => `<div class="emeigen"><label for="em-eigen">${te('emoji.eigen')}</label><input class="in" id="em-eigen" maxlength="16" autocomplete="off" aria-describedby="em-eigen-hinweis"><small class="hint" id="em-eigen-hinweis">${te('emoji.eigen.hinweis')}</small><p class="blatt-fehler" id="em-eigen-fehler" hidden>${te('emoji.falsch')}</p></div>`;
+/** Die Emoji-Tastatur hat keine Eingabetaste: Ein gültiges Emoji gilt, sobald es im Feld steht. */
+function emojiFeldBedienen(fertig) {
+  const feld = $('#em-eigen'), fehler = $('#em-eigen-fehler');
+  feld.oninput = () => {
+    const text = feld.value.trim(), gut = !!text && einEmoji(text);
+    fehler.hidden = !text || gut;
+    if (gut) { feld.value = ''; fertig(text); }
+  };
+}
+
 const schnell = tag => `<input class="quick" data-quick="${kid(tag)}" enterkeyhint="done" maxlength="200" aria-label="${te('schnell.name')}" placeholder="${te(tag === null ? 'schnell.bald' : 'schnell.tag')}">`;
 
 // ---- Zeichnen ------------------------------------------------------------------------------------------------
@@ -320,7 +345,8 @@ function zeitraumText(a = plan.event.erster_tag, b = plan.event.letzter_tag) {
 
 function zeichnen() {
   if (!plan) return;
-  if (zieht) { zeichnenOffen = true; return; } // Neuzeichnen würde das Ziehen abbrechen
+  // Neuzeichnen würde das Ziehen abbrechen; und ein Tipp, unter dem die Karte ausgetauscht wird, ginge verloren.
+  if (zieht || gedrueckt) { zeichnenOffen = true; return; }
   const app = $('#app'), b = $('#board'), pg = $('#pager'), jetzt = heute();
   // Angefangene Schnelleingaben überstehen das Neuzeichnen.
   const tippt = document.activeElement?.closest?.('.quick');
@@ -335,6 +361,10 @@ function zeichnen() {
   if (!ds.some(d => kid(d) === st.tag)) st.tag = kid(ds.includes(jetzt) ? jetzt : ds[1] ?? null);
 
   $('#titel').textContent = plan.event.titel;
+  titelMessen();
+  for (const [id, name, zeichen] of [['#zZurueck', 'zurueck', '‹'], ['#zHeute', 'heute', null], ['#zWeiter', 'weiter', '›']]) {
+    $(id).setAttribute('aria-label', t('zeitraum.' + name)); $(id).textContent = zeichen ?? t('zeitraum.' + name);
+  }
   $('#zeitraum').textContent = `${zeitraumText()} · ${t('name')}`;
   $('#ansicht').setAttribute('aria-label', t('ansicht'));
   for (const [id, name, an] of [['#vSpan', 'zeitraum', st.ansicht === 'zeitraum'], ['#vDay', 'tag', st.ansicht === 'tag']]) {
@@ -350,7 +380,7 @@ function zeichnen() {
     + (st.ohneErledigtes ? `<button data-aus="ohneErledigtes">${te('filter.erledigtes.an')} ✕</button>` : '');
 
   const zeigen = `aria-label="${te('vergangene.zeigen')}"`;
-  $('#strip').innerHTML = `<button class="arr" data-schritt="-1" aria-label="${te('tag.zurueck')}">‹</button><div class="days">${streifen ? `<button class="older" data-aelter ${zeigen}>‹</button>` : ''}${ds.map(d => `<button data-tag="${kid(d)}" aria-pressed="${kid(d) === st.tag}" class="${d === jetzt ? 'today' : ''}"${d ? ` aria-label="${esc(dLang(d))}"` : ''}>${d === null
+  $('#strip').innerHTML = `<button class="arr" data-schritt="-1" aria-label="${te('tag.zurueck')}">‹</button><div class="days">${streifen ? `<button class="older" data-aelter ${zeigen}>‹</button>` : ''}${ds.map(d => `<button data-tag="${kid(d)}" aria-pressed="${kid(d) === st.tag}" class="${d === jetzt ? 'today' : ''}"${d ? ` title="${esc(dLang(d))}"` : ''}>${d === null
     ? `<span class="wd">${te('bald.kurz1')}</span><span class="vr">${te('bald.kurz2')}</span>`
     : `<span class="wd">${esc(tagAngaben(d).wt)}</span><span class="dn">${datum(d).getDate()}</span>`}${plan.eintraege.some(e => e.tag === d && !e.erledigt && e.zustaendig.includes(st.ich)) ? `<i class="pip" title="${te('tag.meins')}"></i>` : ''}</button>`).join('')}</div><button class="arr" data-schritt="1" aria-label="${te('tag.weiter')}">›</button>`;
 
@@ -368,14 +398,38 @@ function zeichnen() {
     <div class="dh1"><h2>${d === null ? te('bald') : esc(dLang(d))}${d === jetzt ? `<span class="badge">${te('heute')}</span>` : ''}</h2>${ring(d)}</div>
     ${d === null ? `<p class="hint">${te('bald.hinweis')}</p>` : ''}${inhalt(d, true)}${schnell(d)}</div></section>`).join('');
   if (st.ansicht === 'tag') pg.scrollLeft = ds.findIndex(d => kid(d) === st.tag) * pg.clientWidth;
-  else if (ersteZeichnung) b.querySelector('.col.today')?.scrollIntoView({ inline: 'start', block: 'nearest' });
+  else if (ersteZeichnung) heuteVorn(false);
   ersteZeichnung = false;
+  blaetternZeigen();
 
   for (const [wo, k, wert] of getippt) { const q = document.querySelector(`${wo} [data-quick="${k}"]`); if (q) q.value = wert; }
   if (fokus) {
     const q = document.querySelector(`${fokus.wo} [data-quick="${fokus.k}"]`);
     if (q) { q.focus({ preventScroll: true }); q.setSelectionRange(fokus.a, fokus.e); }
   }
+}
+
+/** Am Handy darf der Titel zwei Zeilen haben; bricht er um, wird er etwas kleiner (Klasse lang). */
+function titelMessen() {
+  const h = $('#titel');
+  h.classList.remove('lang');
+  if (h.getBoundingClientRect().height > 1.5 * parseFloat(getComputedStyle(h).lineHeight)) h.classList.add('lang');
+}
+
+/** Pfeilknöpfe der Zeitraum-Ansicht: nur ab 640 px und nur, wenn die Reihe nicht ganz hineinpasst. */
+function blaetternZeigen() {
+  const b = $('#board');
+  $('#blaettern').hidden = !(st.ansicht === 'zeitraum' && !schmal() && b.scrollWidth > b.clientWidth + 1);
+}
+/** Stellt die Spalte von heute an den linken Rand der Reihe. */
+function heuteVorn(weich) {
+  const b = $('#board'), s = b.querySelector('.col.today');
+  if (s) b.scrollTo({ left: b.scrollLeft + s.getBoundingClientRect().left - b.getBoundingClientRect().left, behavior: weich ? 'smooth' : 'auto' });
+}
+/** Blättert um rund 80 % der sichtbaren Breite; danach rastet die Reihe an einer Spalte ein. */
+function blaettern(richtung) {
+  const b = $('#board');
+  b.scrollBy({ left: richtung * 0.8 * b.clientWidth, behavior: 'smooth' });
 }
 
 /** Nach neuen Daten den offenen Eintrag in der Leseansicht auffrischen (das Formular bleibt unberührt). */
@@ -419,9 +473,7 @@ async function schnellAnlegen(feld) {
 function aufTaste(e) {
   const q = e.target.closest('.quick');
   if (q) { if (e.key === 'Enter') schnellAnlegen(q); return; }
-  const k = e.target.closest('.card');
-  if (k && (e.key === 'Enter' || e.key === ' ') && !e.target.closest('.chk')) { e.preventDefault(); lesen(+k.dataset.id); }
-  else if (e.key === 'ArrowRight') schritt(1);
+  if (e.key === 'ArrowRight') schritt(1);
   else if (e.key === 'ArrowLeft') schritt(-1);
 }
 function aufKlick(e) {
@@ -492,11 +544,11 @@ function bearbeiten(id, tagNeu) {
   offen = { art: 'bearbeiten', id };
   oeffnen(t(id ? 'eintrag.bearbeiten' : 'neu'), `<form id="f" class="db-form">
    <div class="fld"><label for="e-t">${te('feld.titel')}</label><div class="trow"><button type="button" class="in embtn" id="e-em" aria-label="${te('emoji.waehlen')}" aria-expanded="false"></button><input class="in title-in" id="e-t" value="${esc(e.titel)}" placeholder="${te('feld.titel.frage')}" maxlength="200" required></div>
-    <div class="emgrid" id="emgrid" hidden><button type="button" class="none" data-em="">${te('emoji.keins')}</button>${EMOJIS.map(m => `<button type="button" data-em="${m}">${m}</button>`).join('')}</div></div>
+    <div class="emgrid" id="emgrid" hidden>${emojiFeld()}<button type="button" class="none" data-em="">${te('emoji.keins')}</button>${EMOJIS.map(m => `<button type="button" data-em="${m}">${m}</button>`).join('')}</div></div>
    <div class="fld"><span class="lb">${te('feld.art')}</span><div class="opts">${plan.arten.map(a => `<label class="opt"><input type="radio" name="art" value="${a.id}"${e.art === a.id ? ' checked' : ''}><span>${esc(a.emoji)} ${esc(a.bezeichnung)}</span></label>`).join('')}</div></div>
    <div class="row">
-    <div class="fld"><label for="e-tag">${te('feld.tag')}</label><select class="in" id="e-tag">${alleTage().map(d => `<option value="${kid(d)}"${d === e.tag ? ' selected' : ''}>${d === null ? te('bald.wahl') : esc(`${tagAngaben(d).wochentag}, ${dZahl(d)}`)}</option>`).join('')}</select></div>
-    <div class="fld" id="fristF"><label for="e-frist">${te('feld.frist')} <i>· ${te('freiwillig')}</i></label><input class="in" type="date" id="e-frist" value="${e.frist ?? ''}" max="${plan.event.letzter_tag}"></div>
+    <div class="fld breit"><label for="e-tag">${te('feld.tag')}</label><select class="in" id="e-tag">${alleTage().map(d => `<option value="${kid(d)}"${d === e.tag ? ' selected' : ''}>${d === null ? te('bald.wahl') : esc(`${tagAngaben(d).wochentag}, ${dZahl(d)}`)}</option>`).join('')}</select></div>
+    <div class="fld" id="fristF"><label for="e-frist">${te('feld.frist')} <i>· ${te('freiwillig')}</i></label><div class="mit-x"><input class="in" type="date" id="e-frist" value="${e.frist ?? ''}" max="${plan.event.letzter_tag}"><button type="button" class="weg" id="e-frist-x" aria-label="${te('frist.leeren')}">×</button></div></div>
    </div>
    <div class="fld" id="zeitF"><span class="lb">${te('feld.zeit')}</span>
     <div class="opts"><label class="opt"><input type="radio" name="za" id="e-za-t" value="t"${uhr ? '' : ' checked'}><span>${te('zeit.tageszeit')}</span></label><label class="opt"><input type="radio" name="za" id="e-za-u" value="u"${uhr ? ' checked' : ''}><span>${te('zeit.uhrzeit')}</span></label></div>
@@ -526,12 +578,28 @@ function bearbeiten(id, tagNeu) {
   emZeigen();
   dlg.querySelectorAll('[name=art]').forEach(k => k.addEventListener('change', emZeigen));
   $('#e-em').onclick = () => { const g = $('#emgrid'); g.hidden = !g.hidden; $('#e-em').setAttribute('aria-expanded', !g.hidden); };
-  $('#emgrid').onclick = ev => { const k = ev.target.closest('[data-em]'); if (k) { eigen = k.dataset.em; emZeigen(); $('#emgrid').hidden = true; $('#e-em').setAttribute('aria-expanded', 'false'); } };
+  const emGewaehlt = zeichen => { eigen = zeichen; emZeigen(); $('#emgrid').hidden = true; $('#e-em').setAttribute('aria-expanded', 'false'); };
+  $('#emgrid').onclick = ev => { const k = ev.target.closest('[data-em]'); if (k) emGewaehlt(k.dataset.em); };
+  emojiFeldBedienen(emGewaehlt);
   const passend = () => {
     const bald = $('#e-tag').value === 'bald', u = $('#e-za-u').checked;
     $('#fristF').hidden = !bald; $('#zeitF').hidden = bald; $('#zeitU').hidden = !u; $('#zeitT').hidden = u;
   };
   passend();
+  // iOS trägt beim Antippen eines leeren Datumsfelds sofort heute ein und graut spätere Tage nicht aus:
+  // deshalb ein Knopf zum Leeren, und ein zu spätes Datum rückt auf den letzten Tag des Events.
+  const fristX = () => { $('#e-frist-x').hidden = !$('#e-frist').value; };
+  fristX();
+  // Safari (WebKit): `valueAsDate = null` setzt bei einem bestehenden Eintrag die Frist aus dem Attribut `value` wieder ein,
+  // deshalb wird zuerst `defaultValue` (das Attribut) geleert. Ohne `valueAsDate = null` hält Safari ein eben
+  // eingetipptes und geleertes Feld wegen `max` für ungültig und schickt nichts ab.
+  $('#e-frist-x').onclick = () => { const f = $('#e-frist'); f.defaultValue = ''; f.value = ''; f.valueAsDate = null; fristX(); };
+  $('#e-frist').oninput = fristX;
+  $('#e-frist').onchange = () => {
+    const f = $('#e-frist'), letzter = plan.event.letzter_tag;
+    if (f.value > letzter) { f.value = letzter; melden(t('frist.hoechstens', { datum: dLang(letzter) })); }
+    fristX();
+  };
   $('#e-tag').onchange = passend; $('#e-za-u').onchange = passend; $('#e-za-t').onchange = passend;
   $('#e-alle').onchange = ev => { if (ev.target.checked) dlg.querySelectorAll('[name=wer]').forEach(c => { c.checked = false; }); };
   dlg.querySelectorAll('[name=wer]').forEach(c => { c.onchange = () => { $('#e-alle').checked = false; }; });
@@ -596,13 +664,16 @@ function einstellungen() {
   const ich = ichPerson();
   if (!ich) return wer();
   offen = { art: 'einstellungen' };
-  const punkt = (seite, fett, klein) => `<button data-seite="${seite}">${svg(BILD[seite])}<span><b>${esc(fett)}</b><small>${esc(klein)}</small></span></button>`;
+  const punkt = (seite, fett, klein, art = '') => `<button data-seite="${seite}"${art ? ` class="${art}"` : ''}>${svg(BILD[seite])}<span><b>${esc(fett)}</b><small>${esc(klein)}</small></span></button>`;
+  const anleger = person(plan.event.anleger);
+  const loeschenKlein = plan.event.anleger === st.ich ? t('events.loeschen.klein')
+    : anleger ? t('events.loeschen.nur', { name: anleger.name }) : t('events.loeschen.nur.betreiber');
   oeffnen(t('einstellungen'), `<div class="menu">${punkt('wer', ich.name, t('wer.wechseln'))}${punkt('kalender', t('kalender'), t('kalender.klein'))}${
     punkt('claude', t('claude'), t('claude.klein'))}${punkt('erinnerungen', t('erinnerungen'), t('erinnerungen.klein'))}${
     punkt('sprache', t('sprache'), t('sprache.' + ich.sprache))}<div class="lb trenner">${te('event')}</div>${
     punkt('titel', t('events.titel'), t('events.titel.klein', { titel: plan.event.titel, zeitraum: zeitraumText() }))}${
     punkt('personen', t('personen'), kurzliste(plan.personen.map(p => p.name)))}${punkt('arten', t('arten'), kurzliste(plan.arten.map(a => a.bezeichnung)))}${
-    punkt('felder', t('felder'), kurzliste(plan.felder.map(f => f.bezeichnung)))}<div class="lb trenner">${te('events.meine')}</div>${
+    punkt('felder', t('felder'), kurzliste(plan.felder.map(f => f.bezeichnung)))}${punkt('loeschen', t('events.loeschen'), loeschenKlein, 'rot')}<div class="lb trenner">${te('events.meine')}</div>${
     punkt('wechseln', t('events.wechseln'), kurzliste(gemerkteEvents().map(e => e.titel)))}${punkt('neu', t('events.neu'), t('events.neu.klein'))}${alsApp ? '' : punkt('installieren', t('installieren'), t('installieren.klein'))}</div>`);
 }
 
@@ -796,8 +867,9 @@ function emojiWahl(knopf, fertig) {
   const zeile = knopf.closest('.vz'), alt = dlg.querySelector('.emgrid'), war = alt?.previousElementSibling === zeile;
   alt?.remove();
   if (war) return;
-  zeile.insertAdjacentHTML('afterend', `<div class="emgrid"><button type="button" class="none" data-em="">${te('arten.emoji.keins')}</button>${EMOJIS.map(m => `<button type="button" data-em="${m}">${m}</button>`).join('')}</div>`);
+  zeile.insertAdjacentHTML('afterend', `<div class="emgrid">${emojiFeld()}<button type="button" class="none" data-em="">${te('arten.emoji.keins')}</button>${EMOJIS.map(m => `<button type="button" data-em="${m}">${m}</button>`).join('')}</div>`);
   zeile.nextElementSibling.onclick = ev => { const k = ev.target.closest('[data-em]'); if (k) fertig(k.dataset.em); };
+  emojiFeldBedienen(fertig);
 }
 
 function arten(neuEmoji = '⭐') {
@@ -856,16 +928,31 @@ function eventTitel() {
   const email = te('events.email.hinweis') + (e.hat_email ? ` ${te('events.email.da')} <button type="button" class="link" id="evOhne">${te('events.email.weg')}</button>` : '');
   oeffnen(t('events.titel'), `<form id="evF" class="db-form">${eventFelder(e.titel, e.erster_tag, e.letzter_tag, email)}
     <div class="foot"><button class="btn">${te('speichern')}</button><button class="btn quiet" type="button" data-menue>${te('zurueck')}</button></div></form>
-   ${linkFeld()}<div><button type="button" class="link loeschen" id="evWeg">${te('events.loeschen')}</button></div>`);
+   ${linkFeld()}`);
   linkBedienen();
   $('#evF').onsubmit = async ev => {
     ev.preventDefault();
     await aendern('PATCH', '', eventEingabe()).then(() => { if (offen?.art === 'titel') einstellungen(); }).catch(() => {});
   };
   if (e.hat_email) $('#evOhne').onclick = () => aendern('PATCH', '', { email: '' }).then(() => { if (offen?.art === 'titel') eventTitel(); }).catch(() => {});
-  $('#evWeg').onclick = async ev => {
+}
+
+/** Seite „Event löschen“: erklärt, was verschwindet; löschen kann nur, wer das Event angelegt hat. */
+function eventLoeschen() {
+  offen = { art: 'loeschen' };
+  const e = plan.event, anleger = person(e.anleger), darf = e.anleger === st.ich;
+  const zahl = (n, eins, mehr) => te(n === 1 ? eins : mehr, { n });
+  const umfang = darf ? `<p class="hint">${zahl(plan.personen.length, 'events.loeschen.person', 'events.loeschen.personen')} · ${zahl(plan.eintraege.length, 'events.loeschen.eintrag', 'events.loeschen.eintraege')}</p>` : '';
+  const hinweis = darf ? '' : `<p><b>${anleger ? te('events.loeschen.hinweis', { name: anleger.name }) : te('events.loeschen.hinweis.betreiber')}</b></p>`;
+  // Die Knöpfe stehen gleich unter dem Text, damit sie am iPhone nicht unter der Leiste von Safari liegen.
+  oeffnen(t('events.loeschen'), `<div><b>${esc(e.titel)}</b><p class="hint">${te('events.zeitraum.lang', { von: dLang(e.erster_tag), bis: dLang(e.letzter_tag) })}</p>${umfang}</div>
+   <p>${te('events.loeschen.text')}</p>${hinweis}
+   <div class="foot umbruch">${darf ? `<button class="btn rot" type="button" id="evWeg">${te('events.loeschen')}</button>` : ''}<button class="btn quiet" type="button" data-menue>${te('zurueck')}</button></div>`);
+  if (!darf) return;
+  const knopf = $('#evWeg');
+  knopf.onclick = async () => {
     // Erst der zweite Tipp löscht: Mit dem Event verschwinden alle Einträge, für alle.
-    if (!ev.target.dataset.sicher) { ev.target.dataset.sicher = '1'; ev.target.textContent = t('events.loeschen.sicher'); return; }
+    if (!knopf.dataset.sicher) { knopf.dataset.sicher = '1'; knopf.textContent = t('events.loeschen.sicher'); return; }
     try { await api('DELETE', ''); } catch { return; }
     eventVergessen();
     const anderes = gemerkteEvents()[0];
@@ -917,7 +1004,7 @@ function geradeAngelegt() {
 }
 
 const SEITEN = { wer: () => wer(), kalender, claude, erinnerungen: () => erinnerungen(), installieren, sprache: sprachwahl, personen: () => personen(), arten: () => arten(), felder: () => felder(),
-  titel: eventTitel, wechseln: eventWechseln, neu: eventNeu };
+  titel: eventTitel, loeschen: eventLoeschen, wechseln: eventWechseln, neu: eventNeu };
 
 /** „Wer bist du?“: beim ersten Öffnen Pflicht, später über die Einstellungen zum Wechseln. */
 function wer() {
@@ -958,7 +1045,23 @@ $('#strip').onclick = e => {
   else if (k) gehe(k.dataset.tag, true);
   else if (s) schritt(+s.dataset.schritt);
 };
-for (const id of ['#board', '#pager']) { $(id).addEventListener('click', aufKlick); $(id).addEventListener('keydown', aufTaste); }
+for (const id of ['#board', '#pager']) {
+  $(id).addEventListener('click', aufKlick); $(id).addEventListener('keydown', aufTaste);
+  $(id).addEventListener('pointerdown', () => { gedrueckt = true; clearTimeout(sperre); sperre = setTimeout(losgelassen, 3000); });
+}
+// Erst nach dem Tipp (und seinem Klick) wird nachgeholt, was inzwischen zu zeichnen war. Bleibt das Loslassen aus
+// (Kontextmenü, Fenster verliert den Fokus, App im Hintergrund), löst ein Notausstieg die Sperre, spätestens nach 3 s.
+let sperre;
+function losgelassen() {
+  clearTimeout(sperre);
+  if (!gedrueckt) return;
+  setTimeout(() => { gedrueckt = false; if (zeichnenOffen && !zieht) { zeichnenOffen = false; zeichnen(); } }, 0);
+}
+for (const name of ['pointerup', 'pointercancel', 'dragend', 'contextmenu', 'blur']) addEventListener(name, losgelassen);
+document.addEventListener('visibilitychange', losgelassen);
+$('#zZurueck').onclick = () => blaettern(-1);
+$('#zWeiter').onclick = () => blaettern(1);
+$('#zHeute').onclick = () => heuteVorn(true);
 let rollt;
 $('#pager').addEventListener('scroll', () => {
   clearTimeout(rollt);
@@ -970,7 +1073,11 @@ $('#pager').addEventListener('scroll', () => {
     }
   }, 120);
 });
-addEventListener('resize', () => { if (plan && st.ansicht === 'tag') { const pg = $('#pager'); pg.scrollLeft = tage().findIndex(d => kid(d) === st.tag) * pg.clientWidth; } });
+addEventListener('resize', () => {
+  if (!plan) return;
+  if (st.ansicht === 'tag') { const pg = $('#pager'); pg.scrollLeft = tage().findIndex(d => kid(d) === st.tag) * pg.clientWidth; }
+  titelMessen(); blaetternZeigen();
+});
 dlg.addEventListener('click', e => {
   const seite = e.target.closest('[data-seite]');
   if ((e.target === dlg && st.ich) || e.target.closest('[data-zu]')) dlg.close();
@@ -1023,6 +1130,8 @@ addEventListener('online', frisch);
 navigator.serviceWorker?.register('/sw.js').catch(() => {}); // ohne ihn läuft die App wie bisher, nur nicht ohne Netz
 document.addEventListener('visibilitychange', frisch);
 addEventListener('focus', frisch);
+
+document.fonts?.addEventListener('loadingdone', () => { if (plan) titelMessen(); });
 
 const gestartet = () => {
   if (!st.ich) wer(); else if (geradeAngelegt()) eventAngelegt();
