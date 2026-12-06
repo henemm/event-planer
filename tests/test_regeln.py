@@ -86,5 +86,8 @@ def test_emoji_alter_regelwidriger_wert_bleibt_bei_anderer_aenderung(fest):
     planer.db.execute("UPDATE eintraege SET emoji = ? WHERE id = ?", ("→", eintrag["id"]))
     # WHEN ein anderes Feld geändert wird / THEN bleibt das Emoji erhalten; nur ein neu gesetztes `emoji` wird geprüft.
     assert planer.eintrag_aendern(event["id"], eintrag["id"], {"titel": "Tisch festlich decken"})["emoji"] == "→"
+    # Derselbe alte Wert, erneut mitgeschickt, gilt nicht als neu gesetzt (Konnektor-Erhalt, test_speicher.py);
+    # ein anderer regelwidriger Wert dagegen wird geprüft und abgelehnt, das alte Emoji bleibt.
     with pytest.raises(Fehler):
-        planer.eintrag_aendern(event["id"], eintrag["id"], {"emoji": "→"})
+        planer.eintrag_aendern(event["id"], eintrag["id"], {"emoji": "🈀"})
+    assert planer.eintrag_lesen(event["id"], eintrag["id"])["emoji"] == "→"

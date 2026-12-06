@@ -2074,7 +2074,8 @@ async def test_emoji_feld_maxlength_32_und_dienstgrenze_16_zeichen(buehne):
     await feld.fill(LANG_17)
     # THEN lehnt der Dienst die 17 Zeichen ab (Grenze 16), der Eintrag behält sein Emoji, und die Meldung erscheint.
     await seite.locator("#dlg button", has_text="Speichern").click()
-    await expect(seite.get_by_text(EMOJI_FALSCH).first).to_be_visible()
+    # Die Meldung des Dienstes steht in der Statuszeile; der gleichlautende Hinweis des Felds bleibt verborgen im Fenster.
+    await expect(seite.get_by_role("status").filter(has_text=EMOJI_FALSCH)).to_be_visible()
     assert eintrag(buehne, "Tisch decken")["emoji"] == vorher
 
 
