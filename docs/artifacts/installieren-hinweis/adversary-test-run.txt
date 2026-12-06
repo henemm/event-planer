@@ -1,0 +1,4 @@
+............................................................             [100%]
+60 passed, 223 deselected in 174.46s (0:02:54)
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_oberflaeche.py -  96,39s user 28,89s system 71% cpu 2:55,97 total
+tail -15  0,00s user 0,00s system 0% cpu 2:55,97 total

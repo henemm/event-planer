@@ -1,0 +1,33 @@
+P1 tipp sichtbar nach 6s bei haengendem register: False
+P3 ABFRAGE_MS: n/a
+P3 mutationen nach Einblenden: {"kind":10,"text":0,"char":0,"attr":7}  nach 13 s: {"kind":10,"text":0,"char":0,"attr":7}
+P3 nach 5 Leerzeichen: {"kind":35,"text":0,"char":0,"attr":17} sichtbar: True
+P3 nach Dialog: {"kind":40,"text":0,"char":0,"attr":21}
+P3 nach focus/visibility/online: {"kind":40,"text":0,"char":0,"attr":21}
+P3b tippZeigen() erneut gerufen, Text-Mutationen + 5
+P7 iphone (320, 568) hell OK {'kopf': 73, 'oben': 316, 'unten': 480, 'fab': 492, 'fabHoehe': 58, 'fenster': 568} [44] breiten [106] scroll False stylestag False
+P7 iphone (390, 844) hell OK {'kopf': 58, 'oben': 592, 'unten': 756, 'fab': 768, 'fabHoehe': 58, 'fenster': 844} [44] breiten [106] scroll False stylestag False
+P7 iphone (390, 560) hell OK {'kopf': 58, 'oben': 308, 'unten': 472, 'fab': 484, 'fabHoehe': 58, 'fenster': 560} [44] breiten [106] scroll False stylestag False
+P7 iphone (320, 568) dunkel OK {'kopf': 73, 'oben': 316, 'unten': 480, 'fab': 492, 'fabHoehe': 58, 'fenster': 568} [44] breiten [106] scroll False stylestag False
+P7 iphone (390, 844) dunkel OK {'kopf': 58, 'oben': 592, 'unten': 756, 'fab': 768, 'fabHoehe': 58, 'fenster': 844} [44] breiten [106] scroll False stylestag False
+P7 iphone (390, 560) dunkel OK {'kopf': 58, 'oben': 308, 'unten': 472, 'fab': 484, 'fabHoehe': 58, 'fenster': 560} [44] breiten [106] scroll False stylestag False
+P7 android (320, 568) hell OK {'kopf': 73, 'oben': 316, 'unten': 480, 'fab': 492, 'fabHoehe': 58, 'fenster': 568} [44, 44] breiten [73, 103] scroll False stylestag False
+P7 android (390, 844) hell OK {'kopf': 58, 'oben': 613, 'unten': 756, 'fab': 768, 'fabHoehe': 58, 'fenster': 844} [44, 44] breiten [73, 103] scroll False stylestag False
+P7 android (390, 560) hell OK {'kopf': 58, 'oben': 329, 'unten': 472, 'fab': 484, 'fabHoehe': 58, 'fenster': 560} [44, 44] breiten [73, 103] scroll False stylestag False
+P7 android (320, 568) dunkel OK {'kopf': 73, 'oben': 316, 'unten': 480, 'fab': 492, 'fabHoehe': 58, 'fenster': 568} [44, 44] breiten [73, 103] scroll False stylestag False
+P7 android (390, 844) dunkel OK {'kopf': 58, 'oben': 613, 'unten': 756, 'fab': 768, 'fabHoehe': 58, 'fenster': 844} [44, 44] breiten [73, 103] scroll False stylestag False
+P7 android (390, 560) dunkel OK {'kopf': 58, 'oben': 329, 'unten': 472, 'fab': 484, 'fabHoehe': 58, 'fenster': 560} [44, 44] breiten [73, 103] scroll False stylestag False
+P7 iphone-en (320, 568) hell OK {'kopf': 73, 'oben': 316, 'unten': 480, 'fab': 492, 'fabHoehe': 58, 'fenster': 568} [44] breiten [67] scroll False stylestag False
+P7 iphone-en (390, 844) hell OK {'kopf': 58, 'oben': 613, 'unten': 756, 'fab': 768, 'fabHoehe': 58, 'fenster': 844} [44] breiten [67] scroll False stylestag False
+P7 iphone-en (390, 560) hell OK {'kopf': 58, 'oben': 329, 'unten': 472, 'fab': 484, 'fabHoehe': 58, 'fenster': 560} [44] breiten [67] scroll False stylestag False
+P7 iphone-en (320, 568) dunkel OK {'kopf': 73, 'oben': 316, 'unten': 480, 'fab': 492, 'fabHoehe': 58, 'fenster': 568} [44] breiten [67] scroll False stylestag False
+P7 iphone-en (390, 844) dunkel OK {'kopf': 58, 'oben': 613, 'unten': 756, 'fab': 768, 'fabHoehe': 58, 'fenster': 844} [44] breiten [67] scroll False stylestag False
+P7 iphone-en (390, 560) dunkel OK {'kopf': 58, 'oben': 329, 'unten': 472, 'fab': 484, 'fabHoehe': 58, 'fenster': 560} [44] breiten [67] scroll False stylestag False
+P5 setItem wirft: nach Dialog sichtbar? False Fehler: []
+P5 getItem wirft: Hinweis sichtbar, Fehler: []
+P5 getItem wirft, nach Tipp sichtbar? False []
+P6 Computer mit Angebot sichtbar? False
+P6 Computer schmal mit Angebot sichtbar? False
+P6 Android-Tablet 1280x800 sichtbar, Masse: {'kopf': 64, 'oben': 637, 'unten': 780, 'fab': 0, 'fabHoehe': 0, 'fenster': 800}
+P4 Merker gesetzt: bei Dialog sichtbar? False nach Wahl sichtbar? False
+P4 ohne Merker: bei Dialog sichtbar? False nach Wahl sichtbar? True
