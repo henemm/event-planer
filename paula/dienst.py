@@ -71,7 +71,8 @@ async def _daten(anfrage: web.Request) -> dict:
 
 def _nummer(anfrage: web.Request, name: str) -> int:
     wert = anfrage.match_info[name]
-    if not wert.isascii() or not wert.isdigit():
+    # Höchstens 18 Ziffern: Mehr fasst die Datenbank nicht (64 Bit), eine längere Nummer gibt es also nicht.
+    if not wert.isascii() or not wert.isdigit() or len(wert) > 18:
         raise Fehler("unbekannt")
     return int(wert)
 
