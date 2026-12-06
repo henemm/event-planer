@@ -1667,6 +1667,77 @@ async def test_frist_x_sichtbar_nur_mit_frist_und_leert(buehne):
     await expect(seite.locator("#e-frist-x")).to_be_visible()
 
 
+@pytest.fixture
+async def webkit():
+    async with async_playwright() as p:
+        b = await p.webkit.launch()
+        yield b
+        await b.close()
+
+
+@pytest.fixture(params=["chromium", "firefox", "webkit"])
+async def jeder_browser(request, browser):
+    """Chromium (aus `browser`), Firefox und WebKit nacheinander."""
+    if request.param == "chromium":
+        yield browser
+        return
+    async with async_playwright() as p:
+        b = await getattr(p, request.param).launch()
+        yield b
+        await b.close()
+
+
+async def test_frist_leeren_und_speichern_in_jedem_browser(haus, jeder_browser):
+    # Safari (WebKit) hielt ein per „×“ geleertes Datumsfeld mit Obergrenze für ungültig und schickte nichts ab;
+    # bei einem Eintrag, der schon eine Frist hatte, setzte WebKit beim Leeren die alte Frist wieder ein.
+    planer, event = haus["planer"], haus["neu"]("2026-12-23", "2026-12-27", titel="Weihnachten bei Ida")
+    nr = planer.eintrag_anlegen(event["id"], {"titel": "Leihstühle zurückbringen", "tag": None, "frist": "2026-12-25"})["id"]
+    frist = lambda: next(e for e in planer.eintraege(event["id"]) if e["id"] == nr)["frist"]  # noqa: E731
+    seite = await haus["oeffnen"](event, HANDY, womit=jeder_browser)
+    await seite.locator("#strip [data-tag=bald]").click()
+    feld, weg = seite.locator("#e-frist"), seite.locator("#e-frist-x")
+
+    # GIVEN ein bestehender Eintrag mit Frist / WHEN das „×“ getippt wird / THEN ist das Feld leer, gültig, das „×“ weg.
+    await formular(seite, "Leihstühle zurückbringen")
+    await expect(feld).to_have_value("2026-12-25")
+    await weg.click()
+    await expect(feld).to_have_value("")
+    await expect(weg).to_be_hidden()
+    assert await feld.evaluate("f => f.checkValidity()")
+    # WHEN gespeichert wird / THEN steht der Eintrag ohne Frist im Planer.
+    await seite.locator("#dlg button", has_text="Speichern").click()
+    await warte_bis(lambda: frist() is None)
+    await seite.click("#vEdit")
+    await expect(feld).to_have_value("")
+
+    # GIVEN wieder eine Frist / WHEN „×“ und danach eine neue Frist / THEN gilt die neue Frist.
+    await seite.fill("#e-frist", "2026-12-25")
+    await seite.locator("#dlg button", has_text="Speichern").click()
+    await warte_bis(lambda: frist() == "2026-12-25")
+    await seite.click("#vEdit")
+    await weg.click()
+    await expect(feld).to_have_value("")
+    await seite.fill("#e-frist", "2026-12-26")
+    await expect(weg).to_be_visible()
+    await seite.locator("#dlg button", has_text="Speichern").click()
+    await warte_bis(lambda: frist() == "2026-12-26")
+
+    # GIVEN ein neuer Eintrag mit Frist / WHEN das „×“ getippt und gespeichert wird / THEN ohne Frist, Formular zu.
+    await seite.reload()
+    await seite.locator("#strip [data-tag=bald]").click()
+    await formular(seite)
+    await seite.fill("#e-frist", "2026-12-25")
+    await weg.click()
+    await expect(feld).to_have_value("")
+    assert await feld.evaluate("f => f.checkValidity()")
+    await seite.fill("#e-t", "Kerzen kaufen")
+    await seite.locator("#dlg button", has_text="Speichern").click()
+    await warte_bis(lambda: any(e["titel"] == "Kerzen kaufen" for e in planer.eintraege(event["id"])))
+    assert next(e for e in planer.eintraege(event["id"]) if e["titel"] == "Kerzen kaufen")["frist"] is None
+    await expect(seite.locator("#dlg")).to_be_hidden()
+    assert not seite.fehler
+
+
 async def test_frist_nach_letztem_tag_wird_begrenzt(buehne):
     seite = await buehne["oeffnen"](HANDY)
     await formular(seite)

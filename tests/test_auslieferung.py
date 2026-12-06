@@ -412,8 +412,9 @@ def test_schlanke_abhaengigkeitsliste():
         assert werkzeug in alles, werkzeug
     assert "aiohttp==" not in alles.replace("pytest-aiohttp==", "")  # steht nur noch in der schlanken Liste
     assert "axe-playwright-python" in lies("requirements.in")
-    # Der Zieh-Test läuft in Firefox; die Prüfung auf GitHub muss ihn laden.
+    # Der Zieh-Test läuft in Firefox, der Frist-Test in WebKit (Safari); die Prüfung auf GitHub muss beide laden.
     assert re.search(r"playwright install .*firefox", lies(".github/workflows/tests.yml"))
+    assert re.search(r"playwright install .*webkit", lies(".github/workflows/tests.yml"))
 
 
 def test_betriebsanleitung_nennt_alle_korrekturen():

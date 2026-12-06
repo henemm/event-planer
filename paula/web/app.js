@@ -590,7 +590,10 @@ function bearbeiten(id, tagNeu) {
   // deshalb ein Knopf zum Leeren, und ein zu spätes Datum rückt auf den letzten Tag des Events.
   const fristX = () => { $('#e-frist-x').hidden = !$('#e-frist').value; };
   fristX();
-  $('#e-frist-x').onclick = () => { $('#e-frist').value = ''; fristX(); };
+  // Safari (WebKit): `valueAsDate = null` setzt bei einem bestehenden Eintrag die Frist aus dem Attribut `value` wieder ein,
+  // deshalb wird zuerst `defaultValue` (das Attribut) geleert. Ohne `valueAsDate = null` hält Safari ein eben
+  // eingetipptes und geleertes Feld wegen `max` für ungültig und schickt nichts ab.
+  $('#e-frist-x').onclick = () => { const f = $('#e-frist'); f.defaultValue = ''; f.value = ''; f.valueAsDate = null; fristX(); };
   $('#e-frist').oninput = fristX;
   $('#e-frist').onchange = () => {
     const f = $('#e-frist'), letzter = plan.event.letzter_tag;

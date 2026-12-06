@@ -135,7 +135,7 @@ Beleg je Punkt (Lauf `pytest tests/ -v`, alle genannten Tests PASSED in docs/art
 - AC-6: tests/test_oberflaeche.py::test_datumsfelder_nicht_breiter_als_eltern: #e-frist, #ev-a, #ev-b, Admin Erster/Letzter Tag bei 390 px; IN_DER_SPALTE prueft Breite <= Eltern, appearance none, border-box, Hoehe >=44. Voll abgedeckt.
 - AC-7: tests/test_oberflaeche.py::test_eingabefelder_mindestens_16px: Link-Seite (E-Mail), .quick, #neuName, #neuText, #ev-t, alle input/select/textarea der Formulare und Verwaltungsseiten >=16 px; CSS paula/web/app.css:33. Abgedeckt.
 - AC-8: tests/test_oberflaeche.py::test_haken_tipp_geht_bei_antwort_dazwischen_nicht_verloren (Maus unten, Dienst-Antwort mit Aenderung, Karte nicht ausgetauscht, nach Loslassen Haken gesetzt und bleibt, Neuzeichnen nachgeholt); Code paula/web/app.js:349, 1051-1056.
-- AC-9: tests/test_oberflaeche.py::test_tipp_sperre_loest_sich_bei_notausstieg[pointercancel, contextmenu, blur, visibilitychange, drei_sekunden]: alle fuenf Ausloeser als eigene Faelle, danach zeichnet der Plan neu; Code paula/web/app.js:1047-1059.
+- AC-9: tests/test_oberflaeche.py::test_tipp_sperre_loest_sich_bei_notausstieg[pointercancel, contextmenu, blur, visibilitychange, drei_sekunden]: alle fuenf Ausloeser als eigene Faelle, danach zeichnet der Plan neu; Code paula/web/app.js:1048-1060.
 - AC-10: tests/test_oberflaeche.py::test_veraltete_antwort_nimmt_haken_nicht_zurueck (Route liefert Plan mit aelterem Stand, Haken bleibt gesetzt, aria-pressed true); Code paula/web/app.js:210, 219.
 - AC-11: tests/test_oberflaeche.py::test_kontrast_hell_und_dunkel_mit_axe[False, True]: axe color-contrast ohne Verstoss in Zeitraum (vergangene Spalte, erledigte Karte, Frist-Hinweis sichtbar), Tag-Ansicht (Gruppenkopf sichtbar) und vergangenem Tag; vergangene Spalte opacity 1. Siehe F005 (Fortschritt nicht ausdruecklich als sichtbar geprueft).
 - AC-12: tests/test_oberflaeche.py::test_karte_zwei_knoepfe_ohne_verschachtelung_mit_axe: axe nested-interactive leer; je Karte (mehr als 10) genau chk und cb, keine Rolle/tabindex an der Karte; Titel steckt im Namen von .cb; Enter auf .cb oeffnet. Siehe F004 (nur der Titel, nicht der ganze sichtbare Inhalt wird gegen den Namen geprueft).
@@ -255,6 +255,60 @@ Finding:
 Dialog-Ergebnis: Keine Spec-Verletzung gefunden. Tipp-Sperre: Aufloeser pointerup/cancel/dragend/contextmenu/blur/visibilitychange plus 3-s-Timer; kein Pfad gefunden, in dem sie haengen bleibt oder ein Haken verloren geht (mindestStand-Filter schuetzt vor aelteren Antworten). `schluessel`: keine Werte in der Ausgabe, Modus bleibt (640 getestet), Abbruch laesst Datei unveraendert (fehlende Zeile geprueft vor Schreiben).
 **Implementierer:** (nicht beteiligt)
 
+### Runde 3 (Nachrunde nach BROKEN aus der Validierung)
+**Adversary:** Befund aus der Validierung (Phase 7): In WebKit (Safari-Technik) meldete `#e-frist.checkValidity()` nach `value = ''` weiter `false` (Feld hat `max`), „Speichern“ löste kein `submit` aus, das Formular blieb stumm offen (AC-20). Fix (noch nicht committet): paula/web/app.js:594 (jetzt 596) leert mit `f.value = ''; f.valueAsDate = null;`; neuer Test `test_frist_leeren_und_speichern_in_webkit` (tests/test_oberflaeche.py:1670-1696, roter Beleg docs/artifacts/befunde-live-pruefung/test-red-webkit.txt), Fixture `webkit`, WebKit-Installation in .github/workflows/tests.yml und Prüfung in tests/test_auslieferung.py.
+
+Angriffe (temporäre Testdatei, je in Chromium, Firefox und WebKit, danach gelöscht):
+- A1 neuer Eintrag: Frist setzen, „×“, Speichern: Frist weg, `checkValidity()` true, Formular zu, kein pageerror. Alle drei Browser bestanden.
+- A2 Frist 30.12. (nach letztem Tag) rückt auf 27.12. zurück, danach „×“: Feld leer, „×“ verborgen, `checkValidity()` true, Speichern ohne Frist, kein pageerror. Alle drei Browser bestanden.
+- A3 `valueAsDate = null` wirft in keinem der drei Browser (kein pageerror in A1 bis A3).
+- A4 BESTEHENDER Eintrag mit gespeicherter Frist bearbeiten, „×“, Speichern: Chromium und Firefox bestanden (Frist danach None). WebKit DURCHGEFALLEN: nach dem Tipp bleibt das Feld bei `2026-12-25`, das „×“ bleibt sichtbar, gespeichert wird `frist == '2026-12-25'`.
+- A5 Ursache eingegrenzt (WebKit 27.2, Playwright): `f.value = ''` leert das Feld, der folgende Aufruf `f.valueAsDate = null` stellt bei einem Feld, dessen Wert aus dem `value`-Attribut stammt, den Wert `2026-12-25` wieder her. Beim neuen Eintrag (Attribut leer) fällt das nicht auf; deshalb ist der neue Test grün. Umgekehrte Reihenfolge (`valueAsDate = null`, dann `value = ''`) leert, lässt aber `checkValidity()` auf false (der ursprüngliche Fehler). Wirksam in allen drei Browsern: `f.defaultValue = ''; f.value = ''` (Wert leer, `checkValidity()` true).
+- A6 Höhe der Uhrzeit: Chromium 44,8 px und Firefox 44 px (Dauer 44), WebKit/Linux 46 px (Dauer 51); siehe Einordnung unten.
+
+Finding:
+  ID: F009
+  Severity: HIGH
+  Category: spec_violation
+  Code reference: paula/web/app.js:596
+  Description: `f.value = ''; f.valueAsDate = null;` leert in WebKit nur Felder, die ohne Attributwert gerendert wurden. Bei einem bestehenden Eintrag mit Frist (Attribut `value="${e.frist}"`, app.js:551) setzt `valueAsDate = null` den Attributwert wieder ein; das „×“ bleibt sichtbar, Speichern schickt die alte Frist (Reproduktion: Eintrag mit Frist anlegen, in Safari bearbeiten, „×“, Speichern; Playwright-WebKit: `frist` bleibt `2026-12-25`).
+  Spec requirement: AC-20 — das „×“ leert die Frist, gespeichert wird ohne Frist, auch in Safari
+  Conflict: Der Fix deckt nur den Fall „neuer Eintrag, Frist eingetippt“ ab; der häufigere Fall „Frist eines bestehenden Eintrags entfernen“ bleibt in WebKit kaputt (stille Fehlfunktion, ohne Meldung). Der WebKit-Test prüft nur den neuen Eintrag.
+  Remediation: `f.defaultValue = ''; f.value = '';` (und `valueAsDate = null` weglassen oder danach); Test `test_frist_leeren_und_speichern_in_webkit` um den Fall „bestehender Eintrag mit Frist“ ergänzen (Eintrag mit `frist` anlegen, über Karte und „Bearbeiten“ öffnen, „×“, Speichern, `frist is None` prüfen), wie A4.
+
+Einordnung der Zusatzbeobachtung (46 px Uhrzeit gegen 51 px Dauer in Playwright-WebKit/Linux): kein Verstoss gegen AC-5/Befund 3 belegbar. Die Spec verlangt Mindesthöhe 44 px und Gleichstand mit dem Nachbarfeld bei erscheinungslosem Feld (`appearance:none`, Regel app.css:36); beides ist in Chromium und Firefox belegt. Die 51 px stammen vom `<select>` (Linux-WebKit zeichnet das Auswahlfeld mit eigener Mindesthöhe, unabhängig von `min-height:44px`), die 46 px vom Datum/Uhrzeit-Innenfeld (`::-webkit-date-and-time-value`, app.css:37, 1,25em plus Polster). Das ist eine Eigenheit der Linux-Ausgabe von WebKit (GTK-Zeichnung); iOS-Safari verhält sich bei `appearance:none` anders, und genau das prüft die Handabnahme AC-31. Als Tatsache belegt ist nur der Messwert, nicht, dass es am iPhone gleich aussieht; Restrisiko bleibt für AC-31.
+
+Dialog-Ergebnis: Fix hält nicht in allen Fällen; AC-20 ist in WebKit nur für den neuen Eintrag belegt, für bestehende Einträge DISPROVEN.
+**Implementierer:** (nicht beteiligt)
+
+### Runde 4 (Nachrunde nach dem nachgebesserten Fix zu F009)
+**Adversary:** Nachgebesserter Fix (noch nicht committet): paula/web/app.js:596 setzt im „×“-Knopf `f.defaultValue = ''; f.value = ''; f.valueAsDate = null; fristX();`. `defaultValue = ''` entfernt das Attribut `value`, damit `valueAsDate = null` es nicht wieder einsetzt; `valueAsDate = null` bleibt, weil WebKit ein eben eingetipptes und geleertes Feld mit `max` sonst für ungültig hält. Der Test `test_frist_leeren_und_speichern_in_jedem_browser` (tests/test_oberflaeche.py:1690-1738, Fixture `jeder_browser` mit Chromium, Firefox, WebKit; roter Beleg vor dem Fix docs/artifacts/befunde-live-pruefung/test-red-webkit-2.txt) deckt drei Fälle ab: (a) bestehender Eintrag mit Frist, „×“, speichern, Frist None; (b) danach neue Frist, „×“, neue Frist, speichern; (c) neuer Eintrag, Frist, „×“, speichern. Er prüft Feldwert, `checkValidity()`, Sichtbarkeit des „×“, den gespeicherten Wert im Planer und fehlende pageerror, also das Ergebnis und nicht nur den Klick. Lauf `-k frist`: 6 passed.
+
+Angriffe (temporäre Testdatei, je in Chromium, Firefox und WebKit, danach gelöscht):
+- B1 bestehender Eintrag mit Frist: „×“, Abbrechen, Eintrag erneut öffnen: Frist 2026-12-25 unverändert, Planer unverändert, kein pageerror. 3 von 3 bestanden.
+- B2 „×“ (das „×“ verschwindet), neue Frist 24.12. setzen („×“ erscheint wieder), „×“ nochmals, `checkValidity()` von Feld und Formular `#f` wahr, speichern: Frist None, kein pageerror. 3 von 3 bestanden.
+- B3 Frist 30.12. (nach letztem Tag) bei bestehendem Eintrag rückt auf 27.12. zurück, Meldung „Die Frist kann höchstens …“ erscheint, danach „×“, Formular gültig, speichern: Frist None, kein pageerror. 3 von 3 bestanden.
+- B4 „×“, `#e-tag` auf einen festen Tag und zurück auf „Möglichst bald“, speichern: Frist None, Tag None, Formular gültig, kein pageerror. 3 von 3 bestanden.
+- Ein erster Lauf von B1 scheiterte an meinem Skript (nach Abbrechen steht die Leseansicht offen, ich klickte die Karte statt „Bearbeiten“); nach Korrektur bestanden alle drei Browser. Kein Fehler im Prüfling.
+
+| Angriff | Chromium | Firefox | WebKit |
+|---|---|---|---|
+| B1 Abbrechen lässt Frist stehen | bestanden | bestanden | bestanden |
+| B2 „×“, neue Frist, „×“, speichern | bestanden | bestanden | bestanden |
+| B3 Frist zu spät, zurückgerückt, „×“, speichern | bestanden | bestanden | bestanden |
+| B4 Tagwechsel nach „×“, speichern | bestanden | bestanden | bestanden |
+
+Finding F009 ist behoben: Code reference paula/web/app.js:596; der Fall „bestehender Eintrag mit Frist“ wird jetzt in allen drei Browsern vom Test und von B2 bis B4 belegt. Weitere Zitate der Runde 1 bis 2 bleiben gültig (die Verschiebung betrifft nur Zeilen ab 590; Zitate 210, 219, 323, 326, 349 liegen davor).
+
+Confirmation:
+  AC: AC-20
+  Code reference: paula/web/app.js:596
+  Evidence: „×“ leert Attribut und Wert und setzt valueAsDate zurück; in Chromium, Firefox und WebKit bleibt die Frist nach Speichern weg (Test und B1 bis B4), Abbrechen ändert nichts.
+  Status: CONFIRMED
+
+Dialog-Ergebnis: Fix hält in allen Angriffen; F009 behoben. Keine neue Spec-Verletzung.
+**Implementierer:** (nicht beteiligt)
+
 ## Herkunft der Vorbedingungen
 
 kein Sprachprofil konfiguriert (`precondition_origins.default_lang`)
@@ -263,10 +317,12 @@ kein Sprachprofil konfiguriert (`precondition_origins.default_lang`)
 
 VERDICT: VERIFIED
 
-Tests: 222 passed, 0 failed, 0 uebersprungen
-Edge cases: acht Randbefunde (F001 MEDIUM, F002 bis F008 LOW; F004 bis F008 sind Pruefluecken der Tests), keiner verletzt einen Punkt der Spec
+Finding F009 (Runde 3) ist mit dem nachgebesserten Fix behoben: paula/web/app.js:596, Beleg tests/test_oberflaeche.py::test_frist_leeren_und_speichern_in_jedem_browser in Chromium, Firefox und WebKit sowie Angriffe B1 bis B4.
+
+Tests: 225 passed, 0 failed, 0 uebersprungen (Volllauf mit -v: docs/artifacts/befunde-live-pruefung/test-run-adversary-v.txt)
+Edge cases: B1 bis B4 in allen drei Browsern gehalten; Höhenunterschied in Linux-WebKit als Plattformartefakt eingeordnet (Runde 3)
 Regressions: keine gefunden
-Checklist: 40/41 durch Tests und Code belegt; AC-31 (Handabnahme) nur als Spec-Abschnitt belegt, die Abnahme selbst folgt nach der Auslieferung
+Checklist: 40/41 durch Tests und Code belegt; AC-31 (Handabnahme am iPhone und an der laufenden Instanz) bleibt bis nach der Auslieferung offen
 
 ## Geprüfte Dateien
 
@@ -307,3 +363,43 @@ Checklist: 40/41 durch Tests und Code belegt; AC-31 (Handabnahme) nur als Spec-A
 - fp:bc96314b0aa4d1a944d373659c6c51c25b1d9a3e19c0d673ef906287c608420f  paula/texte_en.py
 - fp:30d5aef8b16b6069fd5cf9eb67ca5502ad4465e369b4a66184a109f64fb975a5  paula/web/app.css
 - fp:f6a5b6fc21167b068a73352f5726049dbfe60ed2fbfe3c0cfa72a792ceddef60  paula/web/app.js
+
+## Geprüfte Dateien
+
+- sha256:831cfe7a0e9deaaeb1f87cf35269e4d1d5b8051825f06cb0424799cee618a5d3  paula/__main__.py
+- sha256:0cb8b16f85afe7a075d7d517569789eb91f590acac6f63ccb915aab48a29a838  paula/einrichten.py
+- sha256:f2d019a4221a4e712a6641a211f128d90028bfb20c7122da5f79d4607d9e4347  paula/einstellungen.py
+- sha256:2c48400f9303e970e650aaf8ae0d2331b5a95547429ed64a5d9db3d171650e84  paula/mail.py
+- sha256:31dc0a32d913b3736f1316d0f1c1b0dd9050ade7b6420ec79d1eefaeefee706b  paula/regeln.py
+- sha256:c2139f03d996bab519d2c2e24b80c71a2fc859f8c5dc72363cdaadfa0b41f31a  paula/sichern.py
+- sha256:a7c85bbc131c6076c91fd22dac4aeaa50756a0e179b8e6b11286ffc0654da8d2  paula/speicher.py
+- sha256:5d975593da5a1f6144b1e5dcc27b841407f74a74cb65582b98b1f5b437421627  paula/texte_de.py
+- sha256:9efba08f39a9aa355983af3e47319eec017f9f9c5bf2e4e1ef989ae7823883c6  paula/texte_en.py
+- sha256:119d9edf09fa0273f46b664f493c49861303b17f668fbdcdceb597ad289e472f  paula/web/app.css
+- sha256:75fb6beea37d500f55727696163836fdb945f97be99b700d1dc3d85017e422c0  paula/web/app.js
+
+## Prüfbasis
+
+- base: bed0111635f078585755e28185cdd669562f6e2e
+- blob:8cbd32b5d1f448b4c0b7253ad1152437e48faa86  paula/__main__.py
+- blob:6ebb18917e5481b2efd0084ccaf0ad866f0c3b8c  paula/einrichten.py
+- blob:37864c4331e6e5f2611a568cd04673bcd8b8a473  paula/einstellungen.py
+- blob:2f478a8a01b7b41b7db03920cd9ad1c185c05a4b  paula/mail.py
+- blob:7ed9864a8249899f425279a5d8d15f6f987c9ce5  paula/regeln.py
+- blob:90ac0f08fb256814811d802c44aee44050f4ce79  paula/sichern.py
+- blob:70cf90f6353172b8ed2208bf4c0f175eb4d19a87  paula/speicher.py
+- blob:b49480eb557d3d6accd6cd0e0c8b5cd4fcfb8ef0  paula/texte_de.py
+- blob:70a0ccc4b18bcf868c57792dd5698c24d4509075  paula/texte_en.py
+- blob:136aa67020447974bd5f020df9f2046aca02aa53  paula/web/app.css
+- blob:469ec324717a467a7e370fb1c3a100adf3fcf72d  paula/web/app.js
+- fp:febe8b7acf931f745365b1488ced52c6e377436b68dd979b4b707178cba35c2c  paula/__main__.py
+- fp:ed7237286fa398d1b872a81469a31f5fb64a612586b784e9377a571f5e0cb3a7  paula/einrichten.py
+- fp:5fdbb999bfe980a4825ab5da92edf60a7a3ef5ad396dc7ff418637d1268146ba  paula/einstellungen.py
+- fp:596f6d72a0acaeb529f4d6e5667bd1d4c20cb6e1182ce72687c1c6b2d577f0d1  paula/mail.py
+- fp:c581333bd38915f5a441cde8ef614a0040edf477977d93863e1e3fd1ad15d832  paula/regeln.py
+- fp:316664ba495d5a9f3a7751b9a72ea9731be270b6451258231a57d4ad4c2b0a10  paula/sichern.py
+- fp:fb95d58a3a751953ad7d3d58e0bfb13cb55b18ba2eb3d12a200bcd0b02dd891f  paula/speicher.py
+- fp:5e659573294013104cb0de045a9746f1f4e48389c3a096557f9a868f6c7c7cd5  paula/texte_de.py
+- fp:bc96314b0aa4d1a944d373659c6c51c25b1d9a3e19c0d673ef906287c608420f  paula/texte_en.py
+- fp:30d5aef8b16b6069fd5cf9eb67ca5502ad4465e369b4a66184a109f64fb975a5  paula/web/app.css
+- fp:538df7b7677e34d117dd404c317281f53385c294a54abc1fd526e76ced848a80  paula/web/app.js
