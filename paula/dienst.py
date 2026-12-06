@@ -365,6 +365,16 @@ async def adressen(anfrage):
     })
 
 
+async def kalender_wahl(anfrage):
+    """Welche Arten im Kalender-Abo dieser Person erscheinen: lesen (GET) oder ändern (PATCH); der Stand zählt nicht weiter."""
+    planer, event_id = _event(anfrage)
+    person = planer.person_lesen(event_id, _nummer(anfrage, "id"))
+    anfrage[SPRACHE] = person["sprache"]  # Meldungen in der Sprache der Person, um deren Wahl es geht
+    if anfrage.method == "PATCH":
+        return web.json_response(planer.kalender_wahl_setzen(event_id, person["id"], await _daten(anfrage)))
+    return web.json_response(planer.kalender_wahl(event_id, person["id"]))
+
+
 async def geraet_anmelden(anfrage):
     """Dieses Gerät bekommt die Erinnerungen der handelnden Person (Abo beim Push-Dienst und Zeitzone des Geräts)."""
     planer, event_id = _event(anfrage)
@@ -518,6 +528,8 @@ def app_bauen(einstellungen: Einstellungen, planer: Planer | None = None) -> web
     r.add_delete(e, eigenes_event_loeschen)
     r.add_post(e + "/events", eigenes_event_anlegen)
     r.add_get(e + "/personen/{id}/adressen", adressen)
+    r.add_get(e + "/personen/{id}/kalender", kalender_wahl)
+    r.add_patch(e + "/personen/{id}/kalender", kalender_wahl)
     r.add_put(e + "/geraet", geraet_anmelden)
     r.add_delete(e + "/geraet", geraet_abmelden)
     for pfad, name, anlegen, aendern, loeschen, durch in (

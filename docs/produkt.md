@@ -67,14 +67,16 @@ Eine Uhrzeit hat immer eine Dauer (Vorgabe eine Stunde), weil der Kalendereintra
 
 ## Arten
 
-Eine Art gehört zum Event und legt fest: Bezeichnung, Emoji und ob ihre Einträge im Kalender erscheinen. Arten haben keine Farbe (Entscheidung des Product Owners: das Board soll ruhig bleiben).
+Eine Art gehört zum Event und legt fest: Bezeichnung, Emoji und ob ihre Einträge im Kalender erscheinen („Im Kalender zeigen (Vorgabe für alle)“). Das ist die Vorgabe des Events; jede Person kann für ihr eigenes Kalender-Abo davon abweichen (siehe „Kalender“). Arten haben keine Farbe (Entscheidung des Product Owners: das Board soll ruhig bleiben).
 Ein neues Event bringt einen kleinen Satz üblicher Arten mit, der sich ändern lässt.
 
 ## Kalender
 
 - Jede Person kann den Kalender des Events in ihrer Kalender-App abonnieren und wählt dabei: alles oder nur meins (Einträge, für die sie zuständig ist, und Einträge für alle).
 - Wer bei mehreren Events dabei ist, kann statt je Event auch einmal „Alle meine Events“ abonnieren; neue Events kommen dort von selbst dazu (Entscheidung des Product Owners, 5.12.2026).
-- Im Abo stehen nur Einträge der Arten, die für den Kalender freigegeben sind.
+- Welche Arten im Abo stehen, wählt jede Person für sich (Issue #22): auf der Seite „Kalender abonnieren“ je Art ein Haken, dazu „Einträge ohne Art“, oder über Claude („Meine Einstellungen“). Vorgabe ist die Einstellung des Events je Art; Einträge ohne Art erscheinen erst, wenn die Person sie einschaltet. Wer nichts ändert, bekommt denselben Kalender wie bisher.
+- Die Wahl gilt nur für diese Person und dieses Event, auch im Abo „Alle meine Events“. Die Abo-Adresse bleibt dabei gleich, niemand muss neu abonnieren; die Kalender-App übernimmt die Änderung beim nächsten Abgleich.
+- Ändert das Event später seine Vorgabe oder kommt eine neue Art dazu, folgt dem, wer bei dieser Art nichts Eigenes gewählt hat; eine eigene Wahl bleibt, bis die Person sie zurücknimmt.
 - Einträge mit Uhrzeit stehen mit Beginn und Dauer im Kalender, Einträge mit grober Tageszeit als ganztägige Termine mit der Angabe im Titel („irgendwann“ ohne Zusatz).
 - Das Emoji des Eintrags (das eigene, sonst das der Art) steht im Kalender vor dem Titel.
 - Einträge aus „Möglichst bald“ erscheinen im Kalender nur, wenn sie eine Frist haben: als ganztägiger Termin am Tag der Frist.

@@ -1,0 +1,1100 @@
+..........................F............................FFFF............. [ 20%]
+.............FFFFFFF........................................FFFFF....... [ 41%]
+...................F..........F......................................... [ 62%]
+..............................................FFFFFFFFFFFFF............. [ 83%]
+..............................FF............FFFFFFFFFFF                  [100%]
+=================================== FAILURES ===================================
+___________ test_texte_fuer_die_wahl_im_kalender_in_beiden_katalogen ___________
+
+    def test_texte_fuer_die_wahl_im_kalender_in_beiden_katalogen():
+        # AC-31, Test 5 des Testplans: GIVEN beide Kataloge / WHEN sie verglichen werden / THEN haben sie genau dieselben
+        # Schlüssel; die neuen und geänderten haben den freigegebenen Wortlaut; `app.kalender.hinweis.ohne` und der
+        # Platzhalter `{arten}` sind entfallen.
+        de, en = texte.KATALOGE["de"], texte.KATALOGE["en"]
+        assert set(de) == set(en)
+        for schluessel, (deutsch, englisch) in TEXTE_KALENDER_WAHL.items():
+>           assert de.get(schluessel) == deutsch, schluessel
+E           AssertionError: app.kalender.hinweis
+E           assert 'Der Kalender...ge mit Frist.' == 'Der Kalender...rung ankommt.'
+E             
+E             Skipping 107 identical leading characters in diff, use -v to show
+E             - ng ankommt.
+E             + ng ankommt. Im Kalender erscheinen {arten}, aus „Möglichst bald“ nur Einträge mit Frist.
+
+tests/test_auslieferung.py:586: AssertionError
+___________________________ test_kalender_wahl_lesen ___________________________
+
+fest = (<aiohttp.test_utils.TestClient object at 0x10b7bbdd0>, '/api/e/itnOhT_d1SL9zl1Yi5gMxQ', {'event': {'id': 1, 'schluess...', 'emoji': '🛒', 'im_kalender': False}, {'id': 4, 'bezeichnung': 'Aufgabe', 'emoji': '📌', 'im_kalender': False}], ...})
+planer = <paula.speicher.Planer object at 0x10b7c7cf0>
+
+    async def test_kalender_wahl_lesen(fest, planer):
+        # AC-16: GIVEN eine Person eines Events / WHEN `GET /api/e/<s>/personen/<nr>/kalender` aufgerufen wird / THEN kommt
+        # 200 mit {"arten": […], "ohne_art": …} wie `kalender_wahl`; für eine unbekannte Person oder eine Person eines
+        # anderen Events kommt 404; der Aufruf ändert nichts und braucht keinen Kopf `X-Paula-Person`.
+        dienst, pfad, stand = fest
+        ida, karl = (p["id"] for p in stand["personen"])
+        antwort = await dienst.get(f"{pfad}/personen/{ida}/kalender")
+>       assert antwort.status == 200 and antwort.content_type == "application/json"
+E       AssertionError: assert (404 == 200)
+E        +  where 404 = <ClientResponse(http://127.0.0.1:64639/api/e/itnOhT_d1SL9zl1Yi5gMxQ/personen/1/kalender) [404 Not Found]>\n<CIMultiDict...rset=utf-8', 'Content-Length': '14', 'Date': 'Sun, 06 Dec 2026 15:35:18 GMT', 'Server': 'Python/3.14 aiohttp/3.14.5')>\n.status
+
+tests/test_dienst.py:552: AssertionError
+__________________________ test_kalender_wahl_aendern __________________________
+
+fest = (<aiohttp.test_utils.TestClient object at 0x10b7584d0>, '/api/e/oj35xLRDPL1nDIxmxLoynA', {'event': {'id': 1, 'schluess...', 'emoji': '🛒', 'im_kalender': False}, {'id': 4, 'bezeichnung': 'Aufgabe', 'emoji': '📌', 'im_kalender': False}], ...})
+planer = <paula.speicher.Planer object at 0x10b7dc190>
+
+    async def test_kalender_wahl_aendern(fest, planer):
+        # AC-17: GIVEN eine Person / WHEN `PATCH` derselben Adresse {"arten": {"<Nummer>": true}} oder {"ohne_art": true}
+        # schickt / THEN kommt 200 mit der vollständigen Wahl danach; ein Eingabefehler liefert 400 bzw. 404 mit `fehler`
+        # und `meldung` in der Sprache der Person und speichert nichts.
+        dienst, pfad, stand = fest
+        ida, karl = (p["id"] for p in stand["personen"])
+        programm, essen, einkauf, aufgabe = (a["id"] for a in stand["arten"])
+        ziel = f"{pfad}/personen/{ida}/kalender"
+        antwort = await dienst.patch(ziel, json={"arten": {str(einkauf): True}})
+>       assert antwort.status == 200
+E       AssertionError: assert 404 == 200
+E        +  where 404 = <ClientResponse(http://127.0.0.1:64641/api/e/oj35xLRDPL1nDIxmxLoynA/personen/1/kalender) [404 Not Found]>\n<CIMultiDict...rset=utf-8', 'Content-Length': '14', 'Date': 'Sun, 06 Dec 2026 15:35:18 GMT', 'Server': 'Python/3.14 aiohttp/3.14.5')>\n.status
+
+tests/test_dienst.py:580: AssertionError
+________ test_kalender_wahl_laesst_stand_plan_erinnerungen_und_adressen ________
+
+fest = (<aiohttp.test_utils.TestClient object at 0x10ba3c550>, '/api/e/4SnADnE5Z4ImruTruihSlw', {'event': {'id': 1, 'schluess...', 'emoji': '🛒', 'im_kalender': False}, {'id': 4, 'bezeichnung': 'Aufgabe', 'emoji': '📌', 'im_kalender': False}], ...})
+planer = <paula.speicher.Planer object at 0x10b7f4280>
+
+    async def test_kalender_wahl_laesst_stand_plan_erinnerungen_und_adressen(fest, planer):
+        # AC-08, AC-33, AC-37: GIVEN ein Event mit Stand N / WHEN eine Wahl gesetzt oder zurückgenommen wird / THEN
+        # antwortet `GET /api/e/<s>?seit=N` mit 304, der Plan (Einträge, `zuletzt`, Erinnerungs-Schalter) ist unverändert,
+        # die Wahl taucht im Plan nicht auf, und `GET …/adressen` liefert jedes Mal dieselben Adressen.
+        dienst, pfad, stand = fest
+        ida, karl = (p["id"] for p in stand["personen"])
+        einkauf = stand["arten"][2]["id"]
+        kopf = {"X-Paula-Person": str(ida)}
+        await dienst.post(pfad + "/eintraege", headers=kopf, json={"titel": "Nüsse kaufen", "tag": "2026-12-23", "art": einkauf, "zustaendig": [ida]})
+        await dienst.patch(f"{pfad}/personen/{ida}", json={"erinnerung_frist": False})
+        plan = await (await dienst.get(pfad)).json()
+        assert plan["eintraege"][0]["zuletzt"]["name"] == "Ida"
+        verlauf = await (await dienst.get(f"{pfad}/eintraege/{plan['eintraege'][0]['id']}/verlauf")).json()
+        adressen = [await (await dienst.get(f"{pfad}/personen/{p}/adressen")).json() for p in (ida, karl)]
+        ziel = f"{pfad}/personen/{ida}/kalender"
+        for daten in ({"arten": {str(einkauf): True}}, {"ohne_art": True}, {"arten": {str(einkauf): False}}, {"ohne_art": False},
+                      {"arten": {str(einkauf): True}, "ohne_art": True}):
+            antwort = await dienst.patch(ziel, json=daten, headers=kopf)
+>           assert antwort.status == 200 and "stand" not in await antwort.json()
+E           AssertionError: assert (404 == 200)
+E            +  where 404 = <ClientResponse(http://127.0.0.1:64643/api/e/4SnADnE5Z4ImruTruihSlw/personen/1/kalender) [404 Not Found]>\n<CIMultiDict...rset=utf-8', 'Content-Length': '14', 'Date': 'Sun, 06 Dec 2026 15:35:18 GMT', 'Server': 'Python/3.14 aiohttp/3.14.5')>\n.status
+
+tests/test_dienst.py:630: AssertionError
+_________ test_kalender_wahl_gleichzeitig_aendert_jede_person_nur_ihre _________
+
+fest = (<aiohttp.test_utils.TestClient object at 0x10b989250>, '/api/e/ICkhqpIUhH0L3VU-u8_8Iw', {'event': {'id': 1, 'schluess...', 'emoji': '🛒', 'im_kalender': False}, {'id': 4, 'bezeichnung': 'Aufgabe', 'emoji': '📌', 'im_kalender': False}], ...})
+planer = <paula.speicher.Planer object at 0x10b7f5720>
+
+    async def test_kalender_wahl_gleichzeitig_aendert_jede_person_nur_ihre(fest, planer):
+        # AC-36: GIVEN Ida und Karl ändern fast gleichzeitig ihre Wahl / WHEN beide `PATCH` ankommen / THEN ändert jeder
+        # nur seine eigenen Zeilen und keine Änderung geht verloren.
+        import asyncio
+    
+        dienst, pfad, stand = fest
+        ida, karl = (p["id"] for p in stand["personen"])
+        programm, essen, einkauf, aufgabe = (a["id"] for a in stand["arten"])
+        auftraege = []
+        for runde in range(5):
+            an = runde % 2 == 0
+            auftraege += [dienst.patch(f"{pfad}/personen/{ida}/kalender", json={"arten": {str(einkauf): an}}),
+                          dienst.patch(f"{pfad}/personen/{karl}/kalender", json={"arten": {str(programm): not an}}),
+                          dienst.patch(f"{pfad}/personen/{ida}/kalender", json={"ohne_art": an}),
+                          dienst.patch(f"{pfad}/personen/{karl}/kalender", json={"arten": {str(aufgabe): an}})]
+        antworten = await asyncio.gather(*auftraege)
+>       assert [a.status for a in antworten] == [200] * 20
+E       assert [404, 404, 40...404, 404, ...] == [200, 200, 20...200, 200, ...]
+E         
+E         At index 0 diff: 404 != 200
+E         Use -v to get more diff
+
+tests/test_dienst.py:658: AssertionError
+________________ test_jede_person_bekommt_die_arten_ihrer_wahl _________________
+
+plan = (<paula.speicher.Planer object at 0x10b5e7570>, 1, {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4}, {'programm': 1, 'essen': 2, 'einkauf': 3, 'aufgabe': 4})
+
+    def test_jede_person_bekommt_die_arten_ihrer_wahl(plan):
+        # AC-11, Test 2 des Testplans: GIVEN Karl schaltet Einkauf ein und Ida schaltet Programm aus / WHEN die Abos erzeugt
+        # werden / THEN enthält Karls Abo Einkauf und Programm, Idas weder Programm noch Einkauf; Tom ist unverändert.
+        planer, nr, wer, art = plan
+        for titel, welche in (("Bescherung", "programm"), ("Festessen", "programm"), ("Frühstück", "essen"), ("Großeinkauf", "einkauf"),
+                              ("Getränke holen", "einkauf"), ("Abwasch", "aufgabe")):
+            planer.eintrag_anlegen(nr, {"titel": titel, "tag": "2026-12-24", "art": art[welche]})
+        vorher = abo(planer, nr, wer["Tom"], False)
+>       planer.kalender_wahl_setzen(nr, wer["Karl"], {"arten": {str(art["einkauf"]): True}})
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'Planer' object has no attribute 'kalender_wahl_setzen'
+
+tests/test_kalender.py:390: AttributeError
+_______________ test_eintraege_ohne_art_nur_fuer_wer_sie_waehlt ________________
+
+plan = (<paula.speicher.Planer object at 0x10b8af840>, 1, {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4}, {'programm': 1, 'essen': 2, 'einkauf': 3, 'aufgabe': 4})
+
+    def test_eintraege_ohne_art_nur_fuer_wer_sie_waehlt(plan):
+        # AC-12: GIVEN Einträge ohne Art / WHEN Ida „ohne Art“ einschaltet / THEN erscheinen sie in Idas Abo (Titel nur mit
+        # dem eigenen Emoji des Eintrags), bei Karl und bei Vorgabe nicht; nach dem Ausschalten verschwinden sie wieder.
+        planer, nr, wer, art = plan
+        planer.eintrag_anlegen(nr, {"titel": "Überraschung", "tag": "2026-12-24", "emoji": "🧩", "alle": True})
+        planer.eintrag_anlegen(nr, {"titel": "Noch offen", "tag": "2026-12-25", "zeit": {"art": "uhrzeit", "beginn": "11:00", "dauer": 30}})
+        planer.eintrag_anlegen(nr, {"titel": "Brief einwerfen", "tag": None, "frist": "2026-12-23"})
+        planer.eintrag_anlegen(nr, {"titel": "Irgendwann ohne Frist", "tag": None})
+        assert lesen(abo(planer, nr, wer["Ida"], False)) == []
+>       planer.kalender_wahl_setzen(nr, wer["Ida"], {"ohne_art": True})
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'Planer' object has no attribute 'kalender_wahl_setzen'
+
+tests/test_kalender.py:412: AttributeError
+___________________ test_nur_meins_und_die_wahl_gelten_beide ___________________
+
+plan = (<paula.speicher.Planer object at 0x10b83f200>, 1, {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4}, {'programm': 1, 'essen': 2, 'einkauf': 3, 'aufgabe': 4})
+
+    def test_nur_meins_und_die_wahl_gelten_beide(plan):
+        # AC-13: GIVEN Ida hat Programm aus- und Einkauf eingeschaltet / WHEN das Abo „nur meins“ erzeugt wird / THEN
+        # erscheinen nur Einträge, die Ida gehören oder für alle sind, und davon nur die Arten ihrer Wahl.
+        planer, nr, wer, art = plan
+        for titel, welche, mehr in (("Programm für Ida", "programm", {"zustaendig": [wer["Ida"]]}), ("Essen für Ida", "essen", {"zustaendig": [wer["Ida"]]}),
+                                    ("Essen für Karl", "essen", {"zustaendig": [wer["Karl"]]}), ("Essen für alle", "essen", {"alle": True}),
+                                    ("Einkauf für Ida", "einkauf", {"zustaendig": [wer["Ida"]]}), ("Einkauf für Karl", "einkauf", {"zustaendig": [wer["Karl"]]}),
+                                    ("Einkauf für niemanden", "einkauf", {}), ("Aufgabe für Ida", "aufgabe", {"zustaendig": [wer["Ida"]]})):
+            planer.eintrag_anlegen(nr, {"titel": titel, "tag": "2026-12-25", "art": art[welche], **mehr})
+>       planer.kalender_wahl_setzen(nr, wer["Ida"], {"arten": {str(art["programm"]): False, str(art["einkauf"]): True}})
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'Planer' object has no attribute 'kalender_wahl_setzen'
+
+tests/test_kalender.py:430: AttributeError
+____________ test_abo_fuer_alle_events_nimmt_je_event_die_wahl_dort ____________
+
+plan = (<paula.speicher.Planer object at 0x10b89bf70>, 1, {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4}, {'programm': 1, 'essen': 2, 'einkauf': 3, 'aufgabe': 4})
+
+    def test_abo_fuer_alle_events_nimmt_je_event_die_wahl_dort(plan):
+        # AC-14: GIVEN Ida ist in zwei Events dabei und schaltet nur im ersten Einkauf ein / WHEN das Abo für alle Events
+        # erzeugt wird / THEN erscheinen Einkauf-Einträge nur aus dem ersten Event; im zweiten gilt die Vorgabe.
+        planer, nr, wer, art = plan
+        planer.eintrag_anlegen(nr, {"titel": "Nüsse kaufen", "tag": "2026-12-23", "art": art["einkauf"]})
+        planer.eintrag_anlegen(nr, {"titel": "Bescherung", "tag": "2026-12-24", "art": art["programm"]})
+        fest = planer.event_anlegen_durch(nr, wer["Ida"], {"titel": "Sommerfest", "erster_tag": "2027-07-03", "letzter_tag": "2027-07-04"})
+        dort = {a["emoji"]: a["id"] for a in planer.arten(fest["id"])}
+        planer.eintrag_anlegen(fest["id"], {"titel": "Kohle kaufen", "tag": "2027-07-03", "art": dort["🛒"]})
+        planer.eintrag_anlegen(fest["id"], {"titel": "Grillen", "tag": "2027-07-03", "art": dort["🍽️"]})
+>       planer.kalender_wahl_setzen(nr, wer["Ida"], {"arten": {str(art["einkauf"]): True}})
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'Planer' object has no attribute 'kalender_wahl_setzen'
+
+tests/test_kalender.py:447: AttributeError
+_________ test_wahl_gilt_gleich_in_jeder_sprache_und_die_texte_bleiben _________
+
+plan = (<paula.speicher.Planer object at 0x10b89bed0>, 1, {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4}, {'programm': 1, 'essen': 2, 'einkauf': 3, 'aufgabe': 4})
+
+    def test_wahl_gilt_gleich_in_jeder_sprache_und_die_texte_bleiben(plan):
+        # AC-35 (Kalender): GIVEN Karl hat Englisch als Sprache / WHEN er eine Wahl trifft / THEN gilt dieselbe Regel wie
+        # bei Ida, und die Texte seines Kalenders bleiben englisch.
+        planer, nr, wer, art = plan
+        planer.person_aendern(nr, wer["Karl"], {"sprache": "en"})
+        planer.eintrag_anlegen(nr, {"titel": "Brunch", "tag": "2026-12-26", "art": art["essen"], "alle": True, "zeit": {"art": "tageszeit", "wert": "vormittag"}})
+        planer.eintrag_anlegen(nr, {"titel": "Wrap gifts", "tag": None, "art": art["aufgabe"], "frist": "2026-12-23"})
+        planer.eintrag_anlegen(nr, {"titel": "Loose end", "tag": "2026-12-26", "zustaendig": [wer["Karl"]]})
+        for person in ("Karl", "Ida"):
+>           planer.kalender_wahl_setzen(nr, wer[person], {"arten": {str(art["aufgabe"]): True, str(art["essen"]): False}, "ohne_art": True})
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           AttributeError: 'Planer' object has no attribute 'kalender_wahl_setzen'
+
+tests/test_kalender.py:465: AttributeError
+___________ test_event_ohne_arten_zeigt_genau_die_eintraege_ohne_art ___________
+
+plan = (<paula.speicher.Planer object at 0x10b89ac60>, 1, {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4}, {'programm': 1, 'essen': 2, 'einkauf': 3, 'aufgabe': 4})
+
+    def test_event_ohne_arten_zeigt_genau_die_eintraege_ohne_art(plan):
+        # AC-34 (Kalender): GIVEN ein Event, in dem alle Arten gelöscht sind / WHEN „ohne Art“ gesetzt ist / THEN enthält
+        # das Abo genau die Einträge ohne Art.
+        planer, nr, wer, art = plan
+        planer.eintrag_anlegen(nr, {"titel": "War Programm", "tag": "2026-12-24", "art": art["programm"]})
+        planer.eintrag_anlegen(nr, {"titel": "Nie eine Art", "tag": "2026-12-25"})
+        for nummer in art.values():
+            planer.art_loeschen(nr, nummer)
+        assert lesen(abo(planer, nr, wer["Ida"], False)) == []
+>       assert planer.kalender_wahl_setzen(nr, wer["Ida"], {"ohne_art": True}) == {"arten": [], "ohne_art": True}
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'Planer' object has no attribute 'kalender_wahl_setzen'
+
+tests/test_kalender.py:482: AttributeError
+___________ test_adresse_bleibt_und_der_inhalt_wechselt_mit_der_wahl ___________
+
+dienst = <aiohttp.test_utils.TestClient object at 0x10baba6d0>
+plan = (<paula.speicher.Planer object at 0x10b8993b0>, 1, {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4}, {'programm': 1, 'essen': 2, 'einkauf': 3, 'aufgabe': 4})
+
+    async def test_adresse_bleibt_und_der_inhalt_wechselt_mit_der_wahl(dienst, plan):
+        # AC-15: GIVEN das Abo einer Person über den Dienst mit ETag E / WHEN sie eine Wahl ändert / THEN liefert dieselbe
+        # Adresse einen anderen Inhalt mit anderem ETag (200 statt 304); ohne weitere Änderung bringt der neue ETag 304.
+        planer, nr, wer, art = plan
+        planer.eintrag_anlegen(nr, {"titel": "Nüsse kaufen", "tag": "2026-12-23", "art": art["einkauf"]})
+        planer.eintrag_anlegen(nr, {"titel": "Bescherung", "tag": "2026-12-24", "art": art["programm"]})
+        wo = f"/api/e/{planer.event_lesen(nr)['schluessel']}/personen/{wer['Ida']}"
+        adressen = await (await dienst.get(wo + "/adressen")).json()
+        pfad = adressen["kalender_alles"].removeprefix("https://paula.example")
+        erste = await dienst.get(pfad)
+        marke, vorher = erste.headers["ETag"], (await erste.read()).decode()
+        assert titel_im(vorher) == ["🎉 Bescherung"]
+        assert (await dienst.get(pfad, headers={"If-None-Match": marke})).status == 304
+        geaendert = await dienst.patch(wo + "/kalender", json={"arten": {str(art["einkauf"]): True}})
+>       assert geaendert.status == 200
+E       AssertionError: assert 404 == 200
+E        +  where 404 = <ClientResponse(http://127.0.0.1:64672/api/e/A4HBu8DtY-Xp1FC9cLfbLQ/personen/1/kalender) [404 Not Found]>\n<CIMultiDict...rset=utf-8', 'Content-Length': '14', 'Date': 'Sun, 06 Dec 2026 15:35:19 GMT', 'Server': 'Python/3.14 aiohttp/3.14.5')>\n.status
+
+tests/test_kalender.py:501: AssertionError
+___________ test_meine_einstellungen_fuehrt_die_angaben_zum_kalender ___________
+
+    def test_meine_einstellungen_fuehrt_die_angaben_zum_kalender():
+        # AC-18: GIVEN die Werkzeugliste in Deutsch und in Englisch / THEN trägt „Meine Einstellungen“ die Angaben
+        # `kalender_zeigen` und `kalender_ausblenden` bzw. `calendar_show` und `calendar_hide` als Listen von Texten,
+        # beschrieben in der Sprache der Verbindung; die Zahl der Werkzeuge bleibt 25 und die Version „1“.
+        assert konnektor.VERSION == "1" and len(konnektor.WERKZEUGE) == 25 and len(konnektor.BETREIBER_WERKZEUGE) == 4
+        wortlaut = {
+            ("de", "kalender_zeigen"): "Arten (mit ihrer Bezeichnung), deren Einträge in meinem Kalender-Abo dieses Events erscheinen sollen. "
+                                       "„ohne Art“ steht für Einträge ohne Art.",
+            ("de", "kalender_ausblenden"): "Arten (mit ihrer Bezeichnung), deren Einträge in meinem Kalender-Abo dieses Events nicht erscheinen "
+                                           "sollen. „ohne Art“ steht für Einträge ohne Art.",
+            ("en", "calendar_show"): "Types (by name) whose entries should appear in my calendar subscription for this event. "
+                                     "“no type” stands for entries without a type.",
+            ("en", "calendar_hide"): "Types (by name) whose entries should not appear in my calendar subscription for this event. "
+                                     "“no type” stands for entries without a type."}
+        for sprache, werkzeug, angaben in (("de", "meine_einstellungen", ("kalender_zeigen", "kalender_ausblenden")),
+                                           ("en", "my_settings", ("calendar_show", "calendar_hide"))):
+            liste = konnektor.werkzeuge(sprache)
+            assert len(liste) == 25
+            schema = next(w for w in liste if w["name"] == werkzeug)["inputSchema"]
+            for angabe in angaben:
+>               assert angabe in schema["properties"], (sprache, angabe)
+E               AssertionError: ('de', 'kalender_zeigen')
+E               assert 'kalender_zeigen' in {'name': {'type': 'string', 'description': 'Der (neue) Name.'}, 'sprache': {'type': 'string', 'enum': ['de', 'en'], 'd..., 'erinnerung_frist': {'type': 'boolean', 'description': 'Erinnerung auf dem Handy, wenn eine Frist näherrückt.'}, ...}
+
+tests/test_konnektor.py:734: AssertionError
+__________ test_meine_einstellungen_nennen_die_wahl_fuer_den_kalender __________
+
+ida = <test_konnektor.Gespraech object at 0x10bb22cf0>
+planer = <paula.speicher.Planer object at 0x10bb38eb0>
+fest = {'event': {'id': 1, 'schluessel': 'NdW85JnCyqDSNnco6sJ0EQ', 'titel': 'Weihnachtstage', 'erster_tag': '2026-12-23', ......personen': {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4}, 'heute': '2026-12-24', 'felder': {'kosten': 1, 'bringt': 2}, ...}
+
+    async def test_meine_einstellungen_nennen_die_wahl_fuer_den_kalender(ida, planer, fest):
+        # AC-19: GIVEN die Verbindung von Ida ohne eigene Wahl / WHEN „Meine Einstellungen“ ohne Angaben aufgerufen wird /
+        # THEN nennt die Antwort, was im Abo erscheint und was nicht; sind alle Arten und „ohne Art“ gewählt, steht bei
+        # „erscheinen nicht“ das Wort „keine“ bzw. „none“.
+        nr, ich = fest["nr"], fest["personen"]["Ida"]
+        text = await ida.ruf("meine_einstellungen")
+>       assert _zeilen_zum_kalender(text, "Im Kalender-Abo erscheinen aus diesem Event: Programm, Essen",
+                                    "Im Kalender-Abo erscheinen nicht: Einkauf, Aufgabe, Einträge ohne Art", "Erinnerung, wenn eine Frist näherrückt: "), text
+E       AssertionError: Name: Ida
+E         Sprache: Deutsch
+E         Erinnerung, wenn ein eigener Eintrag ansteht: an
+E         Erinnerung, wenn eine Frist näherrückt: an
+E         Kalender-Abo für dieses Event, alles: https://paula.example/kalender/9WQFSqhfM-mBifCNtwkkzuJWdyeRCHl5/alles.ics
+E         Kalender-Abo für dieses Event, nur meins: https://paula.example/kalender/9WQFSqhfM-mBifCNtwkkzuJWdyeRCHl5/meins.ics
+E         Kalender-Abo für alle meine Events, alles: https://paula.example/kalender/OrM15piLSnR8-tQ1fY1vWUKlXTgrAWrW/alles.ics
+E         Kalender-Abo für alle meine Events, nur meins: https://paula.example/kalender/OrM15piLSnR8-tQ1fY1vWUKlXTgrAWrW/meins.ics
+E       assert False
+E        +  where False = _zeilen_zum_kalender('Name: Ida\nSprache: Deutsch\nErinnerung, wenn ein eigener Eintrag ansteht: an\nErinnerung, wenn eine Frist näherrückt...lender-Abo für alle meine Events, nur meins: https://paula.example/kalender/OrM15piLSnR8-tQ1fY1vWUKlXTgrAWrW/meins.ics', 'Im Kalender-Abo erscheinen aus diesem Event: Programm, Essen', 'Im Kalender-Abo erscheinen nicht: Einkauf, Aufgabe, Einträge ohne Art', 'Erinnerung, wenn eine Frist näherrückt: ')
+
+tests/test_konnektor.py:754: AssertionError
+________ test_meine_einstellungen_aendern_die_wahl_ueber_bezeichnungen _________
+
+ida = <test_konnektor.Gespraech object at 0x10bb23650>
+planer = <paula.speicher.Planer object at 0x10bb3aa30>
+fest = {'event': {'id': 1, 'schluessel': 'a1ndaVhJc4sO-0rkzfo-YQ', 'titel': 'Weihnachtstage', 'erster_tag': '2026-12-23', ......personen': {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4}, 'heute': '2026-12-24', 'felder': {'kosten': 1, 'bringt': 2}, ...}
+
+    async def test_meine_einstellungen_aendern_die_wahl_ueber_bezeichnungen(ida, planer, fest):
+        # AC-20, Test 4 des Testplans: GIVEN die Verbindung von Ida / WHEN sie `kalender_zeigen: ["einkauf", "OHNE ART"]`
+        # und `kalender_ausblenden: ["Programm"]` schickt / THEN erscheinen im Abo Einkauf und Einträge ohne Art, Programm
+        # nicht; die Antwort nennt den neuen Stand; mit den englischen Namen und „no type“ geht dasselbe; ohne diese
+        # Angaben bleibt „Meine Einstellungen“ wie bisher.
+        nr, ich = fest["nr"], fest["personen"]["Ida"]
+        planer.eintrag_anlegen(nr, {"titel": "Noch ohne Art", "tag": T2, "alle": True})
+        assert _im_abo(planer, fest) == {"Programm", "Essen"}
+        stand = planer.stand_nummer(nr)
+>       text = await ida.ruf("meine_einstellungen", kalender_zeigen=["einkauf", "OHNE ART"], kalender_ausblenden=["Programm"])
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_konnektor.py:791: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_konnektor.Gespraech object at 0x10bb23650>
+name = 'meine_einstellungen', fehler = False
+angaben = {'kalender_zeigen': ['einkauf', 'OHNE ART'], 'kalender_ausblenden': ['Programm']}
+
+    async def ruf(self, name, /, fehler=False, **angaben):
+        ergebnis = (await self.frage("tools/call", name=name, arguments=angaben))["result"]
+>       assert ergebnis["isError"] is fehler, ergebnis
+E       AssertionError: {'content': [{'type': 'text', 'text': 'Die Angaben konnten nicht gelesen werden.'}], 'isError': True}
+E       assert True is False
+
+tests/test_konnektor.py:31: AssertionError
+__________________ test_eine_art_namens_ohne_art_hat_vorrang ___________________
+
+ida = <test_konnektor.Gespraech object at 0x10b710590>
+planer = <paula.speicher.Planer object at 0x10b74ea80>
+fest = {'event': {'id': 1, 'schluessel': '_sOVjLZsuV0zAVwCzM8zKQ', 'titel': 'Weihnachtstage', 'erster_tag': '2026-12-23', ......personen': {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4}, 'heute': '2026-12-24', 'felder': {'kosten': 1, 'bringt': 2}, ...}
+
+    async def test_eine_art_namens_ohne_art_hat_vorrang(ida, planer, fest):
+        # Spec, Konnektor „Wirkung“: Das Wort „ohne Art“ steht für Einträge ohne Art; eine Art, die wirklich so heißt, hat Vorrang.
+        nr, ich = fest["nr"], fest["personen"]["Ida"]
+        echte = planer.art_anlegen(nr, {"bezeichnung": "Ohne Art", "emoji": "❔", "im_kalender": False})
+>       text = await ida.ruf("meine_einstellungen", kalender_zeigen=["ohne art"])
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_konnektor.py:823: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_konnektor.Gespraech object at 0x10b710590>
+name = 'meine_einstellungen', fehler = False
+angaben = {'kalender_zeigen': ['ohne art']}
+
+    async def ruf(self, name, /, fehler=False, **angaben):
+        ergebnis = (await self.frage("tools/call", name=name, arguments=angaben))["result"]
+>       assert ergebnis["isError"] is fehler, ergebnis
+E       AssertionError: {'content': [{'type': 'text', 'text': 'Die Angaben konnten nicht gelesen werden.'}], 'isError': True}
+E       assert True is False
+
+tests/test_konnektor.py:31: AssertionError
+_________ test_meine_einstellungen_fehler_bei_der_wahl_aendern_nichts __________
+
+ida = <test_konnektor.Gespraech object at 0x10bb235f0>
+planer = <paula.speicher.Planer object at 0x10b9066c0>
+fest = {'event': {'id': 1, 'schluessel': 'Bm6846sFI0V4UiYjNlWMnw', 'titel': 'Weihnachtstage', 'erster_tag': '2026-12-23', ......personen': {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4}, 'heute': '2026-12-24', 'felder': {'kosten': 1, 'bringt': 2}, ...}
+
+    async def test_meine_einstellungen_fehler_bei_der_wahl_aendern_nichts(ida, planer, fest):
+        # AC-21: GIVEN ein Aufruf mit einer unbekannten Bezeichnung (`art_unbekannt`) oder mit derselben Bezeichnung in
+        # beiden Listen (`eingabe`) und zugleich einem neuen Namen / WHEN er ausgeführt wird / THEN antwortet er mit dem
+        # Fehlertext der Verbindungssprache, und weder die Wahl noch der Name haben sich geändert.
+        nr, ich = fest["nr"], fest["personen"]["Ida"]
+>       planer.kalender_wahl_setzen(nr, ich, {"arten": {str(planer.arten(nr)[3]["id"]): True}})
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'Planer' object has no attribute 'kalender_wahl_setzen'
+
+tests/test_konnektor.py:837: AttributeError
+__________________ test_kalender_abonnieren_adresse_kopieren ___________________
+
+buehne = {'event': {'id': 1, 'schluessel': 'G3ZuJ0QagMeAUsjq7v_gWw', 'titel': 'Weihnachtstage', 'erster_tag': '2026-12-23', ......personen': {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4}, 'heute': '2026-12-24', 'felder': {'kosten': 1, 'bringt': 2}, ...}
+
+    async def test_kalender_abonnieren_adresse_kopieren(buehne):
+        seite = await buehne["oeffnen"](DESKTOP)
+        await seite.context.grant_permissions(["clipboard-read", "clipboard-write"])
+        await menue(seite, "Kalender abonnieren")
+        # Seit #22 (AC-22, AC-32) nennt der Hinweis oben die Arten nicht mehr; die Seite hat darunter einen zweiten Hinweis.
+>       await expect(seite.locator("#kalHinweis")).to_have_text(KAL_HINWEIS)
+E       AssertionError: Locator expected to have text 'Der Kalender hält sich von selbst aktuell; je nach Kalender-App dauert es ein paar Stunden, bis eine Änderung ankommt.'
+E       Actual value: Der Kalender hält sich von selbst aktuell; je nach Kalender-App dauert es ein paar Stunden, bis eine Änderung ankommt. Im Kalender erscheinen Programm und Essen, aus „Möglichst bald“ nur Einträge mit Frist. 
+E       Call log:
+E         - Expect "to_have_text" locator("#kalHinweis") with timeout 5000ms
+E         - waiting for locator("#kalHinweis")
+E           14 × locator resolved to <p class="hint" id="kalHinweis">Der Kalender hält sich von selbst aktuell; je nac…</p>
+E              - unexpected value "Der Kalender hält sich von selbst aktuell; je nach Kalender-App dauert es ein paar Stunden, bis eine Änderung ankommt. Im Kalender erscheinen Programm und Essen, aus „Möglichst bald“ nur Einträge mit Frist."
+E       
+E       Aria snapshot:
+E       - paragraph: Der Kalender hält sich von selbst aktuell; je nach Kalender-App dauert es ein paar Stunden, bis eine Änderung ankommt. Im Kalender erscheinen Programm und Essen, aus „Möglichst bald“ nur Einträge mit Frist.
+
+tests/test_oberflaeche.py:630: AssertionError
+_________________________ test_verwaltung_auf_englisch _________________________
+
+buehne = {'event': {'id': 1, 'schluessel': 'yP3aj5efhopfdjksMrXB7Q', 'titel': 'Weihnachtstage', 'erster_tag': '2026-12-23', ......personen': {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4}, 'heute': '2026-12-24', 'felder': {'kosten': 1, 'bringt': 2}, ...}
+
+    async def test_verwaltung_auf_englisch(buehne):
+        buehne["planer"].person_aendern(buehne["nr"], buehne["personen"]["Lea"], {"sprache": "en"})
+        seite = await buehne["oeffnen"](DESKTOP, person="Lea")
+        await seite.click("#meBtn")
+        await seite.locator("#dlg .menu button", has_text="Types").click()
+>       await expect(seite.locator("#dlg .sw span").first).to_have_text("Show in calendar (default for everyone)")  # seit #22 (AC-30)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: Locator expected to have text 'Show in calendar (default for everyone)'
+E       Actual value: Show in calendar 
+E       Call log:
+E         - Expect "to_have_text" locator("#dlg .sw span").first with timeout 5000ms
+E         - waiting for locator("#dlg .sw span").first
+E           14 × locator resolved to <span>Show in calendar</span>
+E              - unexpected value "Show in calendar"
+E       
+E       Aria snapshot:
+E       - text: Show in calendar
+
+tests/test_oberflaeche.py:830: AssertionError
+_____ test_kalender_liste_zeigt_die_vorgabe_mit_dem_freigegebenen_wortlaut _____
+
+buehne = {'event': {'id': 1, 'schluessel': 'A23SD7QenwpJKjt5NFHHbQ', 'titel': 'Weihnachtstage', 'erster_tag': '2026-12-23', ......personen': {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4}, 'heute': '2026-12-24', 'felder': {'kosten': 1, 'bringt': 2}, ...}
+
+    async def test_kalender_liste_zeigt_die_vorgabe_mit_dem_freigegebenen_wortlaut(buehne):
+        # AC-22: GIVEN Ida öffnet „Kalender abonnieren“ ohne eigene Wahl / THEN stehen von oben nach unten: der Hinweis, die
+        # Überschrift, je Art eine Zeile mit Emoji und Bezeichnung (Programm und Essen mit Haken, Einkauf und Aufgabe ohne),
+        # die Zeile „Einträge ohne Art“ ohne Haken, der Hinweis zur Wahl, das Adressfeld.
+        seite = await buehne["oeffnen"](DESKTOP)
+        geholt = kalender_anfragen(seite, "GET")
+>       haken, ohne = await kalender_seite(seite)
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_oberflaeche.py:2801: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+seite = <Page url='http://127.0.0.1:49311/e/A23SD7QenwpJKjt5NFHHbQ'>, arten = 4
+punkt = 'Kalender abonnieren'
+
+    async def kalender_seite(seite, arten=4, punkt="Kalender abonnieren"):
+        """Öffnet „Kalender abonnieren“ und wartet, bis Liste und Adresse da sind; gibt die Haken der Arten und den für „ohne Art“."""
+        await seite.click("#meBtn")
+        await seite.locator("#dlg .menu button", has_text=punkt).click()
+        haken, ohne = seite.locator("#dlg [data-kalender-art]"), seite.locator("#dlg [data-kalender-ohne]")
+>       await expect(haken).to_have_count(arten)
+E       AssertionError: Locator expected to have count '4'
+E       Actual value: 0 
+E       Call log:
+E         - Expect "to_have_count" locator("#dlg [data-kalender-art]") with timeout 5000ms
+E         - waiting for locator("#dlg [data-kalender-art]")
+E           14 × locator resolved to 0 elements
+E              - unexpected value "0"
+
+tests/test_oberflaeche.py:2754: AssertionError
+_____________ test_kalender_liste_bleibt_bei_jeder_auswahl_stehen ______________
+
+buehne = {'event': {'id': 1, 'schluessel': 'Mf6VSi2nMTrZ_1_gWnPgwg', 'titel': 'Weihnachtstage', 'erster_tag': '2026-12-23', ......personen': {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4}, 'heute': '2026-12-24', 'felder': {'kosten': 1, 'bringt': 2}, ...}
+
+    async def test_kalender_liste_bleibt_bei_jeder_auswahl_stehen(buehne):
+        # AC-23: GIVEN die geöffnete Seite / WHEN Ida zwischen „Dieses Event“ und „Alle meine Events“ sowie „Alles“ und
+        # „Nur meins“ wechselt / THEN bleiben Überschrift, Zeilen und Haken stehen; der Hinweis oben wechselt wörtlich.
+>       buehne["planer"].kalender_wahl_setzen(buehne["nr"], buehne["personen"]["Ida"], {"arten": {str(art_nr(buehne, "Einkauf")): True}, "ohne_art": True})
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'Planer' object has no attribute 'kalender_wahl_setzen'
+
+tests/test_oberflaeche.py:2824: AttributeError
+___________ test_kalender_haken_wirkt_sofort_und_die_adresse_bleibt ____________
+
+buehne = {'event': {'id': 1, 'schluessel': 'LvPzBOtDoEY3sszBPMm-2Q', 'titel': 'Weihnachtstage', 'erster_tag': '2026-12-23', ......personen': {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4}, 'heute': '2026-12-24', 'felder': {'kosten': 1, 'bringt': 2}, ...}
+
+    async def test_kalender_haken_wirkt_sofort_und_die_adresse_bleibt(buehne):
+        # AC-24, AC-25, Test 3 des Testplans: GIVEN die geöffnete Seite mit der Adresse A im Feld / WHEN Ida den Haken
+        # „Einkauf“ setzt / THEN gibt es keinen Speichern-Knopf, die Seite schickt genau einen `PATCH`, der Abruf von A
+        # enthält den Einkauf-Eintrag, und das Feld zeigt weiter A. WHEN sie den Haken wieder entfernt / THEN ist der Abruf
+        # von A Byte für Byte derselbe Text wie vorher, und es ist keine Zeile in `kalender_wahl` übrig.
+        seite = await buehne["oeffnen"](DESKTOP)
+>       haken, ohne = await kalender_seite(seite)
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_oberflaeche.py:2853: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+seite = <Page url='http://127.0.0.1:49316/e/LvPzBOtDoEY3sszBPMm-2Q'>, arten = 4
+punkt = 'Kalender abonnieren'
+
+    async def kalender_seite(seite, arten=4, punkt="Kalender abonnieren"):
+        """Öffnet „Kalender abonnieren“ und wartet, bis Liste und Adresse da sind; gibt die Haken der Arten und den für „ohne Art“."""
+        await seite.click("#meBtn")
+        await seite.locator("#dlg .menu button", has_text=punkt).click()
+        haken, ohne = seite.locator("#dlg [data-kalender-art]"), seite.locator("#dlg [data-kalender-ohne]")
+>       await expect(haken).to_have_count(arten)
+E       AssertionError: Locator expected to have count '4'
+E       Actual value: 0 
+E       Call log:
+E         - Expect "to_have_count" locator("#dlg [data-kalender-art]") with timeout 5000ms
+E         - waiting for locator("#dlg [data-kalender-art]")
+E           14 × locator resolved to 0 elements
+E              - unexpected value "0"
+
+tests/test_oberflaeche.py:2754: AssertionError
+________________ test_kalender_haken_springt_bei_fehler_zurueck ________________
+
+buehne = {'event': {'id': 1, 'schluessel': 'HJAw2p46yG6jD-5NkBcnrg', 'titel': 'Weihnachtstage', 'erster_tag': '2026-12-23', ......personen': {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4}, 'heute': '2026-12-24', 'felder': {'kosten': 1, 'bringt': 2}, ...}
+
+    async def test_kalender_haken_springt_bei_fehler_zurueck(buehne):
+        # AC-26: GIVEN der `PATCH` schlägt fehl / WHEN Ida einen Haken umstellt / THEN springt der Haken auf den alten
+        # Zustand zurück und die gespeicherte Wahl ist unverändert.
+        seite = await buehne["oeffnen"](DESKTOP)
+        versuche = []
+    
+        async def scheitern(weg):
+            if weg.request.method != "PATCH":
+                return await weg.continue_()
+            versuche.append(weg.request.post_data_json)
+            await weg.fulfill(status=503, content_type="application/json", body='{"fehler": "eingabe", "meldung": "Erfundener Fehler."}')
+    
+        await seite.route(re.compile(r"/personen/\d+/kalender$"), scheitern)
+>       haken, ohne = await kalender_seite(seite)
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_oberflaeche.py:2899: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+seite = <Page url='http://127.0.0.1:49323/e/HJAw2p46yG6jD-5NkBcnrg'>, arten = 4
+punkt = 'Kalender abonnieren'
+
+    async def kalender_seite(seite, arten=4, punkt="Kalender abonnieren"):
+        """Öffnet „Kalender abonnieren“ und wartet, bis Liste und Adresse da sind; gibt die Haken der Arten und den für „ohne Art“."""
+        await seite.click("#meBtn")
+        await seite.locator("#dlg .menu button", has_text=punkt).click()
+        haken, ohne = seite.locator("#dlg [data-kalender-art]"), seite.locator("#dlg [data-kalender-ohne]")
+>       await expect(haken).to_have_count(arten)
+E       AssertionError: Locator expected to have count '4'
+E       Actual value: 0 
+E       Call log:
+E         - Expect "to_have_count" locator("#dlg [data-kalender-art]") with timeout 5000ms
+E         - waiting for locator("#dlg [data-kalender-art]")
+E           14 × locator resolved to 0 elements
+E              - unexpected value "0"
+
+tests/test_oberflaeche.py:2754: AssertionError
+______________ test_kalender_wahl_bleibt_und_jede_person_hat_ihre ______________
+
+buehne = {'event': {'id': 1, 'schluessel': 'iWVHZUQfKzEE5jacWzQ6HQ', 'titel': 'Weihnachtstage', 'erster_tag': '2026-12-23', ......personen': {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4}, 'heute': '2026-12-24', 'felder': {'kosten': 1, 'bringt': 2}, ...}
+
+    async def test_kalender_wahl_bleibt_und_jede_person_hat_ihre(buehne):
+        # AC-27: GIVEN Ida hat Einkauf und „Einträge ohne Art“ gesetzt / WHEN die Seite geschlossen und neu geöffnet wird
+        # (auch nach Neuladen der App) / THEN stehen die Haken wie gespeichert; Karl sieht auf seinem Gerät seine Vorgabe.
+        seite = await buehne["oeffnen"](DESKTOP)
+>       haken, ohne = await kalender_seite(seite)
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_oberflaeche.py:2918: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+seite = <Page url='http://127.0.0.1:49332/e/iWVHZUQfKzEE5jacWzQ6HQ'>, arten = 4
+punkt = 'Kalender abonnieren'
+
+    async def kalender_seite(seite, arten=4, punkt="Kalender abonnieren"):
+        """Öffnet „Kalender abonnieren“ und wartet, bis Liste und Adresse da sind; gibt die Haken der Arten und den für „ohne Art“."""
+        await seite.click("#meBtn")
+        await seite.locator("#dlg .menu button", has_text=punkt).click()
+        haken, ohne = seite.locator("#dlg [data-kalender-art]"), seite.locator("#dlg [data-kalender-ohne]")
+>       await expect(haken).to_have_count(arten)
+E       AssertionError: Locator expected to have count '4'
+E       Actual value: 0 
+E       Call log:
+E         - Expect "to_have_count" locator("#dlg [data-kalender-art]") with timeout 5000ms
+E         - waiting for locator("#dlg [data-kalender-art]")
+E           14 × locator resolved to 0 elements
+E              - unexpected value "0"
+
+tests/test_oberflaeche.py:2754: AssertionError
+____________ test_kalender_ohne_geladene_wahl_bleibt_das_adressfeld ____________
+
+buehne = {'event': {'id': 1, 'schluessel': '2b0Duwjs5dtmgCtbd16EMQ', 'titel': 'Weihnachtstage', 'erster_tag': '2026-12-23', ......personen': {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4}, 'heute': '2026-12-24', 'felder': {'kosten': 1, 'bringt': 2}, ...}
+
+    async def test_kalender_ohne_geladene_wahl_bleibt_das_adressfeld(buehne):
+        # AC-28: GIVEN der Abruf der Wahl schlägt fehl / WHEN die Seite öffnet / THEN erscheinen weder die Überschrift noch
+        # Zeilen noch der Hinweis unter der Liste; Adressfeld und Auswahlreihen arbeiten wie bisher, ohne Skriptfehler.
+        seite = await buehne["oeffnen"](DESKTOP)
+        versuche = []
+    
+        async def scheitern(weg):
+            versuche.append(weg.request.method)
+            await weg.fulfill(status=503, content_type="application/json", body='{"fehler": "eingabe", "meldung": "Erfundener Fehler."}')
+    
+        await seite.route(re.compile(r"/personen/\d+/kalender$"), scheitern)
+        skript = []
+        seite.on("pageerror", lambda f: skript.append(str(f)))
+        await menue(seite, "Kalender abonnieren")
+        kalender = buehne["planer"].adressen(buehne["nr"], buehne["personen"]["Ida"])["kalender"]
+        await expect(seite.locator("#adresse")).to_have_text(re.compile(rf"/kalender/{kalender}/alles\.ics$"))
+>       await warte_bis(lambda: "GET" in versuche)  # die Seite hat die Wahl angefragt
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_oberflaeche.py:2960: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+pruefung = <function test_kalender_ohne_geladene_wahl_bleibt_das_adressfeld.<locals>.<lambda> at 0x10c159bc0>
+sekunden = 5
+
+    async def warte_bis(pruefung, sekunden=5):
+        """Der Dienst bekommt die Änderung kurz nach dem Tipp; so lange wird nachgesehen."""
+        for _ in range(int(sekunden * 20)):
+            if pruefung():
+                return
+            await asyncio.sleep(0.05)
+>       assert pruefung()
+E       assert False
+E        +  where False = <function test_kalender_ohne_geladene_wahl_bleibt_das_adressfeld.<locals>.<lambda> at 0x10c159bc0>()
+
+tests/test_oberflaeche.py:77: AssertionError
+__ test_kalender_liste_zugaenglich_ohne_style_hell_und_dunkel[False-groesse0] __
+
+buehne = {'event': {'id': 1, 'schluessel': 'IjX-1X7CXUFsDbL44q25fw', 'titel': 'Weihnachtstage', 'erster_tag': '2026-12-23', ......personen': {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4}, 'heute': '2026-12-24', 'felder': {'kosten': 1, 'bringt': 2}, ...}
+groesse = (390, 844), dunkel = False
+
+    @pytest.mark.parametrize("groesse", [HANDY, DESKTOP])
+    @pytest.mark.parametrize("dunkel", [False, True])
+    async def test_kalender_liste_zugaenglich_ohne_style_hell_und_dunkel(buehne, groesse, dunkel):
+        # AC-29: GIVEN die Seite auf Handybreite und Desktop, hell und dunkel / THEN hat jeder Haken einen zugänglichen
+        # Namen (Bezeichnung der Art bzw. „Einträge ohne Art“, über sein <label>), axe meldet keinen Kontrastverstoß, die
+        # Seite rollt nicht seitlich, und im erzeugten HTML steht kein `style="…"`.
+        seite = await buehne["oeffnen"](groesse, dunkel=dunkel)
+>       haken, ohne = await kalender_seite(seite)
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_oberflaeche.py:2986: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+seite = <Page url='http://127.0.0.1:49363/e/IjX-1X7CXUFsDbL44q25fw'>, arten = 4
+punkt = 'Kalender abonnieren'
+
+    async def kalender_seite(seite, arten=4, punkt="Kalender abonnieren"):
+        """Öffnet „Kalender abonnieren“ und wartet, bis Liste und Adresse da sind; gibt die Haken der Arten und den für „ohne Art“."""
+        await seite.click("#meBtn")
+        await seite.locator("#dlg .menu button", has_text=punkt).click()
+        haken, ohne = seite.locator("#dlg [data-kalender-art]"), seite.locator("#dlg [data-kalender-ohne]")
+>       await expect(haken).to_have_count(arten)
+E       AssertionError: Locator expected to have count '4'
+E       Actual value: 0 
+E       Call log:
+E         - Expect "to_have_count" locator("#dlg [data-kalender-art]") with timeout 5000ms
+E         - waiting for locator("#dlg [data-kalender-art]")
+E           14 × locator resolved to 0 elements
+E              - unexpected value "0"
+
+tests/test_oberflaeche.py:2754: AssertionError
+__ test_kalender_liste_zugaenglich_ohne_style_hell_und_dunkel[False-groesse1] __
+
+buehne = {'event': {'id': 1, 'schluessel': 'iZ1MYP5vtSVHq0tRd7O86w', 'titel': 'Weihnachtstage', 'erster_tag': '2026-12-23', ......personen': {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4}, 'heute': '2026-12-24', 'felder': {'kosten': 1, 'bringt': 2}, ...}
+groesse = (1280, 900), dunkel = False
+
+    @pytest.mark.parametrize("groesse", [HANDY, DESKTOP])
+    @pytest.mark.parametrize("dunkel", [False, True])
+    async def test_kalender_liste_zugaenglich_ohne_style_hell_und_dunkel(buehne, groesse, dunkel):
+        # AC-29: GIVEN die Seite auf Handybreite und Desktop, hell und dunkel / THEN hat jeder Haken einen zugänglichen
+        # Namen (Bezeichnung der Art bzw. „Einträge ohne Art“, über sein <label>), axe meldet keinen Kontrastverstoß, die
+        # Seite rollt nicht seitlich, und im erzeugten HTML steht kein `style="…"`.
+        seite = await buehne["oeffnen"](groesse, dunkel=dunkel)
+>       haken, ohne = await kalender_seite(seite)
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_oberflaeche.py:2986: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+seite = <Page url='http://127.0.0.1:49370/e/iZ1MYP5vtSVHq0tRd7O86w'>, arten = 4
+punkt = 'Kalender abonnieren'
+
+    async def kalender_seite(seite, arten=4, punkt="Kalender abonnieren"):
+        """Öffnet „Kalender abonnieren“ und wartet, bis Liste und Adresse da sind; gibt die Haken der Arten und den für „ohne Art“."""
+        await seite.click("#meBtn")
+        await seite.locator("#dlg .menu button", has_text=punkt).click()
+        haken, ohne = seite.locator("#dlg [data-kalender-art]"), seite.locator("#dlg [data-kalender-ohne]")
+>       await expect(haken).to_have_count(arten)
+E       AssertionError: Locator expected to have count '4'
+E       Actual value: 0 
+E       Call log:
+E         - Expect "to_have_count" locator("#dlg [data-kalender-art]") with timeout 5000ms
+E         - waiting for locator("#dlg [data-kalender-art]")
+E           13 × locator resolved to 0 elements
+E              - unexpected value "0"
+
+tests/test_oberflaeche.py:2754: AssertionError
+__ test_kalender_liste_zugaenglich_ohne_style_hell_und_dunkel[True-groesse0] ___
+
+buehne = {'event': {'id': 1, 'schluessel': 'uCClBrce5Ie9lKKeZ7PoRQ', 'titel': 'Weihnachtstage', 'erster_tag': '2026-12-23', ......personen': {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4}, 'heute': '2026-12-24', 'felder': {'kosten': 1, 'bringt': 2}, ...}
+groesse = (390, 844), dunkel = True
+
+    @pytest.mark.parametrize("groesse", [HANDY, DESKTOP])
+    @pytest.mark.parametrize("dunkel", [False, True])
+    async def test_kalender_liste_zugaenglich_ohne_style_hell_und_dunkel(buehne, groesse, dunkel):
+        # AC-29: GIVEN die Seite auf Handybreite und Desktop, hell und dunkel / THEN hat jeder Haken einen zugänglichen
+        # Namen (Bezeichnung der Art bzw. „Einträge ohne Art“, über sein <label>), axe meldet keinen Kontrastverstoß, die
+        # Seite rollt nicht seitlich, und im erzeugten HTML steht kein `style="…"`.
+        seite = await buehne["oeffnen"](groesse, dunkel=dunkel)
+>       haken, ohne = await kalender_seite(seite)
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_oberflaeche.py:2986: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+seite = <Page url='http://127.0.0.1:49390/e/uCClBrce5Ie9lKKeZ7PoRQ'>, arten = 4
+punkt = 'Kalender abonnieren'
+
+    async def kalender_seite(seite, arten=4, punkt="Kalender abonnieren"):
+        """Öffnet „Kalender abonnieren“ und wartet, bis Liste und Adresse da sind; gibt die Haken der Arten und den für „ohne Art“."""
+        await seite.click("#meBtn")
+        await seite.locator("#dlg .menu button", has_text=punkt).click()
+        haken, ohne = seite.locator("#dlg [data-kalender-art]"), seite.locator("#dlg [data-kalender-ohne]")
+>       await expect(haken).to_have_count(arten)
+E       AssertionError: Locator expected to have count '4'
+E       Actual value: 0 
+E       Call log:
+E         - Expect "to_have_count" locator("#dlg [data-kalender-art]") with timeout 5000ms
+E         - waiting for locator("#dlg [data-kalender-art]")
+E           14 × locator resolved to 0 elements
+E              - unexpected value "0"
+
+tests/test_oberflaeche.py:2754: AssertionError
+__ test_kalender_liste_zugaenglich_ohne_style_hell_und_dunkel[True-groesse1] ___
+
+buehne = {'event': {'id': 1, 'schluessel': 'Ekw9PHWSidqSe59lO4WNvA', 'titel': 'Weihnachtstage', 'erster_tag': '2026-12-23', ......personen': {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4}, 'heute': '2026-12-24', 'felder': {'kosten': 1, 'bringt': 2}, ...}
+groesse = (1280, 900), dunkel = True
+
+    @pytest.mark.parametrize("groesse", [HANDY, DESKTOP])
+    @pytest.mark.parametrize("dunkel", [False, True])
+    async def test_kalender_liste_zugaenglich_ohne_style_hell_und_dunkel(buehne, groesse, dunkel):
+        # AC-29: GIVEN die Seite auf Handybreite und Desktop, hell und dunkel / THEN hat jeder Haken einen zugänglichen
+        # Namen (Bezeichnung der Art bzw. „Einträge ohne Art“, über sein <label>), axe meldet keinen Kontrastverstoß, die
+        # Seite rollt nicht seitlich, und im erzeugten HTML steht kein `style="…"`.
+        seite = await buehne["oeffnen"](groesse, dunkel=dunkel)
+>       haken, ohne = await kalender_seite(seite)
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_oberflaeche.py:2986: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+seite = <Page url='http://127.0.0.1:49394/e/Ekw9PHWSidqSe59lO4WNvA'>, arten = 4
+punkt = 'Kalender abonnieren'
+
+    async def kalender_seite(seite, arten=4, punkt="Kalender abonnieren"):
+        """Öffnet „Kalender abonnieren“ und wartet, bis Liste und Adresse da sind; gibt die Haken der Arten und den für „ohne Art“."""
+        await seite.click("#meBtn")
+        await seite.locator("#dlg .menu button", has_text=punkt).click()
+        haken, ohne = seite.locator("#dlg [data-kalender-art]"), seite.locator("#dlg [data-kalender-ohne]")
+>       await expect(haken).to_have_count(arten)
+E       AssertionError: Locator expected to have count '4'
+E       Actual value: 0 
+E       Call log:
+E         - Expect "to_have_count" locator("#dlg [data-kalender-art]") with timeout 5000ms
+E         - waiting for locator("#dlg [data-kalender-art]")
+E           14 × locator resolved to 0 elements
+E              - unexpected value "0"
+
+tests/test_oberflaeche.py:2754: AssertionError
+_____ test_arten_schalter_heisst_vorgabe_fuer_alle_und_bleibt_die_vorgabe ______
+
+buehne = {'event': {'id': 1, 'schluessel': 'ZXZSbIJ7glv7-jx7Az0-zw', 'titel': 'Weihnachtstage', 'erster_tag': '2026-12-23', ......personen': {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4}, 'heute': '2026-12-24', 'felder': {'kosten': 1, 'bringt': 2}, ...}
+
+    async def test_arten_schalter_heisst_vorgabe_fuer_alle_und_bleibt_die_vorgabe(buehne):
+        # AC-30: GIVEN die Verwaltungsseite „Arten“ / THEN heißt der Schalter je Art „Im Kalender zeigen (Vorgabe für
+        # alle)“; das Umstellen wirkt weiter als Vorgabe des Events (und damit für alle ohne eigene Wahl).
+        nr, planer = buehne["nr"], buehne["planer"]
+>       planer.kalender_wahl_setzen(nr, buehne["personen"]["Karl"], {"arten": {str(art_nr(buehne, "Einkauf")): False, str(art_nr(buehne, "Essen")): False}})
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'Planer' object has no attribute 'kalender_wahl_setzen'
+
+tests/test_oberflaeche.py:3009: AttributeError
+________________ test_kalender_seite_in_einem_event_ohne_arten _________________
+
+haus = {'neu': <function haus.<locals>.neu at 0x10c942400>, 'oeffnen': <function haus.<locals>.oeffnen at 0x10c9422a0>, 'planer': <paula.speicher.Planer object at 0x10c5519a0>}
+
+    async def test_kalender_seite_in_einem_event_ohne_arten(haus):
+        # AC-34: GIVEN ein Event, in dem alle Arten gelöscht sind / WHEN die Seite geöffnet wird / THEN ist die Liste der
+        # Arten leer, die Zeile „Einträge ohne Art“ steht trotzdem da und lässt sich setzen, und das Abo enthält dann genau
+        # die Einträge ohne Art.
+        planer = haus["planer"]
+        event = haus["neu"]("2026-12-24", "2026-12-26", titel="Gartenfest")
+        nr = event["id"]
+        ida = planer.personen(nr)[0]["id"]
+        planer.eintrag_anlegen(nr, {"titel": "Lampions aufhängen", "tag": "2026-12-24", "art": planer.arten(nr)[0]["id"]})
+        planer.eintrag_anlegen(nr, {"titel": "Stühle stellen", "tag": "2026-12-25"})
+        for art in planer.arten(nr):
+            planer.art_loeschen(nr, art["id"])
+        seite = await haus["oeffnen"](event)
+>       haken, ohne = await kalender_seite(seite, arten=0)
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_oberflaeche.py:3039: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+seite = <Page url='http://127.0.0.1:49420/e/0-gf8DD5nnzeJF7L8rIg1A'>, arten = 0
+punkt = 'Kalender abonnieren'
+
+    async def kalender_seite(seite, arten=4, punkt="Kalender abonnieren"):
+        """Öffnet „Kalender abonnieren“ und wartet, bis Liste und Adresse da sind; gibt die Haken der Arten und den für „ohne Art“."""
+        await seite.click("#meBtn")
+        await seite.locator("#dlg .menu button", has_text=punkt).click()
+        haken, ohne = seite.locator("#dlg [data-kalender-art]"), seite.locator("#dlg [data-kalender-ohne]")
+        await expect(haken).to_have_count(arten)
+>       await expect(ohne).to_have_count(1)
+E       AssertionError: Locator expected to have count '1'
+E       Actual value: 0 
+E       Call log:
+E         - Expect "to_have_count" locator("#dlg [data-kalender-ohne]") with timeout 5000ms
+E         - waiting for locator("#dlg [data-kalender-ohne]")
+E           14 × locator resolved to 0 elements
+E              - unexpected value "0"
+
+tests/test_oberflaeche.py:2755: AssertionError
+_______________________ test_kalender_seite_auf_englisch _______________________
+
+buehne = {'event': {'id': 1, 'schluessel': 'wOvZT3RGSDbJ4eOeg3b20w', 'titel': 'Weihnachtstage', 'erster_tag': '2026-12-23', ......personen': {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4}, 'heute': '2026-12-24', 'felder': {'kosten': 1, 'bringt': 2}, ...}
+
+    async def test_kalender_seite_auf_englisch(buehne):
+        # AC-35: GIVEN Karl hat Englisch als Sprache / WHEN er die Seite öffnet / THEN stehen alle Texte der Seite auf
+        # Englisch nach dem freigegebenen Wortlaut; die Bezeichnungen der Arten bleiben, wie sie im Event heißen.
+        buehne["planer"].person_aendern(buehne["nr"], buehne["personen"]["Karl"], {"sprache": "en"})
+        seite = await buehne["oeffnen"](DESKTOP, person="Karl")
+>       haken, ohne = await kalender_seite(seite, punkt="Subscribe to calendar")
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_oberflaeche.py:3057: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+seite = <Page url='http://127.0.0.1:49424/e/wOvZT3RGSDbJ4eOeg3b20w'>, arten = 4
+punkt = 'Subscribe to calendar'
+
+    async def kalender_seite(seite, arten=4, punkt="Kalender abonnieren"):
+        """Öffnet „Kalender abonnieren“ und wartet, bis Liste und Adresse da sind; gibt die Haken der Arten und den für „ohne Art“."""
+        await seite.click("#meBtn")
+        await seite.locator("#dlg .menu button", has_text=punkt).click()
+        haken, ohne = seite.locator("#dlg [data-kalender-art]"), seite.locator("#dlg [data-kalender-ohne]")
+>       await expect(haken).to_have_count(arten)
+E       AssertionError: Locator expected to have count '4'
+E       Actual value: 0 
+E       Call log:
+E         - Expect "to_have_count" locator("#dlg [data-kalender-art]") with timeout 5000ms
+E         - waiting for locator("#dlg [data-kalender-art]")
+E           14 × locator resolved to 0 elements
+E              - unexpected value "0"
+
+tests/test_oberflaeche.py:2754: AssertionError
+_________ test_alte_datenbank_kommt_ohne_verlust_auf_die_neueste_stufe _________
+
+tmp_path = PosixPath('/private/var/folders/9n/w5wl_q1x7j17v9y0b5nw6vj80000gn/T/pytest-of-hem/pytest-8572/test_alte_datenbank_kommt_ohne0')
+
+    def test_alte_datenbank_kommt_ohne_verlust_auf_die_neueste_stufe(tmp_path):
+        # AC-03, AC-39 und Test 1 des Testplans (#10, #11); seit #22 ist die neueste Stufe 6
+        pfad = _alte_datei(tmp_path)
+        for _ in range(2):  # der zweite Start ändert nichts
+            planer = Planer(pfad)
+>           assert planer.db.execute("PRAGMA user_version").fetchone()[0] == 6
+E           assert 5 == 6
+
+tests/test_speicher.py:536: AssertionError
+_________________ test_neue_datenbank_hat_die_verlaufstabelle __________________
+
+planer = <paula.speicher.Planer object at 0x10c681d10>
+
+    def test_neue_datenbank_hat_die_verlaufstabelle(planer):
+        # AC-39 (#10, #11); seit #22 ist die neueste Stufe 6
+>       assert planer.db.execute("PRAGMA user_version").fetchone()[0] == 6
+E       assert 5 == 6
+
+tests/test_speicher.py:551: AssertionError
+_________________ test_schema_stufe_6_neu_und_aus_dem_bestand __________________
+
+planer = <paula.speicher.Planer object at 0x10c680320>
+tmp_path = PosixPath('/private/var/folders/9n/w5wl_q1x7j17v9y0b5nw6vj80000gn/T/pytest-of-hem/pytest-8572/test_schema_stufe_6_neu_und_au0')
+
+    def test_schema_stufe_6_neu_und_aus_dem_bestand(planer, tmp_path):
+        # AC-01: GIVEN eine neue und eine alte Datenbankdatei der Stufe 5 mit Personen und Arten / WHEN Paula startet /
+        # THEN stehen beide auf Stufe 6 mit Tabelle `kalender_wahl` und Spalte `personen.kalender_ohne_art` (Vorgabe 0);
+        # die alte Datei hat keine Zeilen in `kalender_wahl`, nichts ist verloren, ein zweiter Start ändert nichts.
+        from tests import beispiel
+    
+        pfad = str(tmp_path / "stufe5.db")
+        alt = beispiel.stufe5_datei(pfad)
+        for start in range(2):
+            bestand = Planer(pfad)
+            for db in (planer.db, bestand.db):
+>               assert db.execute("PRAGMA user_version").fetchone()[0] == 6
+E               assert 5 == 6
+
+tests/test_speicher.py:836: AssertionError
+________ test_kalender_wahl_ohne_eigene_wahl_ist_die_vorgabe_des_events ________
+
+fest = (<paula.speicher.Planer object at 0x10c65b1b0>, {'id': 1, 'schluessel': 'u7N_WwkCRhgM8gmNMxjVGw', 'titel': 'Weihnachten bei Ida', 'erster_tag': '2026-12-23', ...}, {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4})
+
+    def test_kalender_wahl_ohne_eigene_wahl_ist_die_vorgabe_des_events(fest):
+        # AC-02: GIVEN eine Person ohne eigene Wahl / WHEN `kalender_wahl` gelesen wird / THEN liefert es je Art
+        # {id, bezeichnung, emoji, zeigen, vorgabe} in der Reihenfolge von `arten()` mit zeigen == vorgabe == im_kalender,
+        # und `ohne_art` ist falsch; eine unbekannte Person ergibt `Fehler("unbekannt")`.
+        planer, event, wer = fest
+        eid = event["id"]
+>       wahl = planer.kalender_wahl(eid, wer["Ida"])
+               ^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'Planer' object has no attribute 'kalender_wahl'
+
+tests/test_speicher.py:862: AttributeError
+____________ test_kalender_wahl_setzen_speichert_nur_die_abweichung ____________
+
+fest = (<paula.speicher.Planer object at 0x10c6c6760>, {'id': 1, 'schluessel': 'A436ZPrsB-P54SvDhCxfbQ', 'titel': 'Weihnachten bei Ida', 'erster_tag': '2026-12-23', ...}, {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4})
+
+    def test_kalender_wahl_setzen_speichert_nur_die_abweichung(fest):
+        # AC-03: GIVEN Ida ohne eigene Wahl / WHEN sie Einkauf einschaltet und Programm ausschaltet / THEN zeigt ihre Wahl
+        # Einkauf (Vorgabe falsch) und kein Programm (Vorgabe wahr); gespeichert sind genau zwei Zeilen für Ida, keine für Karl.
+        planer, event, wer = fest
+        eid, art = event["id"], _arten(planer, event["id"])
+>       danach = planer.kalender_wahl_setzen(eid, wer["Ida"], {"arten": {str(art["Einkauf"]): True, str(art["Programm"]): False}})
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'Planer' object has no attribute 'kalender_wahl_setzen'
+
+tests/test_speicher.py:881: AttributeError
+___________ test_kalender_wahl_zuruecknehmen_loescht_die_abweichung ____________
+
+fest = (<paula.speicher.Planer object at 0x10c6c51d0>, {'id': 1, 'schluessel': 'aWd-4ZMl3AXOtII8gmmGXQ', 'titel': 'Weihnachten bei Ida', 'erster_tag': '2026-12-23', ...}, {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4})
+
+    def test_kalender_wahl_zuruecknehmen_loescht_die_abweichung(fest):
+        # AC-04: GIVEN Idas Abweichungen / WHEN sie Einkauf wieder aus- und Programm wieder einschaltet / THEN sind beide
+        # Zeilen gelöscht und die Wahl ist wieder die Vorgabe; `ohne_art` wahr setzt die Spalte auf 1, falsch auf 0.
+        planer, event, wer = fest
+        eid, art = event["id"], _arten(planer, event["id"])
+>       planer.kalender_wahl_setzen(eid, wer["Ida"], {"arten": {str(art["Einkauf"]): True, str(art["Programm"]): False}})
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'Planer' object has no attribute 'kalender_wahl_setzen'
+
+tests/test_speicher.py:900: AttributeError
+______________ test_kalender_wahl_neue_art_und_geaenderte_vorgabe ______________
+
+fest = (<paula.speicher.Planer object at 0x10c6c7c50>, {'id': 1, 'schluessel': 'o8n2t_0s5Qcxtd4zYd0U7w', 'titel': 'Weihnachten bei Ida', 'erster_tag': '2026-12-23', ...}, {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4})
+
+    def test_kalender_wahl_neue_art_und_geaenderte_vorgabe(fest):
+        # AC-05: GIVEN Ida hat Einkauf eingeschaltet / WHEN eine neue Art angelegt wird / THEN folgt sie für alle der
+        # Vorgabe (keine Zeile); WHEN das Event die Vorgabe von Essen ausschaltet / THEN folgt Karl, Ida behält Einkauf.
+        planer, event, wer = fest
+        eid, art = event["id"], _arten(planer, event["id"])
+>       planer.kalender_wahl_setzen(eid, wer["Ida"], {"arten": {str(art["Einkauf"]): True}})
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'Planer' object has no attribute 'kalender_wahl_setzen'
+
+tests/test_speicher.py:920: AttributeError
+_________ test_kalender_wahl_wird_mit_art_person_und_event_weggeraeumt _________
+
+fest = (<paula.speicher.Planer object at 0x10c6c6c10>, {'id': 1, 'schluessel': 'tLmxZ0nB9bAiklUmH1okpQ', 'titel': 'Weihnachten bei Ida', 'erster_tag': '2026-12-23', ...}, {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4})
+
+    def test_kalender_wahl_wird_mit_art_person_und_event_weggeraeumt(fest):
+        # AC-06: GIVEN Zeilen in `kalender_wahl` für Ida und Karl / WHEN eine Art gelöscht, eine Person entfernt oder das
+        # Event gelöscht wird / THEN verschwinden die zugehörigen Zeilen (keine verwaisten).
+        planer, event, wer = fest
+        eid, art = event["id"], _arten(planer, event["id"])
+        anderes = planer.event_anlegen({"titel": "Sommerfest", "erster_tag": "2027-07-01", "letzter_tag": "2027-07-02", "personen": ["Mia"]})
+        mia, dort = planer.personen(anderes["id"])[0]["id"], _arten(planer, anderes["id"])
+>       planer.kalender_wahl_setzen(anderes["id"], mia, {"arten": {str(dort["Einkauf"]): True}})
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'Planer' object has no attribute 'kalender_wahl_setzen'
+
+tests/test_speicher.py:950: AttributeError
+_______________ test_kalender_wahl_eingabefehler_aendern_nichts ________________
+
+fest = (<paula.speicher.Planer object at 0x10c6c60d0>, {'id': 1, 'schluessel': 'OsvqRVrAtrdD-itHDtamFQ', 'titel': 'Weihnachten bei Ida', 'erster_tag': '2026-12-23', ...}, {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4})
+
+    def test_kalender_wahl_eingabefehler_aendern_nichts(fest):
+        # AC-07: GIVEN eine Anfrage an `kalender_wahl_setzen` / WHEN sie eine Art eines anderen Events, eine nicht
+        # vorhandene Art, einen Schlüssel, der keine ganze Zahl ist, einen Wert, der kein Wahrheitswert ist, ein
+        # unbekanntes Feld oder `arten` als Nicht-Objekt nennt / THEN wirft sie `unbekannt` bzw. `eingabe`, und auch
+        # gültige Teile derselben Anfrage sind nicht gespeichert.
+        planer, event, wer = fest
+        eid, art = event["id"], _arten(planer, event["id"])
+        anderes = planer.event_anlegen({"titel": "Sommerfest", "erster_tag": "2027-07-01", "letzter_tag": "2027-07-02", "personen": ["Mia"]})
+        fremd = _arten(planer, anderes["id"])["Einkauf"]
+        gut = {str(art["Einkauf"]): True}
+        for daten, code in (({"arten": {**gut, str(fremd): True}}, "unbekannt"), ({"arten": {**gut, "99999": True}}, "unbekannt"),
+                            ({"arten": {**gut, "Einkauf": True}}, "eingabe"), ({"arten": {**gut, "1.5": True}}, "eingabe"),
+                            ({"arten": {**gut, "": True}}, "eingabe"),
+                            ({"arten": {**gut, str(art["Programm"]): "nein"}}, "eingabe"), ({"arten": {**gut, str(art["Programm"]): 0}}, "eingabe"),
+                            ({"arten": {**gut, str(art["Programm"]): None}}, "eingabe"),
+                            ({"arten": gut, "ohne_art": "ja"}, "eingabe"), ({"arten": gut, "ohne_art": 1}, "eingabe"),
+                            ({"arten": gut, "zeigen": True}, "eingabe"), ({"arten": gut, "ohne_art": True, "name": "Ida B."}, "eingabe"),
+                            ({"ohne_art": True, "arten": [art["Einkauf"]]}, "eingabe"), ({"ohne_art": True, "arten": "alle"}, "eingabe"),
+                            ({"ohne_art": True, "arten": None}, "eingabe"), ([], "eingabe"), ("Einkauf", "eingabe")):
+            with fehler(code):
+>               planer.kalender_wahl_setzen(eid, wer["Ida"], daten)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E               AttributeError: 'Planer' object has no attribute 'kalender_wahl_setzen'
+
+tests/test_speicher.py:985: AttributeError
+____ test_kalender_wahl_zaehlt_den_stand_nicht_und_laesst_adressen_und_plan ____
+
+fest = (<paula.speicher.Planer object at 0x10c6c4780>, {'id': 1, 'schluessel': 'HkpFy-P1V4Jt3ko0PqQw5g', 'titel': 'Weihnachten bei Ida', 'erster_tag': '2026-12-23', ...}, {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4})
+
+    def test_kalender_wahl_zaehlt_den_stand_nicht_und_laesst_adressen_und_plan(fest):
+        # AC-08, AC-37, AC-33: GIVEN ein Event mit Stand N / WHEN eine Wahl gesetzt oder zurückgenommen wird / THEN ist
+        # `stand_nummer` weiter N, `adressen()` liefert jedes Mal dieselben Schlüssel und der Plan ist unverändert.
+        planer, event, wer = fest
+        eid, art = event["id"], _arten(planer, event["id"])
+        planer.eintrag_anlegen(eid, {"titel": "Nüsse kaufen", "tag": "2026-12-23", "art": art["Einkauf"], "zustaendig": [wer["Ida"]]})
+        stand, adressen, plan = planer.stand_nummer(eid), [planer.adressen(eid, wer[n]) for n in ("Ida", "Karl")], planer.stand(eid)
+        for daten in ({"arten": {str(art["Einkauf"]): True}}, {"ohne_art": True}, {"arten": {str(art["Programm"]): False}, "ohne_art": False},
+                      {"arten": {str(art["Einkauf"]): False, str(art["Programm"]): True}}, {}):
+>           planer.kalender_wahl_setzen(eid, wer["Ida"], daten)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           AttributeError: 'Planer' object has no attribute 'kalender_wahl_setzen'
+
+tests/test_speicher.py:1007: AttributeError
+_______________ test_kalender_wahl_leere_anfrage_aendert_nichts ________________
+
+fest = (<paula.speicher.Planer object at 0x10c6dac10>, {'id': 1, 'schluessel': 'iBFc-BHI9klM3AqD_PAjzA', 'titel': 'Weihnachten bei Ida', 'erster_tag': '2026-12-23', ...}, {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4})
+
+    def test_kalender_wahl_leere_anfrage_aendert_nichts(fest):
+        # AC-09: GIVEN eine Person mit oder ohne Wahl / WHEN `kalender_wahl_setzen` mit `{}` aufgerufen wird / THEN ändert
+        # sich nichts und es kommt die aktuelle Wahl zurück.
+        planer, event, wer = fest
+        eid, art = event["id"], _arten(planer, event["id"])
+>       ohne = planer.kalender_wahl(eid, wer["Karl"])
+               ^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'Planer' object has no attribute 'kalender_wahl'
+
+tests/test_speicher.py:1019: AttributeError
+_________________ test_kalender_wahl_in_einem_event_ohne_arten _________________
+
+fest = (<paula.speicher.Planer object at 0x10c5539d0>, {'id': 1, 'schluessel': 'V9fLLPSPzyaPX5DeAkAtHA', 'titel': 'Weihnachten bei Ida', 'erster_tag': '2026-12-23', ...}, {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4})
+
+    def test_kalender_wahl_in_einem_event_ohne_arten(fest):
+        # AC-34: GIVEN ein Event, in dem alle Arten gelöscht sind / WHEN `kalender_wahl` gelesen wird / THEN ist die Liste
+        # der Arten leer, und „ohne Art“ lässt sich trotzdem setzen.
+        planer, event, wer = fest
+        eid = event["id"]
+>       planer.kalender_wahl_setzen(eid, wer["Ida"], {"arten": {str(planer.arten(eid)[2]["id"]): True}})
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'Planer' object has no attribute 'kalender_wahl_setzen'
+
+tests/test_speicher.py:1033: AttributeError
+____________________ test_kalender_wahl_bleibt_in_der_datei ____________________
+
+tmp_path = PosixPath('/private/var/folders/9n/w5wl_q1x7j17v9y0b5nw6vj80000gn/T/pytest-of-hem/pytest-8572/test_kalender_wahl_bleibt_in_d0')
+
+    def test_kalender_wahl_bleibt_in_der_datei(tmp_path):
+        # AC-27 (Speicher): Die Wahl übersteht einen Neustart des Dienstes.
+        pfad = str(tmp_path / "paula.db")
+        planer = Planer(pfad)
+        event = planer.event_anlegen({"titel": "Fest", "erster_tag": "2027-05-01", "letzter_tag": "2027-05-02", "personen": ["Ida", "Karl"]})
+        ida, karl = (p["id"] for p in planer.personen(event["id"]))
+        art = _arten(planer, event["id"])
+>       gesetzt = planer.kalender_wahl_setzen(event["id"], ida, {"arten": {str(art["Einkauf"]): True, str(art["Essen"]): False}, "ohne_art": True})
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'Planer' object has no attribute 'kalender_wahl_setzen'
+
+tests/test_speicher.py:1048: AttributeError
+=========================== short test summary info ============================
+FAILED tests/test_auslieferung.py::test_texte_fuer_die_wahl_im_kalender_in_beiden_katalogen
+FAILED tests/test_dienst.py::test_kalender_wahl_lesen - AssertionError: asser...
+FAILED tests/test_dienst.py::test_kalender_wahl_aendern - AssertionError: ass...
+FAILED tests/test_dienst.py::test_kalender_wahl_laesst_stand_plan_erinnerungen_und_adressen
+FAILED tests/test_dienst.py::test_kalender_wahl_gleichzeitig_aendert_jede_person_nur_ihre
+FAILED tests/test_kalender.py::test_jede_person_bekommt_die_arten_ihrer_wahl
+FAILED tests/test_kalender.py::test_eintraege_ohne_art_nur_fuer_wer_sie_waehlt
+FAILED tests/test_kalender.py::test_nur_meins_und_die_wahl_gelten_beide - Att...
+FAILED tests/test_kalender.py::test_abo_fuer_alle_events_nimmt_je_event_die_wahl_dort
+FAILED tests/test_kalender.py::test_wahl_gilt_gleich_in_jeder_sprache_und_die_texte_bleiben
+FAILED tests/test_kalender.py::test_event_ohne_arten_zeigt_genau_die_eintraege_ohne_art
+FAILED tests/test_kalender.py::test_adresse_bleibt_und_der_inhalt_wechselt_mit_der_wahl
+FAILED tests/test_konnektor.py::test_meine_einstellungen_fuehrt_die_angaben_zum_kalender
+FAILED tests/test_konnektor.py::test_meine_einstellungen_nennen_die_wahl_fuer_den_kalender
+FAILED tests/test_konnektor.py::test_meine_einstellungen_aendern_die_wahl_ueber_bezeichnungen
+FAILED tests/test_konnektor.py::test_eine_art_namens_ohne_art_hat_vorrang - A...
+FAILED tests/test_konnektor.py::test_meine_einstellungen_fehler_bei_der_wahl_aendern_nichts
+FAILED tests/test_oberflaeche.py::test_kalender_abonnieren_adresse_kopieren
+FAILED tests/test_oberflaeche.py::test_verwaltung_auf_englisch - AssertionErr...
+FAILED tests/test_oberflaeche.py::test_kalender_liste_zeigt_die_vorgabe_mit_dem_freigegebenen_wortlaut
+FAILED tests/test_oberflaeche.py::test_kalender_liste_bleibt_bei_jeder_auswahl_stehen
+FAILED tests/test_oberflaeche.py::test_kalender_haken_wirkt_sofort_und_die_adresse_bleibt
+FAILED tests/test_oberflaeche.py::test_kalender_haken_springt_bei_fehler_zurueck
+FAILED tests/test_oberflaeche.py::test_kalender_wahl_bleibt_und_jede_person_hat_ihre
+FAILED tests/test_oberflaeche.py::test_kalender_ohne_geladene_wahl_bleibt_das_adressfeld
+FAILED tests/test_oberflaeche.py::test_kalender_liste_zugaenglich_ohne_style_hell_und_dunkel[False-groesse0]
+FAILED tests/test_oberflaeche.py::test_kalender_liste_zugaenglich_ohne_style_hell_und_dunkel[False-groesse1]
+FAILED tests/test_oberflaeche.py::test_kalender_liste_zugaenglich_ohne_style_hell_und_dunkel[True-groesse0]
+FAILED tests/test_oberflaeche.py::test_kalender_liste_zugaenglich_ohne_style_hell_und_dunkel[True-groesse1]
+FAILED tests/test_oberflaeche.py::test_arten_schalter_heisst_vorgabe_fuer_alle_und_bleibt_die_vorgabe
+FAILED tests/test_oberflaeche.py::test_kalender_seite_in_einem_event_ohne_arten
+FAILED tests/test_oberflaeche.py::test_kalender_seite_auf_englisch - Assertio...
+FAILED tests/test_speicher.py::test_alte_datenbank_kommt_ohne_verlust_auf_die_neueste_stufe
+FAILED tests/test_speicher.py::test_neue_datenbank_hat_die_verlaufstabelle - ...
+FAILED tests/test_speicher.py::test_schema_stufe_6_neu_und_aus_dem_bestand - ...
+FAILED tests/test_speicher.py::test_kalender_wahl_ohne_eigene_wahl_ist_die_vorgabe_des_events
+FAILED tests/test_speicher.py::test_kalender_wahl_setzen_speichert_nur_die_abweichung
+FAILED tests/test_speicher.py::test_kalender_wahl_zuruecknehmen_loescht_die_abweichung
+FAILED tests/test_speicher.py::test_kalender_wahl_neue_art_und_geaenderte_vorgabe
+FAILED tests/test_speicher.py::test_kalender_wahl_wird_mit_art_person_und_event_weggeraeumt
+FAILED tests/test_speicher.py::test_kalender_wahl_eingabefehler_aendern_nichts
+FAILED tests/test_speicher.py::test_kalender_wahl_zaehlt_den_stand_nicht_und_laesst_adressen_und_plan
+FAILED tests/test_speicher.py::test_kalender_wahl_leere_anfrage_aendert_nichts
+FAILED tests/test_speicher.py::test_kalender_wahl_in_einem_event_ohne_arten
+FAILED tests/test_speicher.py::test_kalender_wahl_bleibt_in_der_datei - Attri...
+45 failed, 298 passed in 456.86s (0:07:36)

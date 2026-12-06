@@ -685,3 +685,170 @@ async def test_eintrag_lesen_nennt_bei_nur_angelegten_eintraegen_wer_angelegt_ha
     planer.person_aendern(fest["nr"], fest["personen"]["Ida"], {"sprache": "en"})
     assert (await ida.ruf("read_entry", number=nummer)).splitlines()[-1] == "Created by Ida, via Claude, 2026-12-06 10:00 UTC"
     assert (await ida.ruf("read_entry", number=ohne)).splitlines()[-1] == "Created on 2026-12-06"
+
+
+# ---- Kalender-Abo: Arten je Person (Issue #22) ---------------------------------------------------------------------
+
+def _im_abo(planer, fest, name="Ida"):
+    """Welche Arten (nach Emoji der Art bzw. „ohne“) im Abo der Person vorkommen."""
+    from paula import kalender
+
+    nr = fest["nr"]
+    text = kalender.erzeugen(planer, [(nr, fest["personen"][name])], False).replace("\r\n ", "")
+    titel = {e["titel"]: e for e in planer.eintraege(nr)}
+    arten = {a["id"]: a["bezeichnung"] for a in planer.arten(nr)}
+    gefunden = set()
+    for zeile in re.findall(r"^SUMMARY:(.*)\r$", text, re.MULTILINE):
+        eintrag = next(e for t, e in titel.items() if t in zeile)
+        gefunden.add(arten.get(eintrag["art"], "ohne"))
+    return gefunden
+
+
+def _zeilen_zum_kalender(text, zeigt, fehlt, davor):
+    """Die zwei Zeilen zur Wahl stehen direkt nach der Zeile zur Erinnerung an Fristen."""
+    zeilen = text.split("\n")
+    stelle = next(i for i, z in enumerate(zeilen) if z.startswith(davor))
+    return zeilen[stelle + 1:stelle + 3] == [zeigt, fehlt]
+
+
+def test_meine_einstellungen_fuehrt_die_angaben_zum_kalender():
+    # AC-18: GIVEN die Werkzeugliste in Deutsch und in Englisch / THEN trägt „Meine Einstellungen“ die Angaben
+    # `kalender_zeigen` und `kalender_ausblenden` bzw. `calendar_show` und `calendar_hide` als Listen von Texten,
+    # beschrieben in der Sprache der Verbindung; die Zahl der Werkzeuge bleibt 25 und die Version „1“.
+    assert konnektor.VERSION == "1" and len(konnektor.WERKZEUGE) == 25 and len(konnektor.BETREIBER_WERKZEUGE) == 4
+    wortlaut = {
+        ("de", "kalender_zeigen"): "Arten (mit ihrer Bezeichnung), deren Einträge in meinem Kalender-Abo dieses Events erscheinen sollen. "
+                                   "„ohne Art“ steht für Einträge ohne Art.",
+        ("de", "kalender_ausblenden"): "Arten (mit ihrer Bezeichnung), deren Einträge in meinem Kalender-Abo dieses Events nicht erscheinen "
+                                       "sollen. „ohne Art“ steht für Einträge ohne Art.",
+        ("en", "calendar_show"): "Types (by name) whose entries should appear in my calendar subscription for this event. "
+                                 "“no type” stands for entries without a type.",
+        ("en", "calendar_hide"): "Types (by name) whose entries should not appear in my calendar subscription for this event. "
+                                 "“no type” stands for entries without a type."}
+    for sprache, werkzeug, angaben in (("de", "meine_einstellungen", ("kalender_zeigen", "kalender_ausblenden")),
+                                       ("en", "my_settings", ("calendar_show", "calendar_hide"))):
+        liste = konnektor.werkzeuge(sprache)
+        assert len(liste) == 25
+        schema = next(w for w in liste if w["name"] == werkzeug)["inputSchema"]
+        for angabe in angaben:
+            assert angabe in schema["properties"], (sprache, angabe)
+            assert schema["properties"][angabe] == {"type": "array", "items": {"type": "string"}, "description": wortlaut[sprache, angabe]}
+            assert angabe not in schema["required"]
+        # Nur „Meine Einstellungen“ trägt sie.
+        assert not [w["name"] for w in liste if w["name"] != werkzeug and set(angaben) & set(w["inputSchema"]["properties"])]
+        assert not [w["name"] for w in konnektor.werkzeuge(sprache, True) if set(angaben) & set(w["inputSchema"]["properties"])]
+    assert texte.text("de", "konnektor.werkzeug.einstellungen.text") == (
+        "Zeigt die eigenen Einstellungen (Name, Sprache, Erinnerungen), welche Arten in meinem Kalender-Abo erscheinen und die "
+        "Adressen für das Kalender-Abo; ändert, was mitgegeben wird.")
+    assert texte.text("en", "konnektor.werkzeug.einstellungen.text") == (
+        "Shows your own settings (name, language, reminders), which types appear in your calendar subscription and the "
+        "addresses for the calendar subscription; changes whatever is passed along.")
+
+
+async def test_meine_einstellungen_nennen_die_wahl_fuer_den_kalender(ida, planer, fest):
+    # AC-19: GIVEN die Verbindung von Ida ohne eigene Wahl / WHEN „Meine Einstellungen“ ohne Angaben aufgerufen wird /
+    # THEN nennt die Antwort, was im Abo erscheint und was nicht; sind alle Arten und „ohne Art“ gewählt, steht bei
+    # „erscheinen nicht“ das Wort „keine“ bzw. „none“.
+    nr, ich = fest["nr"], fest["personen"]["Ida"]
+    text = await ida.ruf("meine_einstellungen")
+    assert _zeilen_zum_kalender(text, "Im Kalender-Abo erscheinen aus diesem Event: Programm, Essen",
+                                "Im Kalender-Abo erscheinen nicht: Einkauf, Aufgabe, Einträge ohne Art", "Erinnerung, wenn eine Frist näherrückt: "), text
+    assert text.startswith("Name: Ida\nSprache: Deutsch\n") and text.count("Kalender-Abo für") == 4
+    alle = {str(a["id"]): True for a in planer.arten(nr)}
+    planer.kalender_wahl_setzen(nr, ich, {"arten": alle, "ohne_art": True})
+    text = await ida.ruf("meine_einstellungen")
+    assert _zeilen_zum_kalender(text, "Im Kalender-Abo erscheinen aus diesem Event: Programm, Essen, Einkauf, Aufgabe, Einträge ohne Art",
+                                "Im Kalender-Abo erscheinen nicht: keine", "Erinnerung, wenn eine Frist näherrückt: "), text
+    planer.kalender_wahl_setzen(nr, ich, {"arten": {nummer: False for nummer in alle}, "ohne_art": False})
+    text = await ida.ruf("meine_einstellungen")
+    assert _zeilen_zum_kalender(text, "Im Kalender-Abo erscheinen aus diesem Event: keine",
+                                "Im Kalender-Abo erscheinen nicht: Programm, Essen, Einkauf, Aufgabe, Einträge ohne Art",
+                                "Erinnerung, wenn eine Frist näherrückt: "), text
+    # Englisch: dieselben Zeilen in der Sprache der Verbindung (die Bezeichnungen der Arten bleiben, wie sie im Event heißen).
+    planer.person_aendern(nr, ich, {"sprache": "en"})
+    text = await ida.ruf("my_settings")
+    assert _zeilen_zum_kalender(text, "In the calendar subscription from this event: none",
+                                "Not in the calendar subscription: Programm, Essen, Einkauf, Aufgabe, Entries without a type",
+                                "Reminder when a deadline is getting close: "), text
+    planer.kalender_wahl_setzen(nr, ich, {"arten": alle, "ohne_art": True})
+    text = await ida.ruf("my_settings")
+    assert _zeilen_zum_kalender(text, "In the calendar subscription from this event: Programm, Essen, Einkauf, Aufgabe, Entries without a type",
+                                "Not in the calendar subscription: none", "Reminder when a deadline is getting close: "), text
+    # Karl hat seine eigene Wahl: die Vorgabe.
+    karl = Gespraech(ida.dienst, planer.adressen(nr, fest["personen"]["Karl"])["verbindung"])
+    assert "Im Kalender-Abo erscheinen nicht: Einkauf, Aufgabe, Einträge ohne Art" in await karl.ruf("meine_einstellungen")
+
+
+async def test_meine_einstellungen_aendern_die_wahl_ueber_bezeichnungen(ida, planer, fest):
+    # AC-20, Test 4 des Testplans: GIVEN die Verbindung von Ida / WHEN sie `kalender_zeigen: ["einkauf", "OHNE ART"]`
+    # und `kalender_ausblenden: ["Programm"]` schickt / THEN erscheinen im Abo Einkauf und Einträge ohne Art, Programm
+    # nicht; die Antwort nennt den neuen Stand; mit den englischen Namen und „no type“ geht dasselbe; ohne diese
+    # Angaben bleibt „Meine Einstellungen“ wie bisher.
+    nr, ich = fest["nr"], fest["personen"]["Ida"]
+    planer.eintrag_anlegen(nr, {"titel": "Noch ohne Art", "tag": T2, "alle": True})
+    assert _im_abo(planer, fest) == {"Programm", "Essen"}
+    stand = planer.stand_nummer(nr)
+    text = await ida.ruf("meine_einstellungen", kalender_zeigen=["einkauf", "OHNE ART"], kalender_ausblenden=["Programm"])
+    assert _zeilen_zum_kalender(text, "Im Kalender-Abo erscheinen aus diesem Event: Essen, Einkauf, Einträge ohne Art",
+                                "Im Kalender-Abo erscheinen nicht: Programm, Aufgabe", "Erinnerung, wenn eine Frist näherrückt: "), text
+    assert _im_abo(planer, fest) == {"Essen", "Einkauf", "ohne"}
+    assert _im_abo(planer, fest, "Karl") == {"Programm", "Essen"} and planer.stand_nummer(nr) == stand
+    wahl = planer.kalender_wahl(nr, ich)
+    assert [a["zeigen"] for a in wahl["arten"]] == [False, True, True, False] and wahl["ohne_art"] is True
+    # Nur eine der beiden Angaben; die englischen Namen und Wörter gelten auch in einer deutschen Verbindung.
+    text = await ida.ruf("meine_einstellungen", calendar_hide=["No Type", "essen"])
+    assert "Im Kalender-Abo erscheinen aus diesem Event: Einkauf\n" in text and _im_abo(planer, fest) == {"Einkauf"}
+    text = await ida.ruf("my_settings", calendar_show=["Programm", "Aufgabe"], calendar_hide=["Einkauf"])
+    assert "Im Kalender-Abo erscheinen nicht: Essen, Einkauf, Einträge ohne Art" in text and _im_abo(planer, fest) == {"Programm", "Aufgabe"}
+    # Zusammen mit anderen Angaben: beides wird gesetzt, die Antwort kommt in der neuen Sprache.
+    text = await ida.ruf("meine_einstellungen", sprache="en", erinnerung_frist=False, kalender_zeigen=["ohne Art"])
+    assert text.startswith("Name: Ida\nLanguage: English\n") and "getting close: off\n" in text
+    assert "In the calendar subscription from this event: Programm, Aufgabe, Entries without a type\n" in text
+    assert planer.kalender_wahl(nr, ich)["ohne_art"] is True and planer.person_lesen(nr, ich)["erinnerung_frist"] is False
+    # Leere Listen ändern nichts.
+    vorher = planer.kalender_wahl(nr, ich)
+    await ida.ruf("my_settings", calendar_show=[], calendar_hide=[])
+    assert planer.kalender_wahl(nr, ich) == vorher
+    # Ohne diese Angaben bleibt alles beim Alten: Name, Sprache, Erinnerungen, Adressen.
+    text = await ida.ruf("my_settings", name="Ida B.")
+    kalender = planer.adressen(nr, ich)["kalender"]
+    assert text.startswith("Name: Ida B.\nLanguage: English\n") and f"https://paula.example/kalender/{kalender}/meins.ics" in text
+    assert planer.kalender_wahl(nr, ich) == vorher
+
+
+async def test_eine_art_namens_ohne_art_hat_vorrang(ida, planer, fest):
+    # Spec, Konnektor „Wirkung“: Das Wort „ohne Art“ steht für Einträge ohne Art; eine Art, die wirklich so heißt, hat Vorrang.
+    nr, ich = fest["nr"], fest["personen"]["Ida"]
+    echte = planer.art_anlegen(nr, {"bezeichnung": "Ohne Art", "emoji": "❔", "im_kalender": False})
+    text = await ida.ruf("meine_einstellungen", kalender_zeigen=["ohne art"])
+    wahl = planer.kalender_wahl(nr, ich)
+    assert next(a for a in wahl["arten"] if a["id"] == echte["id"])["zeigen"] is True and wahl["ohne_art"] is False
+    assert "Im Kalender-Abo erscheinen aus diesem Event: Programm, Essen, Ohne Art\n" in text
+    # Das englische Wort meint weiter die Einträge ohne Art.
+    await ida.ruf("meine_einstellungen", kalender_zeigen=["no type"])
+    assert planer.kalender_wahl(nr, ich)["ohne_art"] is True
+
+
+async def test_meine_einstellungen_fehler_bei_der_wahl_aendern_nichts(ida, planer, fest):
+    # AC-21: GIVEN ein Aufruf mit einer unbekannten Bezeichnung (`art_unbekannt`) oder mit derselben Bezeichnung in
+    # beiden Listen (`eingabe`) und zugleich einem neuen Namen / WHEN er ausgeführt wird / THEN antwortet er mit dem
+    # Fehlertext der Verbindungssprache, und weder die Wahl noch der Name haben sich geändert.
+    nr, ich = fest["nr"], fest["personen"]["Ida"]
+    planer.kalender_wahl_setzen(nr, ich, {"arten": {str(planer.arten(nr)[3]["id"]): True}})
+    wahl, person = planer.kalender_wahl(nr, ich), planer.person_lesen(nr, ich)
+    unbekannt, eingabe = "Diese Art gibt es in diesem Event nicht.", "Die Angaben konnten nicht gelesen werden."
+    for angaben, meldung in (({"kalender_zeigen": ["Einkauf", "Gibt es nicht"]}, unbekannt), ({"kalender_ausblenden": ["Programm", "Deko"]}, unbekannt),
+                             ({"kalender_zeigen": ["Einkauf"], "kalender_ausblenden": ["Essen", "Feuerwerk"]}, unbekannt),
+                             ({"kalender_zeigen": ["Einkauf", "Programm"], "kalender_ausblenden": ["Programm"]}, eingabe),
+                             ({"kalender_zeigen": ["Einkauf"], "kalender_ausblenden": ["einkauf"]}, eingabe),
+                             ({"kalender_zeigen": ["Einkauf", "ohne Art"], "kalender_ausblenden": ["ohne Art"]}, eingabe),
+                             ({"kalender_zeigen": "Einkauf"}, eingabe), ({"kalender_zeigen": ["Einkauf", 7]}, eingabe)):
+        assert await ida.ruf("meine_einstellungen", fehler=True, name="Ida B.", sprache="en", erinnerung_eintrag=False, **angaben) == meldung, angaben
+        assert planer.kalender_wahl(nr, ich) == wahl and planer.person_lesen(nr, ich) == person, angaben
+    # Umgekehrt: Ein Fehler in den anderen Angaben lässt auch die Wahl, wie sie ist.
+    assert await ida.ruf("meine_einstellungen", fehler=True, sprache="fr", kalender_zeigen=["Einkauf"]) == "Diese Sprache gibt es nicht."
+    assert planer.kalender_wahl(nr, ich) == wahl
+    # In einer englischen Verbindung kommt der Fehlertext auf Englisch.
+    planer.person_aendern(nr, ich, {"sprache": "en"})
+    assert await ida.ruf("my_settings", fehler=True, calendar_show=["Nothing like it"]) == "This type does not exist in this event."
+    assert planer.kalender_wahl(nr, ich) == wahl

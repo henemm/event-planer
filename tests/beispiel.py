@@ -73,3 +73,39 @@ def anlegen(planer: Planer, erster_tag: str = "2026-12-23", titel: str = "Weihna
     neu("Lea zum Bahnhof bringen", t5, uhr("15:00", 60), ["Karl", "Lea"], programm, ort="Hauptbahnhof")
     neu("Leergut wegbringen", t5, grob("irgendwann"), ["Tom"], einkauf)
     return {"event": event, "personen": wer, "heute": t2, "felder": {"kosten": kosten, "bringt": bringt}}
+
+
+def stufe5_datei(pfad: str) -> dict:
+    """Erfundene Datenbankdatei der Schema-Stufe 5 (Stand vor „Kalender-Arten je Person“), ohne den Planer geschrieben.
+
+    Ein Event mit Ida (Deutsch) und Karl (Englisch), den vier üblichen Arten und Einträgen mit und ohne Art; alle
+    Zeitstempel stehen fest. Gibt die Nummern zurück: Event, Personen nach Namen, Arten nach Bezeichnung.
+    """
+    import sqlite3
+
+    from paula import speicher
+
+    db = sqlite3.connect(pfad, isolation_level=None)
+    db.executescript("BEGIN;" + "".join(speicher.SCHEMA[:5]) + "PRAGMA user_version = 5; COMMIT;")
+    db.execute("INSERT INTO events (id, schluessel, titel, erster_tag, letzter_tag, sprache, stand, erstellt)"
+               " VALUES (1, 'link-erfunden', 'Altes Fest', '2026-12-23', '2026-12-25', 'de', 9, '2026-11-01T08:00:00Z')")
+    for nr, name, sprache, farbe in ((2, "Ida", "de", 0), (4, "Karl", "en", 1)):
+        db.execute("INSERT INTO verbindungen (id, schluessel, kalender) VALUES (?, ?, ?)", (nr, f"v{nr}", f"alle{nr}"))
+        db.execute("INSERT INTO personen (id, event_id, name, sprache, verbindung, kalender, verbindung_id, farbe)"
+                   " VALUES (?, 1, ?, ?, ?, ?, ?, ?)", (nr, name, sprache, f"v{nr}", f"k{nr}", nr, farbe))
+    arten = {"Programm": 11, "Essen": 12, "Einkauf": 13, "Aufgabe": 14}
+    for position, (bezeichnung, emoji, zeigen) in enumerate((("Programm", "🎉", 1), ("Essen", "🍽️", 1), ("Einkauf", "🛒", 0), ("Aufgabe", "📌", 0))):
+        db.execute("INSERT INTO arten (id, event_id, bezeichnung, emoji, im_kalender, position) VALUES (?, 1, ?, ?, ?, ?)",
+                   (arten[bezeichnung], bezeichnung, emoji, zeigen, position))
+    spalten = "id, event_id, titel, tag, zeit_art, beginn, dauer, tageszeit, frist, alle, art_id, emoji, erstellt, geaendert"
+    for zeile in ((21, "Bescherung", "2026-12-24", "uhrzeit", "17:00", 90, None, None, 1, 11, "🎁"),
+                  (22, "Frühstück", "2026-12-24", "tageszeit", None, None, "frueh", None, 0, 12, ""),
+                  (23, "Getränke holen", "2026-12-23", "tageszeit", None, None, "vormittag", None, 0, 13, ""),
+                  (24, "Karten schreiben", None, None, None, None, None, "2026-12-23", 0, 14, ""),
+                  (25, "Noch ohne Art", "2026-12-25", "tageszeit", None, None, "irgendwann", None, 1, None, "🧩"),
+                  (26, "Kirchgang", None, None, None, None, None, "2026-12-24", 0, 11, "")):
+        db.execute(f"INSERT INTO eintraege ({spalten}) VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '2026-11-01T08:00:00Z', '2026-11-02T09:00:00Z')", zeile)
+    for eintrag, person in ((22, 2), (23, 4), (24, 2), (26, 4)):
+        db.execute("INSERT INTO zustaendige VALUES (?, ?)", (eintrag, person))
+    db.close()
+    return {"nr": 1, "personen": {"Ida": 2, "Karl": 4}, "arten": arten}

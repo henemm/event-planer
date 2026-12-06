@@ -537,3 +537,71 @@ def test_kreisfarben_nur_ueber_klassen():
     js = (WEB / "app.js").read_text(encoding="utf-8")
     assert "style=" not in js and not re.search(r"setAttribute\(\s*['\"]style['\"]", js)
     assert re.search(r"['\"`]f['\"`]\s*\+|\bf\$\{", js), "app.js setzt die Farbklasse f0…f7 nicht"
+
+
+# ---- Kalender-Abo: Arten je Person (#22) -----------------------------------------------------------------------------
+
+# Der freigegebene Wortlaut (Issue #22, Kommentar „Entwurf freigegeben“): Schlüssel → (Deutsch, Englisch).
+TEXTE_KALENDER_WAHL = {
+    "app.kalender.hinweis": (
+        "Der Kalender hält sich von selbst aktuell; je nach Kalender-App dauert es ein paar Stunden, bis eine Änderung ankommt.",
+        "The calendar keeps itself up to date; depending on your calendar app, a change can take a few hours to show up."),
+    "app.kalender.liste": ("Aus diesem Event in meinem Kalender", "From this event in my calendar"),
+    "app.kalender.ohne_art": ("Einträge ohne Art", "Entries without a type"),
+    "app.kalender.wahl.hinweis": (
+        "Die Wahl gilt nur für dich. Deine Adresse bleibt gleich; die Kalender-App übernimmt die Änderung beim nächsten Abgleich. "
+        "Aus „Möglichst bald“ erscheinen nur Einträge mit Frist.",
+        "This choice is only for you. Your address stays the same; your calendar app picks up the change at its next sync. "
+        "From “As soon as possible” only entries with a deadline appear."),
+    "app.kalender.alle.hinweis": (
+        "Zeigt alle Events, bei denen du dabei bist; neue kommen von selbst dazu. Welche Arten erscheinen, wählst du in jedem Event selbst.",
+        "Shows every event you are part of; new ones are added automatically. You choose which types appear in each event yourself."),
+    "app.arten.kalender": ("Im Kalender zeigen (Vorgabe für alle)", "Show in calendar (default for everyone)"),
+    "konnektor.angabe.kalender_zeigen.name": ("kalender_zeigen", "calendar_show"),
+    "konnektor.angabe.kalender_zeigen.text": (
+        "Arten (mit ihrer Bezeichnung), deren Einträge in meinem Kalender-Abo dieses Events erscheinen sollen. „ohne Art“ steht für Einträge ohne Art.",
+        "Types (by name) whose entries should appear in my calendar subscription for this event. “no type” stands for entries without a type."),
+    "konnektor.angabe.kalender_ausblenden.name": ("kalender_ausblenden", "calendar_hide"),
+    "konnektor.angabe.kalender_ausblenden.text": (
+        "Arten (mit ihrer Bezeichnung), deren Einträge in meinem Kalender-Abo dieses Events nicht erscheinen sollen. „ohne Art“ steht für Einträge ohne Art.",
+        "Types (by name) whose entries should not appear in my calendar subscription for this event. “no type” stands for entries without a type."),
+    "konnektor.kalender.ohne_art": ("ohne Art", "no type"),
+    "konnektor.aus.kalender_ohne_art": ("Einträge ohne Art", "Entries without a type"),
+    "konnektor.aus.kalender_keine": ("keine", "none"),
+    "konnektor.werkzeug.einstellungen.text": (
+        "Zeigt die eigenen Einstellungen (Name, Sprache, Erinnerungen), welche Arten in meinem Kalender-Abo erscheinen und die Adressen "
+        "für das Kalender-Abo; ändert, was mitgegeben wird.",
+        "Shows your own settings (name, language, reminders), which types appear in your calendar subscription and the addresses "
+        "for the calendar subscription; changes whatever is passed along."),
+}
+
+
+def test_texte_fuer_die_wahl_im_kalender_in_beiden_katalogen():
+    # AC-31, Test 5 des Testplans: GIVEN beide Kataloge / WHEN sie verglichen werden / THEN haben sie genau dieselben
+    # Schlüssel; die neuen und geänderten haben den freigegebenen Wortlaut; `app.kalender.hinweis.ohne` und der
+    # Platzhalter `{arten}` sind entfallen.
+    de, en = texte.KATALOGE["de"], texte.KATALOGE["en"]
+    assert set(de) == set(en)
+    for schluessel, (deutsch, englisch) in TEXTE_KALENDER_WAHL.items():
+        assert de.get(schluessel) == deutsch, schluessel
+        assert en.get(schluessel) == englisch, schluessel
+    for katalog in (de, en):
+        assert "app.kalender.hinweis.ohne" not in katalog
+        assert not [s for s, text in katalog.items() if "{arten}" in text]
+    # „Meine Einstellungen“: die zwei neuen Zeilen stehen direkt nach der Zeile zur Frist, sonst ist der Text wie bisher.
+    for katalog, frist, zeigt, fehlt, danach in (
+            (de, "Erinnerung, wenn eine Frist näherrückt: {frist}", "Im Kalender-Abo erscheinen aus diesem Event: {zeigt}",
+             "Im Kalender-Abo erscheinen nicht: {fehlt}", "Kalender-Abo für dieses Event, alles: {alles}"),
+            (en, "Reminder when a deadline is getting close: {frist}", "In the calendar subscription from this event: {zeigt}",
+             "Not in the calendar subscription: {fehlt}", "Calendar subscription for this event, everything: {alles}")):
+        zeilen = katalog["konnektor.aus.einstellungen"].split("\n")
+        assert len(zeilen) == 10 and zeilen[3:7] == [frist, zeigt, fehlt, danach]
+        assert set(re.findall(r"\{(\w+)\}", katalog["konnektor.aus.einstellungen"])) == {
+            "name", "sprache", "eintrag", "frist", "zeigt", "fehlt", "alles", "meins", "alle_alles", "alle_meins"}
+    # Die Web-App bekommt die neuen Texte ausgeliefert und nennt jeden davon im Code (kein sichtbarer Text im Code selbst).
+    js = (WEB / "app.js").read_text(encoding="utf-8")
+    for schluessel in ("kalender.liste", "kalender.ohne_art", "kalender.wahl.hinweis", "kalender.alle.hinweis", "kalender.hinweis"):
+        assert "app." + schluessel in texte.fuer_app("de") and re.search(rf"\bte?\('{re.escape(schluessel)}'", js), schluessel
+    assert "kalender.hinweis.ohne" not in js
+    for wort in ("Einträge ohne Art", "Entries without a type", "Aus diesem Event", "Vorgabe für alle"):
+        assert wort not in js, wort

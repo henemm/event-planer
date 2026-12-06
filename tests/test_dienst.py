@@ -525,3 +525,160 @@ def test_stand_der_app_folgt_den_dateien(tmp_path, monkeypatch):
     assert dienst._stand_der_app() == dienst.STAND_DER_APP
     (kopie / "app.css").write_text((kopie / "app.css").read_text(encoding="utf-8") + "\n", encoding="utf-8")
     assert dienst._stand_der_app() != dienst.STAND_DER_APP
+
+
+# ---- Kalender-Abo: Arten je Person (Issue #22) ---------------------------------------------------------------------
+
+VORGABE = [("Programm", "🎉", True, True), ("Essen", "🍽️", True, True), ("Einkauf", "🛒", False, False), ("Aufgabe", "📌", False, False)]
+
+
+def _kurz(wahl):
+    assert set(wahl) == {"arten", "ohne_art"}
+    assert all(set(a) == {"id", "bezeichnung", "emoji", "zeigen", "vorgabe"} for a in wahl["arten"])
+    return [(a["bezeichnung"], a["emoji"], a["zeigen"], a["vorgabe"]) for a in wahl["arten"]], wahl["ohne_art"]
+
+
+def _abweichungen(planer):
+    return [tuple(z) for z in planer.db.execute("SELECT person_id, art_id, zeigen FROM kalender_wahl ORDER BY person_id, art_id")]
+
+
+async def test_kalender_wahl_lesen(fest, planer):
+    # AC-16: GIVEN eine Person eines Events / WHEN `GET /api/e/<s>/personen/<nr>/kalender` aufgerufen wird / THEN kommt
+    # 200 mit {"arten": […], "ohne_art": …} wie `kalender_wahl`; für eine unbekannte Person oder eine Person eines
+    # anderen Events kommt 404; der Aufruf ändert nichts und braucht keinen Kopf `X-Paula-Person`.
+    dienst, pfad, stand = fest
+    ida, karl = (p["id"] for p in stand["personen"])
+    antwort = await dienst.get(f"{pfad}/personen/{ida}/kalender")
+    assert antwort.status == 200 and antwort.content_type == "application/json"
+    wahl = await antwort.json()
+    assert _kurz(wahl) == (VORGABE, False) and [a["id"] for a in wahl["arten"]] == [a["id"] for a in stand["arten"]]
+    assert wahl == planer.kalender_wahl(stand["event"]["id"], ida)
+    assert await (await dienst.get(f"{pfad}/personen/{karl}/kalender", headers={"X-Paula-Person": str(ida)})).json() == wahl
+    anderes = await dienst.post("/api/betreiber/events", headers=BETREIBER, json={
+        "titel": "Sommerfest", "erster_tag": "2027-07-01", "letzter_tag": "2027-07-02", "personen": ["Mia"]})
+    dort = (await anderes.json())["event"]
+    mia = planer.personen(dort["id"])[0]["id"]
+    for ziel in (f"{pfad}/personen/999/kalender", f"{pfad}/personen/{mia}/kalender", f"{pfad}/personen/abc/kalender",
+                 f"/api/e/{dort['schluessel']}/personen/{ida}/kalender", f"/api/e/gibt-es-nicht/personen/{ida}/kalender"):
+        fehlt = await dienst.get(ziel)
+        assert fehlt.status == 404 and (await fehlt.json())["fehler"] == "unbekannt", ziel
+        assert (await dienst.patch(ziel, json={"ohne_art": True})).status == 404, ziel
+    assert (await dienst.get(f"/api/e/{dort['schluessel']}/personen/{mia}/kalender")).status == 200
+    assert (await (await dienst.get(pfad)).json())["stand"] == stand["stand"] and _abweichungen(planer) == []
+    assert planer.kalender_wahl(dort["id"], mia)["ohne_art"] is False
+
+
+async def test_kalender_wahl_aendern(fest, planer):
+    # AC-17: GIVEN eine Person / WHEN `PATCH` derselben Adresse {"arten": {"<Nummer>": true}} oder {"ohne_art": true}
+    # schickt / THEN kommt 200 mit der vollständigen Wahl danach; ein Eingabefehler liefert 400 bzw. 404 mit `fehler`
+    # und `meldung` in der Sprache der Person und speichert nichts.
+    dienst, pfad, stand = fest
+    ida, karl = (p["id"] for p in stand["personen"])
+    programm, essen, einkauf, aufgabe = (a["id"] for a in stand["arten"])
+    ziel = f"{pfad}/personen/{ida}/kalender"
+    antwort = await dienst.patch(ziel, json={"arten": {str(einkauf): True}})
+    assert antwort.status == 200
+    wahl = await antwort.json()
+    assert _kurz(wahl) == ([*VORGABE[:2], ("Einkauf", "🛒", True, False), VORGABE[3]], False)
+    assert _kurz(await (await dienst.patch(ziel, json={"ohne_art": True})).json()) == (_kurz(wahl)[0], True)
+    beides = await (await dienst.patch(ziel, json={"arten": {str(programm): False, str(einkauf): False}, "ohne_art": False})).json()
+    assert _kurz(beides) == ([("Programm", "🎉", False, True), *VORGABE[1:]], False)
+    assert await (await dienst.get(ziel)).json() == beides == await (await dienst.patch(ziel, json={})).json()
+    assert _abweichungen(planer) == [(ida, programm, 0)]
+    assert _kurz(await (await dienst.get(f"{pfad}/personen/{karl}/kalender")).json()) == (VORGABE, False)
+    # Fehler: nichts wird gespeichert, auch der gültige Teil nicht.
+    anderes = planer.event_anlegen({"titel": "Sommerfest", "erster_tag": "2027-07-01", "letzter_tag": "2027-07-02", "personen": ["Mia"]})
+    fremd = planer.arten(anderes["id"])[0]["id"]
+    gut = {str(aufgabe): True}
+    for daten, status, code in (({"arten": {**gut, str(fremd): True}}, 404, "unbekannt"), ({"arten": {**gut, "99999": True}}, 404, "unbekannt"),
+                                ({"arten": {**gut, "Einkauf": True}}, 400, "eingabe"), ({"arten": {**gut, str(essen): "nein"}}, 400, "eingabe"),
+                                ({"arten": gut, "ohne_art": "ja"}, 400, "eingabe"), ({"arten": gut, "farbe": 3}, 400, "eingabe"),
+                                ({"arten": [aufgabe], "ohne_art": True}, 400, "eingabe")):
+        falsch = await dienst.patch(ziel, json=daten)
+        assert falsch.status == status, daten
+        assert await falsch.json() == {"fehler": code, "meldung": {"eingabe": "Die Angaben konnten nicht gelesen werden.",
+                                                                   "unbekannt": "Das gibt es nicht (mehr)."}[code]}, daten
+        assert _abweichungen(planer) == [(ida, programm, 0)] and await (await dienst.get(ziel)).json() == beides
+    kaputt = await dienst.patch(ziel, data="kein json", headers={"Content-Type": "application/json"})
+    assert kaputt.status == 400 and (await kaputt.json())["fehler"] == "eingabe"
+    assert (await (await dienst.patch(ziel, json=["Einkauf"])).json())["fehler"] == "eingabe"
+    # Die Meldung kommt in der Sprache der Person, um deren Wahl es geht (ohne Kopf `X-Paula-Person`).
+    await dienst.patch(f"{pfad}/personen/{karl}", json={"sprache": "en"})
+    englisch = await dienst.patch(f"{pfad}/personen/{karl}/kalender", json={"ohne_art": "yes"}, headers={"Accept-Language": "de"})
+    assert englisch.status == 400 and await englisch.json() == {"fehler": "eingabe", "meldung": "The data could not be read."}
+    assert _kurz(await (await dienst.get(f"{pfad}/personen/{karl}/kalender")).json()) == (VORGABE, False)
+
+
+async def test_kalender_wahl_aendern_mit_unmoeglicher_nummer_ist_ein_eingabefehler(fest, planer):
+    # AC-17 mit AC-07 (Befund F001): GIVEN eine Person / WHEN `PATCH` einen Schlüssel schickt, der keine Nummer einer
+    # Art dieses Events ist (auch 5000 Ziffern) / THEN kommt 400 bzw. 404 mit `fehler` und `meldung`, nie 500, und
+    # nichts ist gespeichert.
+    dienst, pfad, stand = fest
+    ida = stand["personen"][0]["id"]
+    einkauf, aufgabe = stand["arten"][2]["id"], stand["arten"][3]["id"]
+    ziel = f"{pfad}/personen/{ida}/kalender"
+    vorher = await (await dienst.get(ziel)).json()
+    meldung = {"eingabe": "Die Angaben konnten nicht gelesen werden.", "unbekannt": "Das gibt es nicht (mehr)."}
+    for schluessel, status, code in (("9" * 5000, 404, "unbekannt"), ("9" * 4301, 404, "unbekannt"), (str(2 ** 63), 404, "unbekannt"),
+                                     ("", 400, "eingabe"), (f"{einkauf}.0", 400, "eingabe"), (f" {einkauf}", 400, "eingabe"),
+                                     (f"+{einkauf}", 400, "eingabe"), ("١", 400, "eingabe")):
+        antwort = await dienst.patch(ziel, json={"arten": {str(aufgabe): True, schluessel: True}, "ohne_art": True})
+        assert antwort.status == status, schluessel[:20]
+        assert await antwort.json() == {"fehler": code, "meldung": meldung[code]}, schluessel[:20]
+        assert _abweichungen(planer) == [] and await (await dienst.get(ziel)).json() == vorher
+
+
+async def test_kalender_wahl_laesst_stand_plan_erinnerungen_und_adressen(fest, planer):
+    # AC-08, AC-33, AC-37: GIVEN ein Event mit Stand N / WHEN eine Wahl gesetzt oder zurückgenommen wird / THEN
+    # antwortet `GET /api/e/<s>?seit=N` mit 304, der Plan (Einträge, `zuletzt`, Erinnerungs-Schalter) ist unverändert,
+    # die Wahl taucht im Plan nicht auf, und `GET …/adressen` liefert jedes Mal dieselben Adressen.
+    dienst, pfad, stand = fest
+    ida, karl = (p["id"] for p in stand["personen"])
+    einkauf = stand["arten"][2]["id"]
+    kopf = {"X-Paula-Person": str(ida)}
+    await dienst.post(pfad + "/eintraege", headers=kopf, json={"titel": "Nüsse kaufen", "tag": "2026-12-23", "art": einkauf, "zustaendig": [ida]})
+    await dienst.patch(f"{pfad}/personen/{ida}", json={"erinnerung_frist": False})
+    plan = await (await dienst.get(pfad)).json()
+    assert plan["eintraege"][0]["zuletzt"]["name"] == "Ida"
+    verlauf = await (await dienst.get(f"{pfad}/eintraege/{plan['eintraege'][0]['id']}/verlauf")).json()
+    adressen = [await (await dienst.get(f"{pfad}/personen/{p}/adressen")).json() for p in (ida, karl)]
+    ziel = f"{pfad}/personen/{ida}/kalender"
+    for daten in ({"arten": {str(einkauf): True}}, {"ohne_art": True}, {"arten": {str(einkauf): False}}, {"ohne_art": False},
+                  {"arten": {str(einkauf): True}, "ohne_art": True}):
+        antwort = await dienst.patch(ziel, json=daten, headers=kopf)
+        assert antwort.status == 200 and "stand" not in await antwort.json()
+        assert (await dienst.get(pfad, params={"seit": plan["stand"]})).status == 304
+        assert await (await dienst.get(pfad)).json() == plan
+        assert [await (await dienst.get(f"{pfad}/personen/{p}/adressen")).json() for p in (ida, karl)] == adressen
+    assert await (await dienst.get(f"{pfad}/eintraege/{plan['eintraege'][0]['id']}/verlauf")).json() == verlauf
+    assert planer.stand_nummer(plan["event"]["id"]) == plan["stand"]
+    assert "ohne_art" not in str(plan) and "kalender_wahl" not in str(plan) and "vorgabe" not in str(plan)
+    assert set(plan["personen"][0]) == set(stand["personen"][0])
+    person = planer.person_lesen(plan["event"]["id"], ida)
+    assert (person["erinnerung_eintrag"], person["erinnerung_frist"]) == (True, False) and "kalender_ohne_art" not in person
+
+
+async def test_kalender_wahl_gleichzeitig_aendert_jede_person_nur_ihre(fest, planer):
+    # AC-36: GIVEN Ida und Karl ändern fast gleichzeitig ihre Wahl / WHEN beide `PATCH` ankommen / THEN ändert jeder
+    # nur seine eigenen Zeilen und keine Änderung geht verloren.
+    import asyncio
+
+    dienst, pfad, stand = fest
+    ida, karl = (p["id"] for p in stand["personen"])
+    programm, essen, einkauf, aufgabe = (a["id"] for a in stand["arten"])
+    auftraege = []
+    for runde in range(5):
+        an = runde % 2 == 0
+        auftraege += [dienst.patch(f"{pfad}/personen/{ida}/kalender", json={"arten": {str(einkauf): an}}),
+                      dienst.patch(f"{pfad}/personen/{karl}/kalender", json={"arten": {str(programm): not an}}),
+                      dienst.patch(f"{pfad}/personen/{ida}/kalender", json={"ohne_art": an}),
+                      dienst.patch(f"{pfad}/personen/{karl}/kalender", json={"arten": {str(aufgabe): an}})]
+    antworten = await asyncio.gather(*auftraege)
+    assert [a.status for a in antworten] == [200] * 20
+    await asyncio.gather(dienst.patch(f"{pfad}/personen/{ida}/kalender", json={"arten": {str(einkauf): True}, "ohne_art": True}),
+                         dienst.patch(f"{pfad}/personen/{karl}/kalender", json={"arten": {str(programm): False, str(aufgabe): True}}))
+    assert _abweichungen(planer) == sorted([(ida, einkauf, 1), (karl, programm, 0), (karl, aufgabe, 1)])
+    assert _kurz(await (await dienst.get(f"{pfad}/personen/{ida}/kalender")).json()) == (
+        [*VORGABE[:2], ("Einkauf", "🛒", True, False), VORGABE[3]], True)
+    assert _kurz(await (await dienst.get(f"{pfad}/personen/{karl}/kalender")).json()) == (
+        [("Programm", "🎉", False, True), VORGABE[1], VORGABE[2], ("Aufgabe", "📌", True, False)], False)
