@@ -33,7 +33,7 @@ Datum: 2026-12-06 18:39
 - Gegenprobe 6, doppeltes Tippen (zwei `click()` unmittelbar) bei `sw.js` um 3 s verzögert, dann Schließen und Wiederöffnen mitten in der Prüfung: insgesamt genau 2 Anfragen an `sw.js`, wiedergeöffneter Block zeigt „Prüfe …“ mit gesperrtem Knopf, am Ende „Aktuell“ im neuen Block, keine Konsolenfehler, kein Skriptfehler. Zweites Wiederöffnen mitten im Lauf: dasselbe, 2 Anfragen. Code reference: paula/web/app.js:1328
 - Gegenprobe 7, „Aktualisieren“ getippt, Einstellungen sofort geschlossen und wieder geöffnet (die Seite lädt erst nach 4 s neu): der neue Block hat den Knopf wieder aktiv, ein zweiter Tipp schickt `uebernehmen` ein zweites Mal (Zähler 2). Ursache: `versionBlock()` setzt `k.disabled = !!pruefung`, ohne das Tippen zu kennen. Folge harmlos (der Helfer übernimmt zweimal dasselbe), widerspricht aber „genau einmal“ aus AC-11 in diesem Randfall. Code reference: paula/web/app.js:1324
 - Screenshot Handybreite 390×844, hell, ganz nach unten gerollt, Zustand „Version wartet“: `docs/artifacts/aktualisieren-in-einstellungen/adversary-screenshot.png`; Versionszeile, Statuszeile „Neue Version verfügbar: Lamm-Lampe“ und Knopf „Aktualisieren“ voll sichtbar, nichts abgeschnitten, 44 px hoch.
-- Kataloge: gleiche Schlüssel und Wortlaut wie Spec. Code reference: paula/texte_de.py:149 und paula/texte_en.py:149; Auslieferung `sw.js` und `paula/dienst.py` ohne Änderung im Diff.
+- Kataloge: gleiche Schlüssel und Wortlaut wie Spec. Code reference: paula/texte_de.py:151 und paula/texte_en.py:151; Auslieferung `sw.js` und `paula/dienst.py` ohne Änderung im Diff.
 
 Frühe Übereinstimmung wird nicht unterstellt: AC-04 und AC-07 sind durch Gegenprobe 1 und 2 nicht erledigt.
 **Implementierer:** Kein Implementierer verfügbar (Anweisung des Auftraggebers); Rückfragen offen.
@@ -52,9 +52,25 @@ Prüfung der Tests auf Nutzen: AC-03, AC-04, AC-05, AC-06, AC-08, AC-09, AC-11, 
 **Implementierer:** Kein Implementierer verfügbar.
 
 
+### Runde 3 (Nachprüfung des Fixes cb8e70d)
+**Adversary:** Gelesen: `git show cb8e70d -- paula tests`. Eigene Gegenproben im echten Browser (Wegwerf-Skript außerhalb des Repos, erfundene Daten, Chromium und WebKit, gegen den echten Dienst), 7 passed:
+
+- F001 behoben, Fall gescheitertes Laden (diesmal `app.js` statt `app.css` fehlt): Statuszeile „Gerade nicht prüfbar. Bitte später noch einmal.“, Knopf frei, in der mitgeschriebenen Zustandsfolge kommt „Aktuell“ nie vor. Code reference: paula/web/app.js:1353
+- F001 behoben, Fall Zeitablauf (Wartezeit auf 2 s gekürzt, Datei des Vorrats 6 s verzögert): nach Ablauf „Gerade nicht prüfbar“, Knopf frei; wird die Installation fertig, wechselt der Block von selbst auf „Neue Version verfügbar: Lamm-Lampe“ mit „Aktualisieren“; „Aktuell“ nie dazwischen. Code reference: paula/web/app.js:1351
+- Gegenprobe Normalfall (keine neue Version): weiter „Aktuell: Es gibt keine neuere Version.“, Knopf frei (Chromium und WebKit). Der Zweig `version.aktuell` bleibt erreichbar, weil `w` nur gesetzt ist, wenn überhaupt etwas installiert wurde.
+- F002 behoben: Tipp auf „Aktualisieren“, Einstellungen schließen und öffnen: Knopf gesperrt (`disabled`), ein erzwungenes `click()` schickt `uebernehmen` nicht ein zweites Mal (Zähler 1). Code reference: paula/web/app.js:1324
+- Nebenwirkung bewertet: Wer „Aktualisieren“ im Hinweis auf dem Plan tippt und bis zum Neuladen die Einstellungen öffnet, sieht dort „Neue Version verfügbar: Lamm-Lampe“ mit gesperrtem Knopf (Chromium und WebKit, `uebernehmen` ging genau einmal hinaus). Das ist stimmig: Die Übernahme läuft bereits, die Seite lädt innerhalb von 4 Sekunden neu, und ein zweiter Tipp hätte nichts Neues ausgelöst. Kein Defekt.
+- F003 behoben: `test_block_erscheint_wenn_der_helfer_sich_nach_dem_oeffnen_anmeldet` hält `register` per Init-Skript zurück, prüft vor der Anmeldung `#versionBlock` = 0 (damit der Test nicht von selbst grün ist) und danach Block, Knopftext „Auf Neueres prüfen“, aktiv, Statuszeile leer. Er prüft das Richtige; er schlägt fehl, wenn `versionBlock()` im `register`-Zweig fehlt (Aufruf in Zeile 1370). Code reference: paula/web/app.js:1370
+- Neue Tests zu F001 (`test_pruefen_bei_gescheitertem_laden_meldet_nicht_aktuell`, `test_pruefen_nach_ablauf_der_wartezeit_meldet_nicht_aktuell`) lesen die Zustandsfolge mit und verlangen, dass „Aktuell“ nie vorkommt; der zweite kürzt nur den 90-s-Wecker.
+- Regression: gezielter Lauf `-k "version or neu or pruef"` plus `tests/test_auslieferung.py`, Ausgabe `docs/artifacts/aktualisieren-in-einstellungen/adversary-testlauf-2.txt`: 33 passed (Oberfläche, gezielt) und 28 passed (Auslieferung), 0 failed. Vom Auftraggeber gemeldet: ganze Reihe 377 passed.
+- Kataloge unverändert gegenüber Runde 1. Code reference: paula/texte_de.py:151 und paula/texte_en.py:151.
+
+Neue Defekte: keine gefunden. Frühe Übereinstimmung wird nicht unterstellt: Jeder Punkt wurde mit eigener Gegenprobe im Browser belegt, nicht nur mit den neuen Tests.
+**Implementierer:** Kein Implementierer verfügbar.
+
 ## Herkunft der Vorbedingungen
 
-kein Sprachprofil konfiguriert (`precondition_origins.default_lang`). Manuell geprüft: Die beiden neuen Zustandsvariablen sind `pruefung` (app.js:1312, geschrieben nur in `versionPruefen()`, Bedingung: Tipp auf „Auf Neueres prüfen“, Test `test_pruefen_sperrt_den_knopf_und_meldet_pruefe`) und `helfer` (app.js:1366, geschrieben in `helferAnmelden()` nach `register`, Test: `helfer_bereit` in jeder `versionen`-Fixture; der Weg „Anmeldung nach dem Öffnen der Einstellungen“ hat keinen Test, siehe F003).
+kein Sprachprofil konfiguriert (`precondition_origins.default_lang`). Manuell geprüft: Die beiden neuen Zustandsvariablen sind `pruefung` (app.js:1312, geschrieben nur in `versionPruefen()`, Bedingung: Tipp auf „Auf Neueres prüfen“, Test `test_pruefen_sperrt_den_knopf_und_meldet_pruefe`) und `helfer` (app.js:1368, geschrieben in `helferAnmelden()` nach `register`, Test: `helfer_bereit` in jeder `versionen`-Fixture; der Weg „Anmeldung nach dem Öffnen der Einstellungen“ hat seit cb8e70d den Test `test_block_erscheint_wenn_der_helfer_sich_nach_dem_oeffnen_anmeldet`, F003 behoben).
 
 
 ## Findings
@@ -63,8 +79,8 @@ Finding:
   ID: F001
   Severity: HIGH
   Category: spec_violation
-  Code reference: paula/web/app.js:1351
-  Description: Nach dem Warten (Zeile 1347, 90 s) oder nach einer gescheiterten Installation (Helfer `redundant`) liefert `helferPruefen()` `version.aktuell`, weil nur `wartet()` und `gestoert` geprüft werden.
+  Code reference: paula/web/app.js:1353
+  Description: [BEHOBEN in cb8e70d, Runde 3, Beleg: Gegenproben und zwei neue Tests] Nach dem Warten (Zeile 1347, 90 s) oder nach einer gescheiterten Installation (Helfer `redundant`) liefert `helferPruefen()` `version.aktuell`, weil nur `wartet()` und `gestoert` geprüft werden.
   Spec requirement: AC-04 — „Aktuell“ nur, wenn kein Helfer `installing` oder `waiting` ist; AC-07 — bis zum Fertigwerden warten.
   Conflict: Die Person liest „Aktuell: Es gibt keine neuere Version.“, obwohl es eine neuere gibt (bei Zeitablauf noch `installing`, bei gescheiterter Installation dauerhaft). Nachstellen: Chromium, neue Version mit fehlender `app.css` ausliefern, Einstellungen öffnen, „Auf Neueres prüfen“ tippen, Statuszeile ansehen; oder Datei des Vorrats 12 s verzögern und die 90 s per Init-Skript verkürzen.
   Remediation: Nach dem Warten: wenn `helfer.installing` noch gesetzt ist oder der Helfer `redundant` wurde, `version.fehler` zurückgeben statt `version.aktuell`; je ein Test dafür.
@@ -74,7 +90,7 @@ Finding:
   Severity: LOW
   Category: edge_case
   Code reference: paula/web/app.js:1324
-  Description: `versionBlock()` setzt `k.disabled = !!pruefung`; nach dem Tipp auf „Aktualisieren“ ist `pruefung` leer, jede Neuzeichnung (Schließen und Öffnen) macht den Knopf wieder aktiv.
+  Description: [BEHOBEN in cb8e70d, Runde 3, Beleg: Gegenprobe und Test `test_aktualisieren_bleibt_nach_erneutem_oeffnen_gesperrt`] `versionBlock()` setzt `k.disabled = !!pruefung`; nach dem Tipp auf „Aktualisieren“ ist `pruefung` leer, jede Neuzeichnung (Schließen und Öffnen) macht den Knopf wieder aktiv.
   Spec requirement: AC-11 — `uebernehmen` genau einmal.
   Conflict: Randfall: Wiederöffnen innerhalb der 4 Sekunden vor dem Neuladen erlaubt einen zweiten Tipp, `uebernehmen` geht zweimal (Zähler 2). Folge harmlos.
   Remediation: Zustand „übernehme“ merken (z. B. `gewollt`) und den Knopf dann gesperrt lassen.
@@ -83,8 +99,8 @@ Finding:
   ID: F003
   Severity: LOW
   Category: anti_pattern
-  Code reference: paula/web/app.js:1368
-  Description: Der Aufruf `versionBlock()` im `register`-Zweig (Spec: Anmeldung nach dem Öffnen der Einstellungen) hat keinen Test.
+  Code reference: paula/web/app.js:1370
+  Description: [BEHOBEN in cb8e70d, Runde 3, Beleg: Test `test_block_erscheint_wenn_der_helfer_sich_nach_dem_oeffnen_anmeldet`] Der Aufruf `versionBlock()` im `register`-Zweig (Spec: Anmeldung nach dem Öffnen der Einstellungen) hat keinen Test.
   Spec requirement: Spec Abschnitt „Offene Einstellungen ziehen nach“ — der Fall wird ausdrücklich genannt.
   Conflict: Streichen der Zeile bliebe unbemerkt; das Verhalten stimmt heute (Gegenprobe 5).
   Remediation: Test mit verzögertem `register` per Init-Skript, wie die Gegenprobe.
@@ -112,7 +128,7 @@ Confirmation:
 Confirmation:
   AC: AC-04
   Code reference: paula/web/app.js:1342
-  Evidence: Zweites `update()` nur ohne `installing`/`waiting`; Test zählt genau zwei Anfragen. Einschränkung: F001 betrifft die Meldung nach Zeitablauf.
+  Evidence: Zweites `update()` nur ohne `installing`/`waiting`; Test zählt genau zwei Anfragen. F001 (Meldung nach Zeitablauf) ist in Runde 3 behoben.
   Status: CONFIRMED
 
 Confirmation:
@@ -135,7 +151,7 @@ Confirmation:
 
 Confirmation:
   AC: AC-09
-  Code reference: paula/web/app.js:1351
+  Code reference: paula/web/app.js:1353
   Evidence: `gestoert` führt zu `version.fehler`; Test mit 500 grün, keine Skriptfehler.
   Status: CONFIRMED
 
@@ -148,18 +164,18 @@ Confirmation:
 Confirmation:
   AC: AC-11
   Code reference: paula/web/app.js:1325
-  Evidence: Knopf wird im Tipp gesperrt, Test zählt `uebernehmen` genau einmal. Randfall F002 (Wiederöffnen) liegt außerhalb des Testfalls.
+  Evidence: Knopf wird im Tipp gesperrt, Test zählt `uebernehmen` genau einmal. Randfall F002 (Wiederöffnen) ist in Runde 3 behoben.
   Status: CONFIRMED
 
 Confirmation:
   AC: AC-12
-  Code reference: paula/web/app.js:1371
+  Code reference: paula/web/app.js:1373
   Evidence: `statechange`-Handler ruft `versionBlock()`; Test grün, `pruefung` verhindert Überschreiben (Zeile 1322).
   Status: CONFIRMED
 
 Confirmation:
   AC: AC-13
-  Code reference: paula/web/app.js:1371
+  Code reference: paula/web/app.js:1373
   Evidence: `neueVersionZeigen()` unverändert vor `versionBlock()`; bestehender Test grün.
   Status: CONFIRMED
 
@@ -171,8 +187,8 @@ Confirmation:
 
 Confirmation:
   AC: AC-15
-  Code reference: paula/texte_de.py:149
-  Evidence: Sechs Schlüssel in `texte_de.py` und `texte_en.py` (Zeile 149), Test `test_texte_fuer_den_versionsblock_in_beiden_katalogen` grün; `sw.js` und `dienst.py` nicht im Diff.
+  Code reference: paula/texte_de.py:151
+  Evidence: Sechs Schlüssel in `texte_de.py` und `texte_en.py` (Zeile 151), Test `test_texte_fuer_den_versionsblock_in_beiden_katalogen` grün; `sw.js` und `dienst.py` nicht im Diff.
   Status: CONFIRMED
 
 Confirmation:
@@ -181,76 +197,56 @@ Confirmation:
   Evidence: Versionsblock, Prüfung und Tests beschrieben (Zeilen 112 bis 118).
   Status: CONFIRMED
 
-Code reference: paula/texte_en.py:149
+Code reference: paula/texte_en.py:151
+Code reference: paula/texte_de.py:151
 Code reference: paula/web/app.js:1314
+Code reference: docs/umsetzung.md:112
 
 ## Verdict
-**BROKEN**
+**VERIFIED**
 
-Begründung: F001 (HIGH) — falsche Meldung „Aktuell“ nach Zeitablauf und gescheiterter Installation. AC-07 ist im getesteten Umfang (5 s Verzögerung) bewiesen, der Fall darüber hinaus fällt unter F001. F002 und F003 sind LOW.
+Begründung: F001 bis F003 sind durch eigene Gegenproben im echten Browser (Chromium und WebKit) behoben; „Aktuell“ erscheint im Normalfall weiter und nie bei ladender oder gescheiterter neuer Version. Die Nebenwirkung von F002 (gesperrter Knopf nach „Aktualisieren“ im Hinweis) ist stimmig. Keine neuen Defekte, keine Regression im gezielten Lauf.
 
 ## Geprüfte Dateien
 
-- sha256:fc03eafc7db5f29823559c74903bbb73b004b0aeb09a12ce7b2ff3d31031bb3f  docs/umsetzung.md
+- sha256:e5776c90e07e0a006af7e306812042a5ba924c7e18a9c9a6539f0aeb7dc8509b  docs/umsetzung.md
 - sha256:8ed0fd900748ad60e96288e9caff8d1b4ed085b34a0aaacf7569d62928db5e4f  paula/texte_de.py
 - sha256:f60894a41bcbb7896dc345bbee2a2582d230c44e7c3d2fda4f2a0af63b4fac0a  paula/texte_en.py
 - sha256:c22d411420c8ee853542f6c558947befe00bc10cddc02585988ac312941e9587  paula/web/app.css
-- sha256:d178c631e519d964618e6c73979537dbacb0c897a6db991877bedc5c8ddaa123  paula/web/app.js
+- sha256:4ee8b6497647a277ba2ce5aadea48e8dcc12239e2f202bff4203adc48f9c2311  paula/web/app.js
 
 ## Prüfbasis
 
 - base: 01b3adae14e56553fcc98c91423ade1fda3c84c3
-- blob:69b7d53f98e9138ac35ac115b475b6e4a00e83d1  docs/umsetzung.md
+- blob:5e401ce7465ef08498976551b7f2a4dee1de995e  docs/umsetzung.md
 - blob:18990b2c51112234fc54898a4e139d6248230bb1  paula/texte_de.py
 - blob:aeecfe75f8113dfe9885842b19ebf4495b9ad593  paula/texte_en.py
 - blob:e21b128f02d5a83d55b43c10d6e878858841b14f  paula/web/app.css
-- blob:5b59c8571febbe40cea21275904005ab9943e978  paula/web/app.js
-- fp:4810e272465dc410fcedcc5a5ee601462fad6bcf4da0b131745b589f7d35593b  docs/umsetzung.md
+- blob:58faa510bde57d3af9611561e35f61891c168440  paula/web/app.js
+- fp:9a43285da8c587822a7b955f846cb96964d2eee053938c7f0392336fa4215e09  docs/umsetzung.md
 - fp:cdf0ab8b0088568164ea9b7577f017b41bb9d9a67e5344c595f88c62930640e4  paula/texte_de.py
 - fp:a74642490fad2469c8c4363a59d0068d54fdaf5fdfb0810dc245f69a1277dfb6  paula/texte_en.py
 - fp:c14a309eafac818cb9b51ad85c471ef56633176209f27891ff7a18b68884edcf  paula/web/app.css
-- fp:7a67ad11de82dc24e1875008217bf6e7ce973ca99884d651f81595dacb105836  paula/web/app.js
+- fp:8576acc52fcc12ca022669fc5d56593d7e1357232b15a2cd769ac99946878eb5  paula/web/app.js
 
 ## Geprüfte Dateien
 
-- sha256:fc03eafc7db5f29823559c74903bbb73b004b0aeb09a12ce7b2ff3d31031bb3f  docs/umsetzung.md
+- sha256:e5776c90e07e0a006af7e306812042a5ba924c7e18a9c9a6539f0aeb7dc8509b  docs/umsetzung.md
 - sha256:8ed0fd900748ad60e96288e9caff8d1b4ed085b34a0aaacf7569d62928db5e4f  paula/texte_de.py
 - sha256:f60894a41bcbb7896dc345bbee2a2582d230c44e7c3d2fda4f2a0af63b4fac0a  paula/texte_en.py
 - sha256:c22d411420c8ee853542f6c558947befe00bc10cddc02585988ac312941e9587  paula/web/app.css
-- sha256:d178c631e519d964618e6c73979537dbacb0c897a6db991877bedc5c8ddaa123  paula/web/app.js
+- sha256:4ee8b6497647a277ba2ce5aadea48e8dcc12239e2f202bff4203adc48f9c2311  paula/web/app.js
 
 ## Prüfbasis
 
 - base: 01b3adae14e56553fcc98c91423ade1fda3c84c3
-- blob:69b7d53f98e9138ac35ac115b475b6e4a00e83d1  docs/umsetzung.md
+- blob:5e401ce7465ef08498976551b7f2a4dee1de995e  docs/umsetzung.md
 - blob:18990b2c51112234fc54898a4e139d6248230bb1  paula/texte_de.py
 - blob:aeecfe75f8113dfe9885842b19ebf4495b9ad593  paula/texte_en.py
 - blob:e21b128f02d5a83d55b43c10d6e878858841b14f  paula/web/app.css
-- blob:5b59c8571febbe40cea21275904005ab9943e978  paula/web/app.js
-- fp:4810e272465dc410fcedcc5a5ee601462fad6bcf4da0b131745b589f7d35593b  docs/umsetzung.md
+- blob:58faa510bde57d3af9611561e35f61891c168440  paula/web/app.js
+- fp:9a43285da8c587822a7b955f846cb96964d2eee053938c7f0392336fa4215e09  docs/umsetzung.md
 - fp:cdf0ab8b0088568164ea9b7577f017b41bb9d9a67e5344c595f88c62930640e4  paula/texte_de.py
 - fp:a74642490fad2469c8c4363a59d0068d54fdaf5fdfb0810dc245f69a1277dfb6  paula/texte_en.py
 - fp:c14a309eafac818cb9b51ad85c471ef56633176209f27891ff7a18b68884edcf  paula/web/app.css
-- fp:7a67ad11de82dc24e1875008217bf6e7ce973ca99884d651f81595dacb105836  paula/web/app.js
-
-## Geprüfte Dateien
-
-- sha256:fc03eafc7db5f29823559c74903bbb73b004b0aeb09a12ce7b2ff3d31031bb3f  docs/umsetzung.md
-- sha256:8ed0fd900748ad60e96288e9caff8d1b4ed085b34a0aaacf7569d62928db5e4f  paula/texte_de.py
-- sha256:f60894a41bcbb7896dc345bbee2a2582d230c44e7c3d2fda4f2a0af63b4fac0a  paula/texte_en.py
-- sha256:c22d411420c8ee853542f6c558947befe00bc10cddc02585988ac312941e9587  paula/web/app.css
-- sha256:d178c631e519d964618e6c73979537dbacb0c897a6db991877bedc5c8ddaa123  paula/web/app.js
-
-## Prüfbasis
-
-- base: 01b3adae14e56553fcc98c91423ade1fda3c84c3
-- blob:69b7d53f98e9138ac35ac115b475b6e4a00e83d1  docs/umsetzung.md
-- blob:18990b2c51112234fc54898a4e139d6248230bb1  paula/texte_de.py
-- blob:aeecfe75f8113dfe9885842b19ebf4495b9ad593  paula/texte_en.py
-- blob:e21b128f02d5a83d55b43c10d6e878858841b14f  paula/web/app.css
-- blob:5b59c8571febbe40cea21275904005ab9943e978  paula/web/app.js
-- fp:4810e272465dc410fcedcc5a5ee601462fad6bcf4da0b131745b589f7d35593b  docs/umsetzung.md
-- fp:cdf0ab8b0088568164ea9b7577f017b41bb9d9a67e5344c595f88c62930640e4  paula/texte_de.py
-- fp:a74642490fad2469c8c4363a59d0068d54fdaf5fdfb0810dc245f69a1277dfb6  paula/texte_en.py
-- fp:c14a309eafac818cb9b51ad85c471ef56633176209f27891ff7a18b68884edcf  paula/web/app.css
-- fp:7a67ad11de82dc24e1875008217bf6e7ce973ca99884d651f81595dacb105836  paula/web/app.js
+- fp:8576acc52fcc12ca022669fc5d56593d7e1357232b15a2cd769ac99946878eb5  paula/web/app.js
