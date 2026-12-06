@@ -1,0 +1,60 @@
+<title>Aktualisieren in Einstellungen</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* VOICE work, ruhig
+   IDEA Entwurfsbogen: heute neben zwei Vorschlägen, je hell und dunkel
+   PICTURE die Bildschirmfotos der Einstellungen selbst
+   COLOUR Weiß bzw. Tannennacht, Tinte, Paulas Grün als einzige Farbe
+   TYPE Figtree für alles
+   LAYOUT Titel und Erklärung oben, darunter Spalten mit Bildpaaren; am Handy untereinander */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1513);--ink:light-dark(#17201c,#eef2ef);--muted:light-dark(#55615b,#a7b3ad);--line:light-dark(#dfe5e1,#2a3531);--gruen:light-dark(#1f6b56,#7fd1b6);--feld:light-dark(#eef4f1,#18211e)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(24px,3.5vw,48px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.in{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(28px,4vw,40px);line-height:1.08;letter-spacing:-.02em;margin:0 0 12px;font-weight:800}
+h2{font-size:20px;line-height:1.2;margin:0 0 4px;font-weight:700}
+p{margin:0 0 10px;max-width:68ch}
+.lead{font-size:17px}
+.note{color:var(--muted);font-size:14px}
+.reihe{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:28px 20px;margin-top:28px}
+.spalte{border-top:3px solid var(--line);padding-top:12px;display:flex;flex-direction:column}
+.spalte.emp{border-top-color:var(--gruen)}
+.marke{display:inline-block;background:var(--gruen);color:var(--bg);font-size:13px;font-weight:700;border-radius:99px;padding:1px 10px;margin-left:6px;vertical-align:2px}
+.spalte p{font-size:15px;flex:1}
+.paar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}
+.paar img{width:100%;height:auto;border-radius:14px;border:1px solid var(--line);display:block}
+.texte{background:var(--feld)}
+.texte dl{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr);gap:8px 24px;margin:14px 0 0}
+.texte dt{color:var(--muted);font-size:14px}
+.texte dd{margin:0}
+@media(max-width:1000px){.reihe{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.reihe{grid-template-columns:minmax(0,1fr)}.texte dl{grid-template-columns:minmax(0,1fr);gap:2px}.texte dd{margin-bottom:10px}}
+</style>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700;800&display=swap" rel="stylesheet">
+<div class="band"><div class="in">
+<h1>Selbst nach einer neuen Version sehen</h1>
+<p class="lead">Ganz unten in den Einstellungen steht heute nur, welche Version läuft. Künftig gibt es dort einen Knopf zum Nachsehen. Wartet eine neue Version, etwa weil man beim Hinweis „Später“ getippt hat, steht dort „Aktualisieren“.</p>
+<p class="note">Alle Daten sind erfunden. Jedes Bildpaar zeigt links hell, rechts dunkel.</p>
+<div class="reihe">
+ <div class="spalte"><h2>Heute</h2><p>Nur die Versionszeile, nichts zum Antippen.</p><div class="paar"><img src="heute-hell.png" alt="Heute, hell"><img src="heute-dunkel.png" alt="Heute, dunkel"></div></div>
+ <div class="spalte emp"><h2>A, in Ruhe<span class="marke">Empfehlung</span></h2><p>Unter der Versionszeile der Knopf „Auf Neueres prüfen“. Alles zur Version bleibt an einem Ort, wie bei Frieda.</p><div class="paar"><img src="a-ruhe-hell.png" alt="A in Ruhe, hell"><img src="a-ruhe-dunkel.png" alt="A in Ruhe, dunkel"></div></div>
+ <div class="spalte emp"><h2>A, nach dem Nachsehen</h2><p>Gibt es nichts Neues, steht dort „Aktuell: Es gibt keine neuere Version.“</p><div class="paar"><img src="a-aktuell-hell.png" alt="A aktuell, hell"><img src="a-aktuell-dunkel.png" alt="A aktuell, dunkel"></div></div>
+ <div class="spalte emp"><h2>A, Version wartet</h2><p>Der Knopf wird zu „Aktualisieren“, darüber der Name der neuen Version.</p><div class="paar"><img src="a-wartet-hell.png" alt="A wartet, hell"><img src="a-wartet-dunkel.png" alt="A wartet, dunkel"></div></div>
+ <div class="spalte"><h2>B, Version wartet</h2><p>Wie A, aber eine wartende Version steht als Kasten ganz oben in den Einstellungen, wie bei Kotoba. Fällt sofort auf, schiebt aber alles andere nach unten.</p><div class="paar"><img src="b-wartet-hell.png" alt="B wartet, hell"><img src="b-wartet-dunkel.png" alt="B wartet, dunkel"></div></div>
+</div>
+</div></div>
+<div class="band texte"><div class="in">
+<h2>Die Texte</h2>
+<dl>
+ <dt>Knopf</dt><dd>„Auf Neueres prüfen“</dd>
+ <dt>Während des Nachsehens</dt><dd>„Prüfe …“, bei einem Fund „Neue Version wird geladen …“</dd>
+ <dt>Nichts Neues</dt><dd>„Aktuell: Es gibt keine neuere Version.“</dd>
+ <dt>Version wartet</dt><dd>„Neue Version verfügbar: Lamm-Lampe“ und der Knopf „Aktualisieren“</dd>
+ <dt>Ohne Netz</dt><dd>„Ohne Netz nicht prüfbar.“</dd>
+ <dt>Störung</dt><dd>„Gerade nicht prüfbar. Bitte später noch einmal.“</dd>
+ <dt>Unverändert</dt><dd>Der Hinweis unten auf dem Plan („Neue Version verfügbar“, „Später“, „Aktualisieren“) bleibt, wie er ist.</dd>
+</dl>
+</div></div>
