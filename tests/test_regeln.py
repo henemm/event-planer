@@ -55,3 +55,22 @@ def test_einstellungen_aus_der_umgebung():
     e = laden({"PAULA_PORT": "9000", "PAULA_ADRESSE": "https://paula.example/", "PAULA_BETREIBER_SCHLUESSEL": "geheim"})
     assert (e.port, e.adresse, e.betreiber_schluessel) == (9000, "https://paula.example", "geheim")
     assert laden({}).betreiber_schluessel == ""
+
+
+# ---- Emoji: leer oder genau eines (Nachtrag 11) --------------------------------------------------------------------
+
+EMOJI_GUT = ("", "🦒", "🏔️", "❤️", "👍🏽", "👨‍👩‍👧‍👦", "🇦🇹", "1️⃣", "🏴󠁧󠁢󠁳󠁣󠁴󠁿")
+EMOJI_SCHLECHT = ("x", "ab", "1", "🎉🎉", "🎉x", "x🎉", "🇦🇹🇩🇪", "❤️❤️")
+
+
+def test_emoji_genau_eines():
+    # GIVEN die Regel für `emoji` / WHEN ein Wert gesetzt wird / THEN gilt: leer oder genau ein sichtbares Zeichen.
+    for gut in EMOJI_GUT:
+        assert regeln.emoji_lesen(gut) == gut, gut
+    assert regeln.emoji_lesen(None) == ""
+    for schlecht in (*EMOJI_SCHLECHT, 7):
+        with pytest.raises(Fehler) as fehler:
+            regeln.emoji_lesen(schlecht)
+        assert fehler.value.code == "emoji", schlecht
+    assert texte.text("de", "fehler.emoji") == "Bitte genau ein Emoji eingeben, keinen Text."
+    assert texte.text("en", "fehler.emoji") != texte.text("de", "fehler.emoji")

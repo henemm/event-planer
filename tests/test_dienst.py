@@ -292,3 +292,40 @@ async def test_oeffentlicher_schluessel_fuer_mitteilungen(dienst, aiohttp_client
     geheim = push.schluessel_erzeugen()
     mit = await aiohttp_client(app_bauen(Einstellungen(daten=":memory:", push_schluessel=geheim, push_kontakt="mailto:paula@example.org"), planer))
     assert await (await mit.get("/api/push")).json() == {"schluessel": push.oeffentlich(geheim)}
+
+
+# ---- Emoji: leer oder genau eines (Nachtrag 11) --------------------------------------------------------------------
+
+async def test_emoji_wird_geprueft(fest, planer):
+    from paula import texte
+    from test_regeln import EMOJI_GUT, EMOJI_SCHLECHT
+
+    dienst, pfad, stand = fest
+    meldung = texte.text("de", "fehler.emoji")
+    art = stand["arten"][0]["id"]
+    # GIVEN ein Event / WHEN ein Eintrag oder eine Art ein regelgerechtes Emoji bekommt / THEN wird es gespeichert.
+    for gut in EMOJI_GUT:
+        neu = await dienst.post(pfad + "/eintraege", json={"titel": "Kaffee", "tag": "2026-12-24", "emoji": gut})
+        assert neu.status == 201 and (await neu.json())["eintrag"]["emoji"] == gut, gut
+        geaendert = await dienst.patch(f"{pfad}/arten/{art}", json={"emoji": gut})
+        assert geaendert.status == 200 and (await geaendert.json())["art"]["emoji"] == gut, gut
+    eintrag = (await neu.json())["eintrag"]["id"]
+    # WHEN Text, mehrere Emojis oder Emoji mit Text kommen / THEN lehnt der Dienst mit der Meldung aus dem Katalog ab.
+    for schlecht in EMOJI_SCHLECHT:
+        for antwort in (
+            await dienst.post(pfad + "/eintraege", json={"titel": "Kaffee", "tag": "2026-12-24", "emoji": schlecht}),
+            await dienst.patch(f"{pfad}/eintraege/{eintrag}", json={"emoji": schlecht}),
+            await dienst.post(pfad + "/arten", json={"bezeichnung": "Deko " + schlecht, "emoji": schlecht}),
+            await dienst.patch(f"{pfad}/arten/{art}", json={"emoji": schlecht}),
+        ):
+            assert antwort.status == 400, schlecht
+            assert (await antwort.json()) == {"fehler": "emoji", "meldung": meldung}, schlecht
+    # GIVEN ein alter Wert, der der Regel nicht genügt / WHEN anderes geändert wird (die App schickt das Emoji
+    # unverändert mit) / THEN bleibt er erhalten.
+    planer.db.execute("UPDATE eintraege SET emoji = 'ok' WHERE id = ?", (eintrag,))
+    planer.db.execute("UPDATE arten SET emoji = 'ab' WHERE id = ?", (art,))
+    for daten in ({"titel": "Tee"}, {"titel": "Tee mit Milch", "emoji": "ok"}):
+        antwort = await dienst.patch(f"{pfad}/eintraege/{eintrag}", json=daten)
+        assert antwort.status == 200 and (await antwort.json())["eintrag"]["emoji"] == "ok", daten
+    antwort = await dienst.patch(f"{pfad}/arten/{art}", json={"bezeichnung": "Programmpunkt", "emoji": "ab"})
+    assert antwort.status == 200 and (await antwort.json())["art"]["emoji"] == "ab"

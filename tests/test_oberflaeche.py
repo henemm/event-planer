@@ -937,14 +937,9 @@ async def test_titel_und_zeitraum_aendert_nur_wer_angelegt_hat(buehne):
     await seite.click("#evOhne")
     await warte_bis(lambda: not planer.event_lesen(neu["id"])["hat_email"])
     await expect(seite.locator("#evOhne")).to_have_count(0)
-    # Löschen: erst der zweite Tipp; danach geht es zu einem anderen Event, das das Gerät kennt (hier: keines).
-    await seite.click("#evWeg")
-    await expect(seite.locator("#evWeg")).to_have_text("Wirklich löschen? Alle Einträge verschwinden, für alle.")
-    assert len(planer.events()) == 2
-    await seite.click("#evWeg")
-    await warte_bis(lambda: len(planer.events()) == 1)
-    await expect(seite.locator("#hinweis")).to_have_text("Das gibt es nicht (mehr).")
-    assert await seite.evaluate("localStorage.getItem('paula.events')") == "[]"
+    # Gelöscht wird nicht mehr hier, sondern auf der eigenen Seite „Event löschen“ (siehe unten, Nachtrag 10).
+    await expect(seite.locator("#ev-t")).to_be_visible()
+    await expect(seite.locator("#evWeg")).to_have_count(0)
 
 
 # ---- Ohne Netz, installierbar, Erinnerungen (Paket 6) --------------------------------------------------------------
@@ -1150,3 +1145,753 @@ async def test_betreiber_seite(ohne_event):
     await expect(seite.get_by_label("Admin-Schlüssel")).to_be_visible()
     await kein_seitliches_rollen(seite)
     assert not seite.fehler
+
+
+# ---- Befunde der Live-Prüfung (Issue #8) ---------------------------------------------------------------------------
+# Je Befund eine Prüfung; die Nummern (AC-…) stehen in docs/specs/bugfix/befunde-live-pruefung.md.
+
+GROSS, KLEIN = (1440, 900), (375, 812)
+LANGER_TITEL = "Großes Familientreffen zum achtzigsten Geburtstag von Tante Greta am See"
+# Trifft ein Tipp 21 px neben der Mitte (links, rechts, oben, unten) noch dieses Element? Dann ist es 44 × 44 px groß
+# zu treffen, auch wenn es kleiner aussieht; verdeckt etwas die Fläche, zählt das nicht.
+TIPP = """el => { const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+  return [[-21, 0], [21, 0], [0, -21], [0, 21]].every(([dx, dy]) => { const t = document.elementFromPoint(x + dx, y + dy); return !!t && el.contains(t); }); }"""
+NEUE_EMOJIS = ["🎈", "🎆", "🍰", "🍕", "🍝", "🥘", "🍷", "🍺", "🧃", "🧊", "🔥", "🏕️", "🏖️", "🏔️", "🚲", "✈️", "🚌", "🧳", "🛏️", "🧺",
+               "🐕", "👶", "💶", "📞"]
+ALTE_EMOJIS = ["🎄", "🎁", "⭐", "🕯️", "🎉", "🎂", "🥂", "🍽️", "🍗", "🥗", "🥐", "🍪", "☕", "🛒", "🧹", "🚗", "🚆", "🚶", "🎲", "🎵",
+               "📷", "🏠", "❤️", "❗"]
+EMOJI_FALSCH = "Bitte genau ein Emoji eingeben, keinen Text."
+
+
+@pytest.fixture
+async def haus(aiohttp_server, planer, browser):
+    """Dienst ohne Events: `neu` legt ein erfundenes Event an, `oeffnen` zeigt es einer Person."""
+    server = await aiohttp_server(app_bauen(Einstellungen(daten=":memory:"), planer))
+
+    def neu(erster, letzter, titel="Sommerlager am See", personen=("Ida", "Karl")):
+        return planer.event_anlegen({"titel": titel, "erster_tag": erster, "letzter_tag": letzter, "personen": list(personen)})
+
+    async def oeffnen(event, groesse=GROSS, person="Ida", heute="2026-12-24", dunkel=False, merk=None, womit=None):
+        s = event["schluessel"]
+        ich = next((p["id"] for p in planer.personen(event["id"]) if p["name"] == person), None)
+        kontext = await (womit or browser).new_context(
+            viewport={"width": groesse[0], "height": groesse[1]}, locale="de-DE", timezone_id="Europe/Berlin",
+            color_scheme="dark" if dunkel else "light")
+        if ich:
+            gemerkt = json.dumps({"ich": ich, **(merk or {})})
+            await kontext.add_init_script(f"if(!localStorage.getItem('paula.{s}'))localStorage.setItem('paula.{s}', '{gemerkt}')")
+        seite = await kontext.new_page()
+        await seite.clock.set_fixed_time(heute + "T10:00:00")
+        seite.fehler = []
+        seite.on("pageerror", lambda f: seite.fehler.append(str(f)))
+        await seite.goto(f"http://{server.host}:{server.port}/e/{s}")
+        await expect(seite.locator("#board .col").first).to_be_attached()
+        return seite
+
+    return {"neu": neu, "oeffnen": oeffnen, "planer": planer}
+
+
+async def ruhig(seite, wahl="#board"):
+    """Wartet, bis die Reihe nicht mehr rollt, und nennt ihre Stellung."""
+    return await seite.evaluate("""async wahl => { const b = document.querySelector(wahl); let alt = -1, gleich = 0;
+      while (gleich < 4) { await new Promise(r => setTimeout(r, 60)); gleich = b.scrollLeft === alt ? gleich + 1 : 0; alt = b.scrollLeft; }
+      return alt; }""", wahl)
+
+
+def blaettern(seite):
+    kopf = seite.locator("header.top")
+    return [kopf.get_by_role("button", name=name, exact=True) for name in ("Zurück", "Heute", "Weiter")]
+
+
+async def formular(seite, titel=None):
+    """Öffnet „Eintrag bearbeiten“ für einen Eintrag oder, ohne Titel, einen neuen Eintrag in „Möglichst bald“."""
+    await expect(seite.locator(".card:visible").first).to_be_visible()  # der Plan ist geladen
+    if titel:
+        await seite.locator(".card:visible", has_text=titel).first.locator(".cb").click()
+        await seite.click("#vEdit")
+    else:
+        await seite.evaluate("document.querySelector('#fab').click()")  # am Desktop ist das Plus verborgen
+        await seite.select_option("#e-tag", "bald")
+    await expect(seite.locator("#e-t")).to_be_visible()
+
+
+async def neu_geladen(seite):
+    """Lässt die App jetzt beim Dienst nachfragen und wartet die Antwort ab."""
+    async with seite.expect_response(lambda a: "/api/e/" in a.url and a.request.method == "GET"):
+        await seite.evaluate("dispatchEvent(new Event('online'))")
+    await seite.wait_for_timeout(150)
+
+
+async def axe(seite, regel):
+    from axe_playwright_python.async_playwright import Axe
+
+    ergebnis = await Axe().run(seite, options={"runOnly": {"type": "rule", "values": [regel]}})
+    return [(n["target"], n.get("failureSummary", "")[:160]) for v in ergebnis.response["violations"] for n in v["nodes"]]
+
+
+# ---- Zeitraum: seitlich blättern (Befund 1/2) ----------------------------------------------------------------------
+
+@pytest.mark.parametrize("groesse", [HANDY, TABLET, GROSS])
+async def test_zeitraum_spalten_mindestens_240px_auf_allen_breiten(haus, groesse):
+    # GIVEN ein Event mit 16 Tagen und eines mit 7 Tagen samt vergangenen / WHEN geöffnet in 390, 820, 1440 px
+    for event, spalten in ((haus["neu"]("2026-12-24", "2027-01-08"), 17), (haus["neu"]("2026-12-21", "2026-12-27"), 8)):
+        seite = await haus["oeffnen"](event, groesse, merk={"ohneVergangene": False})
+        await seite.click("#vSpan")
+        await expect(seite.locator("#board .col")).to_have_count(spalten)
+        # THEN ist jede Tagesspalte mindestens 240 px breit, die Reihe rollt seitlich und jede Spalte rastet ein.
+        mass = await seite.evaluate("""() => { const b = document.querySelector('#board'), s = getComputedStyle(b);
+          return { breiten: [...b.querySelectorAll('.col')].map(c => c.getBoundingClientRect().width), rollt: b.scrollWidth > b.clientWidth + 1,
+            rast: s.scrollSnapType, quer: s.overflowX, spalte: [...b.querySelectorAll('.col')].map(c => getComputedStyle(c).scrollSnapAlign) }; }""")
+        assert min(mass["breiten"]) >= 240, mass["breiten"]
+        assert mass["rollt"] and mass["quer"] in ("auto", "scroll") and mass["rast"].startswith("x"), mass
+        assert set(mass["spalte"]) == {"start"}
+        await kein_seitliches_rollen(seite)
+        assert not seite.fehler
+
+
+async def test_zeitraum_knoepfe_nur_bei_ueberlauf_und_ab_640px(haus):
+    lang, kurz = haus["neu"]("2026-12-24", "2027-01-08"), haus["neu"]("2026-12-24", "2026-12-25", titel="Kurzbesuch")
+    # GIVEN ein überlaufendes Event ab 640 px / THEN stehen in der Kopfzeile „‹“, „Heute“, „›“, je 44 px hoch.
+    for groesse in (TABLET, GROSS):
+        seite = await haus["oeffnen"](lang, groesse)
+        await seite.click("#vSpan")
+        for knopf, text in zip(blaettern(seite), ("‹", "Heute", "›")):
+            await expect(knopf).to_be_visible()
+            await expect(knopf).to_have_text(text)
+            assert (await knopf.bounding_box())["height"] >= 44
+        await kein_seitliches_rollen(seite)
+        # In der Tag-Ansicht gibt es nichts zu blättern.
+        await seite.click("#vDay")
+        for knopf in blaettern(seite):
+            await expect(knopf).to_be_hidden()
+    # GIVEN ein kurzes Event oder eine Breite unter 640 px / THEN sind sie nicht zu sehen.
+    for event, groesse in ((kurz, GROSS), (kurz, TABLET), (lang, HANDY)):
+        seite = await haus["oeffnen"](event, groesse)
+        await seite.click("#vSpan")
+        await expect(seite.locator("#board .col").first).to_be_visible()
+        for knopf in blaettern(seite):
+            await expect(knopf).to_be_hidden()
+
+
+async def test_zeitraum_pfeile_blaettern_und_heute_steht_vorn(haus):
+    seite = await haus["oeffnen"](haus["neu"]("2026-12-22", "2027-01-06"), GROSS, merk={"ohneVergangene": False})
+    zurueck, heute, weiter = blaettern(seite)
+    abstand = "(() => { const b = document.querySelector('#board'); return b.querySelector('.col.today').getBoundingClientRect().left - b.getBoundingClientRect().left; })()"
+    # THEN steht beim Öffnen „Heute“ vorn, obwohl davor „Möglichst bald“ und zwei vergangene Tage liegen.
+    start = await ruhig(seite)
+    assert start > 0 and abs(await seite.evaluate(abstand)) <= 3
+    sichtbar = await seite.evaluate("document.querySelector('#board').clientWidth")
+    spalte_breit = await seite.evaluate("document.querySelector('#board .col').offsetWidth") + 10
+    # WHEN „›“ gedrückt wird / THEN rückt die Reihe um 80 % der sichtbaren Breite weiter (Einrasten: höchstens eine Spalte).
+    await weiter.click()
+    vorn = await ruhig(seite)
+    assert abs((vorn - start) - 0.8 * sichtbar) <= spalte_breit, (start, vorn, sichtbar)
+    await zurueck.click()
+    assert abs(await ruhig(seite) - start) <= spalte_breit
+    # WHEN „Heute“ gedrückt wird / THEN steht die heutige Spalte wieder am linken Rand.
+    await weiter.click()
+    await ruhig(seite)
+    await weiter.click()
+    assert await ruhig(seite) > vorn
+    await heute.click()
+    await ruhig(seite)
+    assert abs(await seite.evaluate(abstand)) <= 3
+    assert not seite.fehler
+
+
+async def test_zeitraum_kurzes_event_teilt_die_breite(haus):
+    seite = await haus["oeffnen"](haus["neu"]("2026-12-24", "2026-12-26", titel="Kurzbesuch"), GROSS)
+    mass = await seite.evaluate("""() => { const b = document.querySelector('#board'), r = b.getBoundingClientRect();
+      const c = [...b.querySelectorAll('.col')].map(x => x.getBoundingClientRect());
+      return { rollt: b.scrollWidth > b.clientWidth, breiten: c.map(x => Math.round(x.width)), links: c[0].left - r.left, rechts: r.right - c.at(-1).right }; }""")
+    assert not mass["rollt"] and len(set(mass["breiten"])) == 1 and mass["breiten"][0] > 300, mass
+    assert abs(mass["links"]) <= 1 and abs(mass["rechts"]) <= 1, mass
+
+
+# ---- Felder am iPhone (Befund 3, 4, 5, 13) -------------------------------------------------------------------------
+
+def test_datum_und_uhrzeitfelder_regeln_in_der_gestaltung():
+    # Die Ursache auf iOS: eigenes Aussehen und eigene Mindestbreite der Felder. Die Regel schaltet beides ab.
+    from paula.dienst import WEB
+
+    css = re.sub(r"/\*.*?\*/", "", (WEB / "app.css").read_text(encoding="utf-8"), flags=re.DOTALL)
+    regel = re.search(r"input\[type=date\],\s*input\[type=time\]\s*\{([^}]*)\}", css)
+    assert regel, "Regel für input[type=date],input[type=time] fehlt"
+    for teil in ("-webkit-appearance:none", "appearance:none", "box-sizing:border-box", "min-width:0", "max-width:100%"):
+        assert teil in regel.group(1).replace(" ", ""), teil
+
+
+async def test_datum_und_uhrzeitfelder_regeln_und_breite(buehne):
+    seite = await buehne["oeffnen"](HANDY)
+    await formular(seite, "Bescherung")
+    mass = await seite.evaluate("""() => { const m = s => document.querySelector(s).getBoundingClientRect(), u = document.querySelector('#e-uhr');
+      const c = getComputedStyle(u), spalte = u.parentElement.getBoundingClientRect();
+      return { uhr: m('#e-uhr'), dauer: m('#e-dauer'), spalte, aussehen: c.appearance, kasten: c.boxSizing }; }""")
+    # THEN hat die Uhrzeit kein Systemaussehen, ist so hoch wie die Felder daneben und überlappt „Dauer“ nicht.
+    assert mass["aussehen"] == "none" and mass["kasten"] == "border-box"
+    assert mass["uhr"]["height"] >= 44 and abs(mass["uhr"]["height"] - mass["dauer"]["height"]) <= 1, mass
+    assert mass["uhr"]["right"] <= mass["dauer"]["left"] or mass["uhr"]["bottom"] <= mass["dauer"]["top"], mass
+    assert mass["uhr"]["width"] <= mass["spalte"]["width"] + 0.5
+    await kein_seitliches_rollen(seite)
+
+
+IN_DER_SPALTE = """el => { const r = el.getBoundingClientRect(), p = el.parentElement.getBoundingClientRect(), c = getComputedStyle(el);
+  return c.appearance === 'none' && c.boxSizing === 'border-box' && r.width <= p.width + 0.5 && r.left >= p.left - 0.5 && r.right <= p.right + 0.5 && r.height >= 44; }"""
+
+
+async def test_datumsfelder_nicht_breiter_als_eltern(buehne, ohne_event):
+    seite = await buehne["oeffnen"](HANDY)
+    # GIVEN „Spätestens bis“ im Formular und die Tage eines neuen Events / THEN ist keines breiter als sein Platz.
+    await formular(seite)
+    await seite.fill("#e-frist", "2026-12-25")
+    assert await seite.locator("#e-frist").evaluate(IN_DER_SPALTE)
+    await seite.click("#abbruch")
+    await seite.click("#meBtn")
+    await seite.click("#dlg [data-seite=neu]")
+    await seite.fill("#ev-a", "2027-06-12")
+    for feld in ("#ev-a", "#ev-b"):
+        assert await seite.locator(feld).evaluate(IN_DER_SPALTE), feld
+    await kein_seitliches_rollen(seite)
+    # GIVEN die Admin-Seite / THEN gilt dasselbe für „Erster Tag“ und „Letzter Tag“.
+    admin = await ohne_event["oeffnen"]("/admin")
+    await admin.get_by_label("Admin-Schlüssel").fill("betreiber-geheim")
+    await admin.get_by_role("button", name="Anmelden").click()
+    await admin.get_by_text("Neues Event").click()
+    for name in ("Erster Tag", "Letzter Tag"):
+        await admin.get_by_label(name).fill("2027-06-12")
+        assert await admin.get_by_label(name).evaluate(IN_DER_SPALTE), name
+    await kein_seitliches_rollen(admin)
+
+
+async def test_eingabefelder_mindestens_16px(buehne, ohne_event):
+    kleinste = "Math.min(...[...document.querySelectorAll('input:not([type=checkbox]):not([type=radio]),select,textarea')].map(f => parseFloat(getComputedStyle(f).fontSize)))"
+
+    async def pruefen(seite, *felder):
+        for feld in felder:
+            await expect(seite.locator(feld).first).to_be_attached()
+        assert await seite.evaluate(kleinste) >= 16, felder
+
+    # GIVEN alle Eingabefelder am Handy / THEN ist ihre Schrift mindestens 16 px groß (sonst zoomt iOS-Safari hinein).
+    erste = await buehne["oeffnen"](HANDY, person=None)
+    await pruefen(erste, "#neuName", ".quick")
+    seite = await buehne["oeffnen"](HANDY)
+    await formular(seite, "Bescherung")
+    await pruefen(seite, "#e-t", "#e-tag", "#e-uhr", "#e-dauer", "#e-ort", "#e-notiz", "#e-punkt", "#e-frist")
+    await seite.click("#abbruch")
+    await seite.locator("#dlg [data-zu]").first.click()
+    for punkt, feld in (("Arten", "#neuText"), ("Personen", "#neuText"), ("Zusatzfelder", "#neuText"), ("Titel und Zeitraum", "#link")):
+        await menue(seite, punkt)
+        await pruefen(seite, feld)
+        await seite.locator("#dlg [data-zu]").first.click()
+    await seite.click("#meBtn")
+    await seite.click("#dlg [data-seite=neu]")
+    await pruefen(seite, "#ev-t", "#ev-a", "#ev-m")
+    link = await ohne_event["oeffnen"]("/link")
+    await expect(link.get_by_label("E-Mail-Adresse")).to_be_visible()
+    assert await link.evaluate(kleinste) >= 16
+
+
+async def test_e_tag_volle_breite_am_kleinen_handy(buehne):
+    lage = """() => { const r = s => document.querySelector(s).getBoundingClientRect(), tag = document.querySelector('#e-tag');
+      return { tag: r('#e-tag'), spalte: tag.closest('.fld').getBoundingClientRect(), zeile: tag.closest('.row').getBoundingClientRect(), frist: r('#fristF') }; }"""
+    # GIVEN 375 px Breite / THEN steht das Tag-Feld allein in seiner Zeile und füllt sie; die Frist steht darunter.
+    seite = await buehne["oeffnen"](KLEIN)
+    await formular(seite)
+    m = await seite.evaluate(lage)
+    assert abs(m["spalte"]["width"] - m["zeile"]["width"]) <= 1 and abs(m["tag"]["width"] - m["zeile"]["width"]) <= 1, m
+    assert m["frist"]["top"] >= m["spalte"]["bottom"], m
+    await kein_seitliches_rollen(seite)
+    # GIVEN Tablet-Breite / THEN stehen beide wie bisher nebeneinander.
+    seite = await buehne["oeffnen"](TABLET)
+    await formular(seite)
+    m = await seite.evaluate(lage)
+    assert abs(m["frist"]["top"] - m["spalte"]["top"]) <= 1 and m["frist"]["left"] >= m["spalte"]["right"], m
+
+
+# ---- Haken und Tipp-Sperre (Befund 6) ------------------------------------------------------------------------------
+
+async def test_haken_tipp_geht_bei_antwort_dazwischen_nicht_verloren(buehne):
+    seite = await buehne["oeffnen"](DESKTOP)
+    heute = spalte(seite, buehne["heute"])
+    karte = heute.locator(".card", has_text="Tisch decken")
+    await karte.evaluate("k => { k.dataset.marke = 'dieselbe'; }")
+    mitte = await karte.locator(".chk").bounding_box()
+    # GIVEN der Haken ist gedrückt / WHEN dazwischen eine Antwort des Dienstes mit einer Änderung eintrifft
+    await seite.mouse.move(mitte["x"] + mitte["width"] / 2, mitte["y"] + mitte["height"] / 2)
+    await seite.mouse.down()
+    buehne["planer"].eintrag_aendern(buehne["nr"], eintrag(buehne, "Bescherung")["id"], {"titel": "Bescherung am Baum"})
+    await neu_geladen(seite)
+    await expect(karte).to_have_attribute("data-marke", "dieselbe")  # die Karte unter dem Finger wurde nicht ausgetauscht
+    await expect(heute.locator(".card", has_text="Bescherung am Baum")).to_have_count(0)
+    # WHEN losgelassen wird / THEN ist der Haken gesetzt und bleibt es; das Neuzeichnen wird nachgeholt.
+    await seite.mouse.up()
+    await expect(heute.locator(".card", has_text="Tisch decken")).to_have_class(re.compile(r"\bdone\b"))
+    await warte_bis(lambda: eintrag(buehne, "Tisch decken")["erledigt"] is True)
+    await expect(heute.locator(".card", has_text="Bescherung am Baum")).to_be_visible()
+    await neu_geladen(seite)
+    await expect(heute.locator(".card", has_text="Tisch decken")).to_have_class(re.compile(r"\bdone\b"))
+    await expect(seite.locator("#dlg")).to_be_hidden()
+    assert not seite.fehler
+
+
+NOTAUSSTIEG = {
+    "pointercancel": "document.querySelector('#board .card').dispatchEvent(new PointerEvent('pointercancel', { bubbles: true }))",
+    "contextmenu": "document.querySelector('#board .card').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))",
+    "blur": "dispatchEvent(new Event('blur'))",
+    "visibilitychange": "document.dispatchEvent(new Event('visibilitychange'))",
+    "drei_sekunden": None,
+}
+
+
+@pytest.mark.parametrize("ausloeser", list(NOTAUSSTIEG))
+async def test_tipp_sperre_loest_sich_bei_notausstieg(buehne, ausloeser):
+    seite = await buehne["oeffnen"](DESKTOP)
+    heute = spalte(seite, buehne["heute"])
+    await expect(heute.locator(".card").first).to_be_visible()
+    # GIVEN ein Tipp, dessen Loslassen nie ankommt: Der Plan zeichnet so lange nicht neu.
+    await seite.evaluate("document.querySelector('#board .card').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))")
+    buehne["planer"].eintrag_aendern(buehne["nr"], eintrag(buehne, "Bescherung")["id"], {"titel": "Bescherung am Baum"})
+    await neu_geladen(seite)
+    await expect(heute.locator(".card", has_text="Bescherung am Baum")).to_have_count(0)
+    # WHEN der Notausstieg eintritt (oder 3 s vergehen) / THEN ist die Sperre gelöst und der Plan zeichnet wieder.
+    if NOTAUSSTIEG[ausloeser]:
+        await seite.evaluate(NOTAUSSTIEG[ausloeser])
+    await expect(heute.locator(".card", has_text="Bescherung am Baum")).to_be_visible(timeout=3600 if not NOTAUSSTIEG[ausloeser] else 1500)
+    assert not seite.fehler
+
+
+async def test_veraltete_antwort_nimmt_haken_nicht_zurueck(buehne):
+    seite = await buehne["oeffnen"](DESKTOP)
+    karte = spalte(seite, buehne["heute"]).locator(".card", has_text="Tisch decken")
+    await expect(karte).to_be_visible()
+    veraltet = json.dumps(buehne["planer"].stand(buehne["nr"]))  # der Plan vor dem Haken
+    await karte.locator(".chk").click()
+    await warte_bis(lambda: eintrag(buehne, "Tisch decken")["erledigt"] is True)
+    await expect(karte).to_have_class(re.compile(r"\bdone\b"))
+    await seite.wait_for_timeout(300)
+    # WHEN danach eine Antwort mit älterem Stand eintrifft (vor dem Haken losgeschickt) / THEN wird sie verworfen.
+    await seite.route(re.compile(r"/api/e/[^/]+\?seit="), lambda weg: weg.fulfill(status=200, content_type="application/json", body=veraltet))
+    await neu_geladen(seite)
+    await neu_geladen(seite)
+    await expect(karte).to_have_class(re.compile(r"\bdone\b"))
+    await expect(karte.locator(".chk")).to_have_attribute("aria-pressed", "true")
+
+
+# ---- Kontrast, Karte, Tippflächen, Schrift (Befund 7 bis 12) -------------------------------------------------------
+
+@pytest.mark.parametrize("dunkel", [False, True])
+async def test_kontrast_hell_und_dunkel_mit_axe(buehne, dunkel):
+    seite = await buehne["oeffnen"](DESKTOP, dunkel=dunkel)
+    await seite.locator("#board .stub").click()  # vergangene Tage zeigen
+    vergangen = seite.locator("#board .col.past").first
+    await expect(vergangen.locator(".card.done").first).to_be_visible()
+    await expect(seite.locator("#board .duehint").first).to_be_visible()
+    # WHEN axe den Kontrast prüft (Zeitraum, dann Tag) / THEN gibt es keinen Verstoß.
+    assert await axe(seite, "color-contrast") == []
+    # THEN dämpft die vergangene Spalte den Hintergrund, nicht den Text.
+    assert await vergangen.evaluate("s => getComputedStyle(s).opacity") == "1"
+    await seite.click("#vDay")
+    await expect(seite.locator("#pager .grp").first).to_be_visible()
+    assert await axe(seite, "color-contrast") == []
+    await seite.locator("#strip [data-tag]").nth(1).click()  # ein vergangener Tag in der Tag-Ansicht
+    await ruhig(seite, "#pager")
+    assert await axe(seite, "color-contrast") == []
+
+
+async def test_karte_zwei_knoepfe_ohne_verschachtelung_mit_axe(buehne):
+    seite = await buehne["oeffnen"](DESKTOP)
+    await expect(seite.locator("#board .card").first).to_be_visible()
+    assert await axe(seite, "nested-interactive") == []
+    # THEN hat jede Karte genau zwei Knöpfe (Haken, Inhalt) und sonst nichts zum Bedienen; der Name des zweiten
+    # enthält, was sichtbar dasteht (WCAG 2.5.3).
+    karten = await seite.evaluate("""() => [...document.querySelectorAll('#board .card')].map(k => ({
+      knoepfe: [...k.querySelectorAll('button,a,input,select,[role=button],[tabindex]')].map(b => b.className),
+      rolle: k.getAttribute('role'), tab: k.getAttribute('tabindex'),
+      name: k.querySelector('.cb').getAttribute('aria-label') ?? k.querySelector('.cb').innerText, titel: k.querySelector('.ct').innerText.trim() }))""")
+    assert len(karten) > 10
+    for k in karten:
+        assert k["knoepfe"] == ["chk", "cb"] and k["rolle"] is None and k["tab"] is None, k
+        assert k["titel"] in k["name"], k
+    karte = spalte(seite, buehne["heute"]).locator(".card", has_text="Tisch decken")
+    await expect(karte.get_by_role("button", name="Tisch decken erledigt")).to_have_attribute("aria-pressed", "false")
+    # Mit der Tastatur: Enter auf dem Inhalt öffnet den Eintrag.
+    await karte.locator(".cb").press("Enter")
+    await expect(seite.locator("#dlg .vt")).to_contain_text("Tisch decken")
+
+
+@pytest.fixture
+async def firefox():
+    async with async_playwright() as p:
+        b = await p.firefox.launch()
+        yield b
+        await b.close()
+
+
+async def test_karte_ziehen_in_firefox(haus, firefox):
+    planer, event = haus["planer"], haus["neu"]("2026-12-24", "2026-12-26", titel="Kurzbesuch")
+    ida = planer.personen(event["id"])[0]["id"]
+    planer.eintrag_anlegen(event["id"], {"titel": "Tisch decken", "tag": "2026-12-24", "zustaendig": [ida]})
+    seite = await haus["oeffnen"](event, GROSS, womit=firefox)
+    heute, morgen = spalte(seite, "2026-12-24"), spalte(seite, "2026-12-25")
+    karte = heute.locator(".card", has_text="Tisch decken")
+    await expect(karte).to_have_attribute("draggable", "true")
+    # WHEN die Karte am Inhalt (unter dem Titel) gegriffen und auf den nächsten Tag gezogen wird / THEN liegt sie dort.
+    await karte.locator(".cf").drag_to(morgen.locator(".ch"))
+    await expect(morgen.locator(".card", has_text="Tisch decken")).to_be_visible()
+    await warte_bis(lambda: planer.eintraege(event["id"])[0]["tag"] == "2026-12-25")
+    await expect(seite.locator("#dlg")).to_be_hidden()  # Ziehen öffnet die Karte nicht
+    # Ein Klick auf dieselbe Stelle öffnet sie weiterhin.
+    await morgen.locator(".card .cf").click()
+    await expect(seite.locator("#dlg .vt")).to_contain_text("Tisch decken")
+    assert not seite.fehler
+
+
+@pytest.mark.parametrize("groesse", [HANDY, DESKTOP])
+async def test_tippziele_mindestens_44px(buehne, groesse):
+    seite = await buehne["oeffnen"](groesse)
+    await expect(seite.locator(".card:visible").first).to_be_visible()
+    offen, erledigt = seite.locator(".card:visible:not(.done) .chk").first, seite.locator(".card.done:visible .chk").first
+    for name, ziel in (("#fBtn", seite.locator("#fBtn")), ("#meBtn", seite.locator("#meBtn")), ("#vSpan", seite.locator("#vSpan")),
+                       ("#vDay", seite.locator("#vDay")), (".chk", offen), (".done .chk", erledigt)):
+        await ziel.scroll_into_view_if_needed()
+        assert await ziel.evaluate(TIPP), name
+    await seite.click("#fBtn")
+    assert await seite.locator("#dlg .x").evaluate(TIPP), ".x"
+    await seite.locator("#dlg .x").click()
+    await seite.locator(".card:visible:not(.done) .cb").first.click()
+    for name in ("#dlg .x", "#vDone"):
+        assert await seite.locator(name).evaluate(TIPP), name
+
+
+@pytest.mark.parametrize("groesse", [HANDY, DESKTOP])
+async def test_haken_tippflaeche_bleibt_auf_der_karte(buehne, groesse):
+    seite = await buehne["oeffnen"](groesse)
+    await expect(seite.locator(".card:visible").first).to_be_visible()
+    # GIVEN untereinander stehende Karten (offene und erledigte) / THEN ist jede mindestens 44 px hoch, und knapp über
+    # und unter ihr trifft ein Tipp nicht mehr ihren Haken.
+    fremd = await seite.evaluate("""() => { const sichtbar = [...document.querySelectorAll('.card')].filter(k => k.offsetParent), falsch = [];
+      for (const k of sichtbar) { const r = k.getBoundingClientRect(), c = k.querySelector('.chk').getBoundingClientRect(), x = c.left + c.width / 2;
+        if (r.height < 44) falsch.push(['zu flach', k.innerText, r.height]);
+        for (const y of [r.top - 2, r.bottom + 2]) { const t = document.elementFromPoint(x, y); if (t && k.contains(t)) falsch.push(['ragt hinaus', k.innerText, y - r.top]); } }
+      return [sichtbar.length, falsch]; }""")
+    assert fremd[0] >= 5 and fremd[1] == [], fremd
+    # WHEN die Mitte der Nachbarkarte getippt wird / THEN öffnet sich die Nachbarkarte (ihr Inhalt, nicht der Haken darüber).
+    tag = buehne["heute"]
+    untere = seite.locator(f'#pager .pg[data-tag="{tag}"] .card' if groesse == HANDY else f'#board .col[data-tag="{tag}"] .card').nth(1)
+    titel = (await untere.locator(".ct").inner_text()).strip()
+    kasten = await untere.bounding_box()
+    haken = await untere.locator(".chk").bounding_box()
+    await seite.mouse.click(haken["x"] + haken["width"] + 30, kasten["y"] + kasten["height"] / 2)
+    await expect(seite.locator("#dlg .vt")).to_contain_text(titel)
+
+
+def test_schriftgroessen_in_rem_in_der_gestaltung():
+    from paula.dienst import WEB
+
+    css = re.sub(r"/\*.*?\*/", "", (WEB / "app.css").read_text(encoding="utf-8"), flags=re.DOTALL)
+    angaben = re.findall(r"(?<![\w-])(font(?:-size)?)\s*:\s*([^;}]+)", css)
+    assert len(angaben) > 60
+    # THEN steht keine Schriftgröße in px; einzige Ausnahme ist die Untergrenze max(16px, …) der Eingabefelder.
+    in_px = [f"{name}:{wert}" for name, wert in angaben if re.search(r"\d\s*px", wert.replace("max(16px,", "max("))]
+    assert in_px == []
+
+
+async def test_schriftgroessen_in_rem(buehne):
+    seite = await buehne["oeffnen"](DESKTOP)
+    await expect(seite.locator("#board .card").first).to_be_visible()
+    messen = "['#titel', '#zeitraum', '.ch .wd', '.ct', '.cf', '.grp', '.prog', '#vSpan .lbl'].map(s => parseFloat(getComputedStyle(document.querySelector(s)).fontSize))"
+    vorher = await seite.evaluate(messen)
+    # WHEN die Grundschrift auf 200 % steht / THEN wächst die sichtbare Schrift mit.
+    await seite.evaluate("document.documentElement.style.fontSize = '200%'")
+    nachher = await seite.evaluate(messen)
+    assert [round(n / v, 2) for v, n in zip(vorher, nachher)] == [2.0] * len(vorher), (vorher, nachher)
+
+
+async def test_titel_im_kopf_am_handy_ein_oder_zwei_zeilen(buehne, haus):
+    messen = """() => { const h = document.querySelector('#titel'), c = getComputedStyle(h);
+      return { zeilen: Math.round(h.getBoundingClientRect().height / parseFloat(c.lineHeight)), schrift: parseFloat(c.fontSize),
+        gekuerzt: h.scrollHeight > h.clientHeight + 1, klammer: c.webkitLineClamp, text: h.textContent }; }"""
+    # GIVEN ein kurzer Titel bei 390 px / THEN steht er einzeilig in der bisherigen Größe.
+    kurz = await buehne["oeffnen"](HANDY)
+    await expect(kurz.locator("#titel")).to_have_text("Weihnachtstage")
+    m = await kurz.evaluate(messen)
+    assert (m["zeilen"], m["schrift"]) == (1, 19), m
+    # GIVEN ein langer Titel / THEN bricht er in zwei Zeilen um, ist etwas kleiner und wird danach gekürzt.
+    lang = await haus["oeffnen"](haus["neu"]("2026-12-24", "2026-12-26", titel=LANGER_TITEL), HANDY)
+    await expect(lang.locator("#titel")).to_have_text(LANGER_TITEL)
+    m = await lang.evaluate(messen)
+    assert m["zeilen"] == 2 and 15 <= m["schrift"] < 19 and m["klammer"] == "2" and m["gekuerzt"], m
+    await kein_seitliches_rollen(lang)
+    for knopf in ("#vSpan", "#fBtn", "#meBtn"):
+        await expect(lang.locator(knopf)).to_be_in_viewport(ratio=1)
+    # Ein Titel, der in zwei Zeilen passt, wird nicht gekürzt.
+    mittel = await haus["oeffnen"](haus["neu"]("2026-12-24", "2026-12-26", titel="Familientreffen bei Tante Greta"), HANDY)
+    m = await mittel.evaluate(messen)
+    assert m["zeilen"] == 2 and not m["gekuerzt"], m
+
+
+async def test_langer_name_laeuft_nicht_ueber(haus):
+    name = "Maximilianealexandrinakonstantinatheodoravonundzuhohenstein"
+    seite = await haus["oeffnen"](haus["neu"]("2026-12-24", "2026-12-26", personen=("Ida", name)), HANDY, person=None)
+    await expect(seite.locator("#dlg .people button", has_text=name)).to_be_visible()
+    # THEN läuft der Name weder über seinen Knopf noch über die Zeile oder das Fenster hinaus.
+    for wahl in ("#dlg .people", "#dlg .people button >> nth=1", "#dlg"):
+        assert await seite.locator(wahl).evaluate("z => z.scrollWidth <= z.clientWidth"), wahl
+    await kein_seitliches_rollen(seite)
+
+
+# ---- Frist (Befund 14 und 15) --------------------------------------------------------------------------------------
+
+async def test_frist_x_sichtbar_nur_mit_frist_und_leert(buehne):
+    seite = await buehne["oeffnen"](HANDY)
+    await formular(seite)
+    weg = seite.locator("#dlg").get_by_role("button", name="Frist entfernen")
+    # GIVEN keine Frist / THEN ist das „×“ verborgen; mit Frist ist es da und groß genug zu treffen.
+    await expect(seite.locator("#e-frist-x")).to_be_hidden()
+    await seite.fill("#e-frist", "2026-12-25")
+    await expect(weg).to_be_visible()
+    await expect(weg).to_have_text("×")
+    assert await weg.evaluate(TIPP)
+    # WHEN es getippt wird / THEN ist das Feld leer und das „×“ wieder weg; gespeichert wird ohne Frist.
+    await weg.click()
+    await expect(seite.locator("#e-frist")).to_have_value("")
+    await expect(seite.locator("#e-frist-x")).to_be_hidden()
+    await seite.fill("#e-t", "Kerzen kaufen")
+    await seite.locator("#dlg button", has_text="Speichern").click()
+    await warte_bis(lambda: any(e["titel"] == "Kerzen kaufen" for e in buehne["planer"].eintraege(buehne["nr"])))
+    assert eintrag(buehne, "Kerzen kaufen")["frist"] is None
+    # Ein Eintrag mit Frist zeigt das „×“ gleich beim Öffnen.
+    await seite.locator("#strip [data-tag=bald]").click()
+    await formular(seite, "Leihstühle zurückbringen")
+    await expect(seite.locator("#e-frist-x")).to_be_visible()
+
+
+async def test_frist_nach_letztem_tag_wird_begrenzt(buehne):
+    seite = await buehne["oeffnen"](HANDY)
+    await formular(seite)
+    meldung = seite.locator("#meldung")
+    # GIVEN ein Event bis zum 27. / WHEN die Frist am oder vor dem letzten Tag liegt / THEN bleibt sie, ohne Meldung.
+    for tag in ("2026-12-26", "2026-12-27"):
+        await seite.fill("#e-frist", tag)
+        await seite.locator("#e-frist").blur()
+        await expect(seite.locator("#e-frist")).to_have_value(tag)
+        await expect(meldung).to_be_hidden()
+    # WHEN sie danach liegt / THEN wird sie auf den letzten Tag gesetzt, und eine Meldung sagt es.
+    await seite.fill("#e-frist", "2026-12-30")
+    await seite.locator("#e-frist").blur()
+    await expect(seite.locator("#e-frist")).to_have_value("2026-12-27")
+    await expect(meldung).to_have_text("Die Frist kann höchstens am letzten Tag des Events liegen (Sonntag, 27. Dezember).")
+    await seite.fill("#e-t", "Kerzen kaufen")
+    await seite.locator("#dlg button", has_text="Speichern").click()
+    await warte_bis(lambda: any(e["titel"] == "Kerzen kaufen" for e in buehne["planer"].eintraege(buehne["nr"])))
+    assert eintrag(buehne, "Kerzen kaufen")["frist"] == "2026-12-27"
+
+
+# ---- Event löschen als eigener Punkt (Nachtrag 10) -----------------------------------------------------------------
+
+LOESCHEN_TEXT = ("Mit dem Event verschwinden alle Einträge, für alle Beteiligten. Der Link und das Kalender-Abo funktionieren "
+                 "danach nicht mehr. Das lässt sich nicht rückgängig machen.")
+
+
+@pytest.fixture
+def sommerfest(buehne):
+    """Ein Event, das Ida angelegt hat, mit Karl und drei Einträgen: (Event, Funktion zum Öffnen als Person)."""
+    planer = buehne["planer"]
+    neu = planer.event_anlegen_durch(buehne["nr"], buehne["personen"]["Ida"], {
+        "titel": "Sommerfest", "erster_tag": "2027-07-02", "letzter_tag": "2027-07-03", "personen": ["Karl"]})
+    for titel in ("Grill aufbauen", "Salate", "Musik"):
+        planer.eintrag_anlegen(neu["id"], {"titel": titel, "tag": "2027-07-02"})
+    pfad = buehne["adresse"].rsplit("/", 1)[0] + "/" + neu["schluessel"]
+
+    async def als(person, groesse=HANDY):
+        seite = await buehne["oeffnen"](groesse, person=None, pfad=pfad)
+        await seite.locator("#dlg .people button", has_text=person).click()
+        await expect(seite.locator("#dlg")).to_be_hidden()
+        return seite
+
+    return neu, als
+
+
+def loesch_knopf(seite):
+    return seite.locator("#dlg .db").get_by_role("button", name=re.compile("löschen"))
+
+
+async def test_einstellungen_zeigen_event_loeschen_als_eigenen_punkt(buehne, sommerfest):
+    _, als = sommerfest
+
+    async def punkt(seite):
+        await seite.click("#meBtn")
+        # THEN steht „Event löschen“ als letzter Punkt unter „Dieses Event“, gleich nach „Zusatzfelder“, rot abgesetzt.
+        folge = await seite.evaluate("[...document.querySelectorAll('#dlg .menu > *')].map(x => x.querySelector('b')?.textContent ?? '—' + x.textContent)")
+        ort = folge.index("Event löschen")
+        assert folge[ort - 1] == "Zusatzfelder" and folge[ort + 1] == "—Meine Events", folge
+        knopf = seite.locator("#dlg .menu button", has_text="Event löschen")
+        rot = await seite.evaluate("(() => { const p = document.createElement('i'); p.className = 'loeschen'; document.body.append(p); const f = getComputedStyle(p).color; p.remove(); return f; })()")
+        assert await knopf.locator("b").evaluate("b => getComputedStyle(b).color") == rot
+        assert await knopf.evaluate(TIPP)
+        return knopf.locator("small")
+
+    # GIVEN wer das Event angelegt hat / eine andere Person / ein Event ohne Anleger
+    ida = await als("Ida")
+    await expect(await punkt(ida)).to_have_text("Alle Einträge verschwinden, für alle")
+    await expect(await punkt(await als("Karl"))).to_have_text("Das kann nur Ida")
+    await expect(await punkt(await buehne["oeffnen"](HANDY))).to_have_text("Das kann nur der Admin")
+    # THEN gibt es in „Titel und Zeitraum“ keinen Lösch-Verweis mehr.
+    await ida.locator("#dlg .menu button", has_text="Titel und Zeitraum").click()
+    await expect(ida.locator("#ev-t")).to_be_visible()
+    await expect(ida.locator("#evWeg")).to_have_count(0)
+    await expect(ida.locator("#dlg").get_by_text("Event löschen")).to_have_count(0)
+    assert not ida.fehler
+
+
+async def test_event_loeschen_erst_beim_zweiten_tipp(buehne, sommerfest):
+    neu, als = sommerfest
+    planer = buehne["planer"]
+    seite = await als("Ida")
+    await menue(seite, "Event löschen")
+    # THEN zeigt die Seite, was verschwindet: Titel, Zeitraum, Zahl der Personen und Einträge, den Hinweis.
+    await expect(seite.locator("#dlg h2")).to_have_text("Event löschen")
+    for text in ("Sommerfest", "Freitag, 2. Juli bis Samstag, 3. Juli", "2 Personen", "3 Einträge", LOESCHEN_TEXT):
+        await expect(seite.locator("#dlg .db")).to_contain_text(text)
+    knopf = loesch_knopf(seite)
+    await expect(knopf).to_have_text("Event löschen")
+    # WHEN einmal getippt / THEN ist nichts gelöscht und der Knopf fragt nach; „Zurück“ löscht auch nichts.
+    await knopf.click()
+    await expect(knopf).to_have_text("Wirklich löschen? Noch einmal tippen")
+    await seite.locator("#dlg .db").get_by_role("button", name="Zurück").click()
+    await expect(seite.locator("#dlg h2")).to_have_text("Einstellungen")
+    await seite.wait_for_timeout(300)
+    assert len(planer.events()) == 2 and len(planer.eintraege(neu["id"])) == 3
+    # WHEN die Seite neu geöffnet und zweimal getippt wird / THEN ist das Event gelöscht; das Gerät vergisst es.
+    await seite.locator("#dlg .menu button", has_text="Event löschen").click()
+    await expect(loesch_knopf(seite)).to_have_text("Event löschen")
+    await loesch_knopf(seite).click()
+    assert len(planer.events()) == 2
+    await loesch_knopf(seite).click()
+    await warte_bis(lambda: len(planer.events()) == 1)
+    await expect(seite.locator("#hinweis")).to_have_text("Das gibt es nicht (mehr).")
+    assert await seite.evaluate("localStorage.getItem('paula.events')") == "[]"
+
+
+async def test_event_loeschen_oeffnet_das_naechste_gemerkte_event(buehne, sommerfest):
+    neu, als = sommerfest
+    seite = await als("Ida")
+    # GIVEN das Gerät kennt ein weiteres Event / WHEN gelöscht ist / THEN öffnet die App das andere.
+    await seite.goto(buehne["adresse"])
+    await seite.locator("#dlg .people button", has_text="Ida").click()
+    await seite.go_back()
+    await expect(seite.locator("#titel")).to_have_text("Sommerfest")
+    await menue(seite, "Event löschen")
+    await loesch_knopf(seite).click()
+    await loesch_knopf(seite).click()
+    await expect(seite.locator("#titel")).to_have_text("Weihnachtstage")
+    assert [e["titel"] for e in buehne["planer"].events()] == ["Weihnachtstage"]
+
+
+async def test_event_loeschen_fuer_andere_nur_hinweis(buehne, sommerfest):
+    _, als = sommerfest
+    # GIVEN eine Person, die das Event nicht angelegt hat / THEN sieht sie den Hinweis auf Ida und keinen Lösch-Knopf.
+    karl = await als("Karl")
+    await menue(karl, "Event löschen")
+    await expect(karl.locator("#dlg h2")).to_have_text("Event löschen")
+    await expect(karl.locator("#dlg .db")).to_contain_text("Sommerfest")
+    await expect(karl.locator("#dlg .db")).to_contain_text("Dieses Event kann nur Ida löschen")
+    await expect(karl.locator("#dlg .db")).not_to_contain_text("3 Einträge")
+    await expect(karl.locator("#dlg .db button")).to_have_text(["Zurück"])
+    # GIVEN ein Event ohne Anleger (vom Admin angelegt) / THEN sieht jede Person den Hinweis auf den Admin.
+    ida = await buehne["oeffnen"](HANDY)
+    await menue(ida, "Event löschen")
+    await expect(ida.locator("#dlg .db")).to_contain_text("Dieses Event kann nur der Admin löschen")
+    await expect(ida.locator("#dlg .db button")).to_have_text(["Zurück"])
+    await ida.locator("#dlg .db button").click()
+    await expect(ida.locator("#dlg h2")).to_have_text("Einstellungen")
+    assert len(buehne["planer"].events()) == 2
+
+
+async def test_event_loeschen_knoepfe_im_sichtbaren_bereich(sommerfest):
+    _, als = sommerfest
+    # GIVEN ein iPhone mit 390 × 664 px sichtbarer Fläche (Safari-Leisten abgezogen)
+    seite = await als("Ida", (390, 664))
+    await menue(seite, "Event löschen")
+    # THEN liegen der Lösch-Knopf und „Zurück“ ganz im Bild, ohne zu rollen, und sind mindestens 44 px hoch.
+    for knopf in (loesch_knopf(seite), seite.locator("#dlg .db").get_by_role("button", name="Zurück")):
+        await expect(knopf).to_be_in_viewport(ratio=1)
+        kasten = await knopf.bounding_box()
+        assert kasten["height"] >= 44 and kasten["y"] >= 0 and kasten["y"] + kasten["height"] <= 664, kasten
+    assert await seite.evaluate("document.querySelector('#dlg').scrollTop") == 0
+    # Auch nach dem ersten Tipp (längerer Text) bleibt beides im Bild.
+    await loesch_knopf(seite).click()
+    for knopf in (loesch_knopf(seite), seite.locator("#dlg .db").get_by_role("button", name="Zurück")):
+        await expect(knopf).to_be_in_viewport(ratio=1)
+    await kein_seitliches_rollen(seite)
+
+
+# ---- Eigenes Emoji (Nachtrag 11) -----------------------------------------------------------------------------------
+
+async def test_eigenes_emoji_eingeben_im_eintrag_und_bei_arten(buehne):
+    planer = buehne["planer"]
+    seite = await buehne["oeffnen"](HANDY)
+    await formular(seite, "Tisch decken")
+    knopf, feld = seite.locator("#e-em"), seite.locator("#dlg").get_by_label("Eigenes Emoji", exact=True)
+    art_emoji = await knopf.inner_text()
+    await knopf.click()
+    # THEN steht oben im Emoji-Fenster ein Feld mit Hinweis, groß genug für den Finger und ohne Zoom auf iOS.
+    await expect(feld).to_be_visible()
+    await expect(seite.locator("#dlg").get_by_text("Hier tippen und auf der Emoji-Tastatur eins aussuchen.")).to_be_visible()
+    mass = await feld.evaluate("f => [parseFloat(getComputedStyle(f).fontSize), f.getBoundingClientRect().height, f.getBoundingClientRect().top < document.querySelector('.emgrid [data-em]').getBoundingClientRect().top]")
+    assert mass[0] >= 16 and mass[1] >= 44 and mass[2], mass
+    # WHEN Text eingegeben wird / THEN erscheint die Meldung, und das bisherige Emoji bleibt.
+    for falsch in ("x", "🎉🎉"):
+        await feld.fill(falsch)
+        await expect(seite.get_by_text(EMOJI_FALSCH).first).to_be_visible()
+        await expect(knopf).to_have_text(art_emoji)
+    # WHEN ein Emoji eingegeben wird (auch eine Flagge) / THEN zeigt es der Knopf, und nach dem Speichern trägt es der Eintrag.
+    # Die Emoji-Tastatur hat keine Eingabetaste: Es gilt, sobald es im Feld steht.
+    for gut in ("🇦🇹", "🦒"):
+        if not await feld.is_visible():
+            await knopf.click()
+        await feld.fill(gut)
+        await expect(knopf).to_have_text(gut)
+    await seite.locator("#dlg button", has_text="Speichern").click()
+    await warte_bis(lambda: eintrag(buehne, "Tisch decken")["emoji"] == "🦒")
+    await seite.locator("#dlg [data-zu]").first.click()
+    # Dasselbe bei den Arten in den Einstellungen.
+    await menue(seite, "Arten")
+    erste = planer.arten(buehne["nr"])[0]
+    art_knopf = seite.locator(f'#dlg [data-emoji="{erste["id"]}"]')
+    await art_knopf.click()
+    feld = seite.locator("#dlg").get_by_label("Eigenes Emoji", exact=True)
+    await feld.fill("ab")
+    await expect(seite.get_by_text(EMOJI_FALSCH).first).to_be_visible()
+    assert planer.arten(buehne["nr"])[0]["emoji"] == erste["emoji"]
+    await feld.fill("🦒")
+    await warte_bis(lambda: planer.arten(buehne["nr"])[0]["emoji"] == "🦒")
+    await expect(seite.locator(f'#dlg [data-emoji="{erste["id"]}"]')).to_have_text("🦒")
+    assert not seite.fehler
+
+
+async def test_emoji_auswahl_hat_48_und_behaelt_freies_emoji(buehne):
+    planer = buehne["planer"]
+    planer.eintrag_aendern(buehne["nr"], eintrag(buehne, "Tisch decken")["id"], {"emoji": "🦒"})
+    seite = await buehne["oeffnen"](HANDY)
+    await formular(seite, "Tisch decken")
+    # GIVEN ein gespeichertes Emoji außerhalb der Auswahl / THEN zeigt es der Knopf.
+    await expect(seite.locator("#e-em")).to_have_text("🦒")
+    await seite.click("#e-em")
+    # THEN bietet das Fenster 48 Emojis an (die bisherigen 24 und 24 neue), jedes mindestens 44 × 44 px groß.
+    wahl = seite.locator("#emgrid button[data-em]:not(.none)")
+    await expect(wahl).to_have_count(48)
+    assert await wahl.all_inner_texts() == ALTE_EMOJIS + NEUE_EMOJIS
+    kaesten = await wahl.evaluate_all("alle => alle.map(k => { const r = k.getBoundingClientRect(); return Math.min(r.width, r.height); })")
+    assert min(kaesten) >= 44, min(kaesten)
+    await kein_seitliches_rollen(seite)
+    # WHEN anderes geändert und gespeichert wird / THEN bleibt das freie Emoji erhalten.
+    await seite.fill("#e-t", "Tisch festlich decken")
+    await seite.locator("#dlg button", has_text="Speichern").click()
+    await warte_bis(lambda: any(e["titel"] == "Tisch festlich decken" for e in planer.eintraege(buehne["nr"])))
+    assert eintrag(buehne, "Tisch festlich decken")["emoji"] == "🦒"
+    # Die Auswahl bei den Arten ist dieselbe.
+    await seite.locator("#dlg [data-zu]").first.click()
+    await menue(seite, "Arten")
+    await seite.locator("#dlg [data-emoji]").first.click()
+    await expect(seite.locator("#dlg .emgrid button[data-em]:not(.none)")).to_have_count(48)
