@@ -59,8 +59,11 @@ def test_einstellungen_aus_der_umgebung():
 
 # ---- Emoji: leer oder genau eines (Nachtrag 11) --------------------------------------------------------------------
 
-EMOJI_GUT = ("", "🦒", "🏔️", "❤️", "👍🏽", "👨‍👩‍👧‍👦", "🇦🇹", "1️⃣", "🏴󠁧󠁢󠁳󠁣󠁴󠁿")
-EMOJI_SCHLECHT = ("x", "ab", "1", "🎉🎉", "🎉x", "x🎉", "🇦🇹🇩🇪", "❤️❤️")
+FAMILIE_VIER_HAUTTOENE = "👨🏽‍👩🏽‍👧🏽‍👦🏽"  # 11 Zeichen, 19 UTF-16-Einheiten
+EMOJI_GUT = ("", "🦒", "🏔️", "❤️", "👍🏽", "👨‍👩‍👧‍👦", "🇦🇹", "1️⃣", "🏴󠁧󠁢󠁳󠁣󠁴󠁿",
+             "☀️", "✈️", "⭐", "✔", "➡️", "↔️", FAMILIE_VIER_HAUTTOENE)
+# „→“ und 🈀 haben nicht die Eigenschaft Extended_Pictographic; 17 Zeichen sind über der Grenze von 16.
+EMOJI_SCHLECHT = ("x", "ab", "1", "🎉🎉", "🎉x", "x🎉", "🇦🇹🇩🇪", "❤️❤️", "→", "\U0001f200", "‍".join("❤" * 9))
 
 
 def test_emoji_genau_eines():
@@ -74,3 +77,14 @@ def test_emoji_genau_eines():
         assert fehler.value.code == "emoji", schlecht
     assert texte.text("de", "fehler.emoji") == "Bitte genau ein Emoji eingeben, keinen Text."
     assert texte.text("en", "fehler.emoji") != texte.text("de", "fehler.emoji")
+
+
+def test_emoji_alter_regelwidriger_wert_bleibt_bei_anderer_aenderung(fest):
+    # GIVEN ein Eintrag, dessen Emoji nach der engeren Regel nicht mehr gilt („→“, früher erlaubt)
+    planer, event, personen = fest
+    eintrag = planer.eintrag_anlegen(event["id"], {"titel": "Tisch decken", "tag": "2026-12-24", "zustaendig": [personen["Ida"]]})
+    planer.db.execute("UPDATE eintraege SET emoji = ? WHERE id = ?", ("→", eintrag["id"]))
+    # WHEN ein anderes Feld geändert wird / THEN bleibt das Emoji erhalten; nur ein neu gesetztes `emoji` wird geprüft.
+    assert planer.eintrag_aendern(event["id"], eintrag["id"], {"titel": "Tisch festlich decken"})["emoji"] == "→"
+    with pytest.raises(Fehler):
+        planer.eintrag_aendern(event["id"], eintrag["id"], {"emoji": "→"})
