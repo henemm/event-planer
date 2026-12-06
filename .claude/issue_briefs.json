@@ -1,0 +1,9 @@
+{
+  "8": {
+    "title": "Befunde aus der Live-Pr\u00fcfung nach der Einrichtung (Browser, iOS-Safari, Konnektor)",
+    "problem": "Befunde aus der Pr\u00fcfung der Live-Instanz nach der Einrichtung (5.12.2026, Teil C von docs/betrieb.md): Browser-Pr\u00fcfung in Chromium, WebKit und Firefox (Playwright, axe-core, Regeln nach WCAG 2.2, Apple HIG 44 pt, Material 48 dp) in g\u00e4ngigen Aufl\u00f6sungen, dazu\u2026",
+    "goal": "",
+    "source": "issue",
+    "at": "2026-12-05T21:38:23"
+  }
+}

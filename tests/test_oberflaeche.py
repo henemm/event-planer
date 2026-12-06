@@ -1336,6 +1336,25 @@ async def test_datum_und_uhrzeitfelder_regeln_und_breite(buehne):
     await kein_seitliches_rollen(seite)
 
 
+async def test_offene_schublade_haelt_den_hintergrund_still(buehne):
+    seite = await buehne["oeffnen"](HANDY)
+    await formular(seite, "Bescherung")
+    # GIVEN die offene Schublade / WHEN man darauf wischt / THEN rollt nicht die Seite dahinter.
+    vorher = await seite.evaluate("scrollY")
+    await seite.mouse.move(200, 700)
+    await seite.mouse.wheel(0, 600)
+    await seite.wait_for_timeout(300)
+    stil = await seite.evaluate("""() => ({ html: getComputedStyle(document.documentElement).overflow,
+      dialog: getComputedStyle(document.querySelector('dialog[open]')).overscrollBehaviorY, y: scrollY })""")
+    assert stil["html"] == "hidden" and stil["dialog"] == "contain" and stil["y"] == vorher, stil
+
+
+async def test_einstellungen_zeigen_die_version(buehne):
+    seite = await buehne["oeffnen"](HANDY)
+    await seite.locator("#meBtn").click()
+    await expect(seite.locator("#version")).to_have_text(re.compile(r"^Version \S+"))
+
+
 IN_DER_SPALTE = """el => { const r = el.getBoundingClientRect(), p = el.parentElement.getBoundingClientRect(), c = getComputedStyle(el);
   return c.appearance === 'none' && c.boxSizing === 'border-box' && r.width <= p.width + 0.5 && r.left >= p.left - 0.5 && r.right <= p.right + 0.5 && r.height >= 44; }"""
 

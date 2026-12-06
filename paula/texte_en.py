@@ -142,6 +142,7 @@ TEXTE = {
     "app.wer.neu.name": "New name",
     "app.wer.eintragen": "Add me",
     "app.wer.wechseln": "Switch person",
+    "app.version": "Version {version}",
     "app.einstellungen": "Settings",
     "app.zurueck": "Back",
     "app.kalender": "Subscribe to calendar",

@@ -168,7 +168,8 @@ button{cursor:pointer}
 @media (min-width:640px){ .fab{display:none} }
 
 /* Dialoge */
-dialog{border:0;padding:0;background:var(--surface);color:var(--ink);border-radius:22px;width:min(520px,calc(100% - 32px));max-height:90%;box-shadow:0 24px 70px rgba(0,0,0,.35)}
+dialog{overflow-y:auto;overscroll-behavior:contain;border:0;padding:0;background:var(--surface);color:var(--ink);border-radius:22px;width:min(520px,calc(100% - 32px));max-height:90%;box-shadow:0 24px 70px rgba(0,0,0,.35)}
+html:has(dialog[open]){overflow:hidden}
 dialog::backdrop{background:rgba(10,14,12,.4)}
 @media (max-width:639px){ dialog{width:100%;max-width:100%;margin:auto 0 0;border-radius:24px 24px 0 0;max-height:92%} }
 @media (min-width:1100px){ dialog.side{margin:12px 12px 12px auto;height:calc(100% - 24px);max-height:none;width:440px} dialog.side::backdrop{background:rgba(10,14,12,.18)} }
@@ -182,6 +183,8 @@ dialog::backdrop{background:rgba(10,14,12,.4)}
 .in{border:1.5px solid transparent;background:var(--bg);border-radius:12px;padding:10px 12px;width:100%;min-width:0;min-height:44px}
 .in:focus{border-color:var(--accent);outline:0}
 textarea.in{resize:vertical;min-height:60px}
+input.in:not([type=checkbox]):not([type=radio]),select.in{height:3rem} /* Uhrzeit und Dauer, Datumsfelder: überall gleich hoch, auch in iOS-Safari */
+.version{text-align:center;margin:14px 0 0;font-size:.8125rem}
 .title-in{font:700 max(16px,1.1875rem) var(--f-display)}
 .row{display:flex;flex-wrap:wrap;gap:10px}.row>.fld{flex:1 1 150px}
 /* Die Tag-Auswahl braucht Platz für „Möglichst bald (ohne festen Tag)“; am Handy steht die Frist darunter. */
