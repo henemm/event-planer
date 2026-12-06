@@ -85,3 +85,58 @@ Speicher (Farbe der Reihe nach und stabil, Emoji-Regel, Stufe 5 auf alter Datei,
 - Kontrast der getönten Kreise in hell und dunkel (mindestens 4,5:1), geprüft rechnerisch und mit axe.
 - Die Leseansicht zieht alle 4 Sekunden nach: aufgeklappter Verlauf darf dabei nicht zuklappen.
 - Kalender-Abo darf sich nicht ändern (kein Verlauf im Kalender).
+
+## Analysis
+
+- **Type:** Feature (zwei Teile: Personen-Kreise #10, Änderungsverlauf #11), ein Zug.
+- **Ergebnis:** Der Bauplan trägt. Gegen den Code geprüft; die folgenden Festlegungen ergänzen oder berichtigen ihn.
+
+### Affected Files
+
+| Datei | Change Type | Umfang (geschätzt) |
+|---|---|---|
+| `paula/speicher.py` | MODIFY | ca. 170 Zeilen |
+| `paula/dienst.py` | MODIFY | ca. 15 |
+| `paula/konnektor.py` | MODIFY | ca. 70 |
+| `paula/texte_de.py`, `paula/texte_en.py` | MODIFY | je ca. 45 |
+| `paula/web/app.js` | MODIFY | ca. 120 |
+| `paula/web/app.css` | MODIFY | ca. 40 |
+| `tests/test_speicher.py`, `test_dienst.py`, `test_konnektor.py`, `test_oberflaeche.py`, `test_auslieferung.py` | MODIFY | ca. 300 |
+| `docs/umsetzung.md`, `docs/design.md`, `docs/produkt.md` | MODIFY | ca. 30 |
+| `paula/web/sw.js`, `paula/kalender.py` | unverändert | – |
+
+Keine neue Datei, kein neues Paket.
+
+### Scope / Risk
+
+- Rund 580 Zeilen ohne Tests in 9 Dateien; Risiko **mittel**.
+- Stufe 5 auf Bestand (Test mit Datei der Stufe 4); Berechnung der Unterschiede (viele Sonderfälle, deshalb reine Funktion mit eigenen Tests); Kontrast der getönten Kreise (rechnerisch aus `app.css` und mit axe).
+- Niedrig: Kalender, Stand-Zähler (`events.stand`, `?seit=`) und Erinnerungen lesen nur bekannte Felder; die Web-App ignoriert unbekannte Felder, die Schnittstelle wächst nur.
+
+### Technical Approach (Festlegungen zum Bauplan)
+
+1. **`durch` statt `wer`:** `schnelleingabe(event_id, daten, wer=None)` behält `wer` als *zuständige* Person. Die handelnde Person kommt überall als Schlüsselwort-Argument `durch=None` (Tupel `(person_id | None, "app" | "claude")`) in `eintrag_anlegen`, `eintrag_aendern`, `unterpunkt_setzen`, `schnelleingabe`. Ohne `durch`: Quelle `app`, ohne Person. Die rund 150 bestehenden Aufrufe in Tests bleiben unverändert.
+2. **Dienst:** `_sammlung(…, durch=False)`; nur die Eintrags-Zeile der Routen schaltet es ein und gibt `durch=(anfrage[WER], "app")` mit; ebenso `unterpunkt_setzen` und `schnelleingabe`. Nie `_wer()` nutzen (wirft ohne Kopf). `_event()` prüft den Kopf `X-Paula-Person` bereits gegen das Event (`person_lesen(event_id, …)`), eine fremde Person kann nicht eingetragen werden. Neue Lese-Adresse `GET …/eintraege/{id}/verlauf`.
+3. **Vergleichsbasis:** `eintrag_aendern` hat `bisher` schon vor dem Schreiben; `unterpunkt_setzen` liest den Eintrag vor dem Ändern. Unterschiede als reine Funktion `_unterschiede(alt, neu)` aus zwei Einträgen in der Form von `eintrag_lesen`; Eintrag und Verlaufszeile in derselben Schreib-Transaktion. `erstellt` kommt aus `eintraege.erstellt` (Spalte gibt es schon).
+4. **Stille Änderungen werden nicht protokolliert:** Eintrag löschen (Verlauf fällt mit weg), Person entfernen, Zusatzfeld löschen, Art löschen. `zuletzt` bleibt dabei stehen; dazu ein Test und eine Zeile im Nachtrag. (Variante „protokollieren“: 60–80 Zeilen, N Zeilen je Handlung, verdrängt bei Grenze 50 echte Änderungen.)
+5. **Eingabe:** `emoji` in die erlaubten Angaben von `person_anlegen`/`person_aendern`; `farbe`, `erstellt`, `zuletzt` sind nur Ausgabe und bleiben als Eingabe abgelehnt. `tests/test_speicher.py:69` (exakte Schlüsselmenge der Person) wird erweitert.
+6. **Emoji-Prüfung:** dieselbe Regel wie bei Einträgen und Arten (`regeln.emoji_lesen` im Dienst, `einEmoji` in der App), keine dritte Fassung. Die bekannte Abweichung zwischen beiden (Issue #9, Punkt F003) fasst die Sitzung „paula“ nach dieser Auslieferung an.
+7. **App, Kreise:** heute `.av`, `.av.me-av` (gefüllt in Akzentfarbe, wird durch Tönung mit Ring ersetzt), `.me .av`, `.people .av`, `.vl .av`, `.av.gross`; die Tönung muss an allen Stellen greifen. Farbe nur über Klassen `.f0`…`.f7` (kein `style=`, wegen CSP und `test_auslieferung.py`). Kürzel als Karte je Plan, neu gerechnet, wenn sich Personen ändern.
+8. **App, Emoji-Wahl:** `emojiWahl(knopf, fertig, keinsText)` mit eigenem Text für Personen; die Personen-Zeile ist schon `.vz`, die Suche passt.
+9. **App, Nachziehen:** `nachziehen()` baut die Leseansicht nur neu, wenn sich der offene Eintrag geändert hat (`zuletzt`/`geaendert`), und merkt sich dabei, ob der Verlauf aufgeklappt war (dann wieder öffnen und nachladen).
+10. **Service Worker und Version:** nichts zu tun. `sw.js` holt App-Dateien zuerst aus dem Netz (`frisch()`), der Dienst liefert sie mit `no-cache` und ETag; der Versionsname rechnet sich aus dem Commit. `konnektor.VERSION` bleibt „1“ (neues Werkzeug ist abwärtsverträglich).
+11. **Tests der Auslieferung:** neue `te('…')`-Schlüssel gleichzeitig in beiden Katalogen; feste Schlüsselliste in `tests/test_auslieferung.py` ergänzen.
+
+### Reihenfolge
+
+Speicher Teil a (Stufe 5, Farbe, Emoji) → Speicher Teil b (Verlauf) → Dienst → Konnektor mit Texten → App (CSS mit Kontrasttest, dann JS) → Doku → ganze Testreihe.
+
+### Dependencies
+
+- Aufrufer: `dienst.py` (`_sammlung`, `schnelleingabe`, `unterpunkt_setzen`), `konnektor.py` (`_eintrag_anlegen`, `_schnelleingabe`, `_eintrag_aendern`, `_eintrag_abhaken`, `_unterpunkt_abhaken`, `_person_anlegen`, `_person_aendern`, `_einstellungen`).
+- Vor dem Zusammenführen `main` hereinholen: Die Sitzung „paula“ liefert dort Korrekturen zu Issue #9 aus (`einrichten.py`, Emoji-Test in `tests/test_konnektor.py`, eine Zeile in `docs/produkt.md`).
+- Spec-Format: wie `docs/specs/bugfix/befunde-live-pruefung.md` (Frontmatter, Approval, Scope, AC-nn mit Given/When/Then).
+
+### Open Questions
+
+Keine. Die Gestaltung ist vom Product Owner freigegeben; alles Übrige ist Technik.
