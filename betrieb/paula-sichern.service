@@ -1,0 +1,17 @@
+# Tägliche Sicherung der Datenbank (docs/betrieb.md), gestartet von paula-sichern.timer. Platzhalter wie in paula.service.
+[Unit]
+Description=Paula plant: Sicherung der Datenbank
+
+[Service]
+Type=oneshot
+User=__BENUTZER__
+Group=__BENUTZER__
+WorkingDirectory=__ORDNER__/software
+EnvironmentFile=__ORDNER__/einstellungen.env
+ExecStart=__ORDNER__/python/bin/python -m paula sichern __ORDNER__/sicherung
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+# Die Datenbank läuft im WAL-Modus; auch Lesen braucht dort Schreibrecht (Datei -shm)
+ReadWritePaths=__ORDNER__/sicherung __ORDNER__/daten

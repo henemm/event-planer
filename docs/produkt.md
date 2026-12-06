@@ -21,16 +21,20 @@ Die Grundmechanik folgt Frieda Reist (Konnektor, Kalender-Abo, Web-App zum Insta
 ## Events und Personen
 
 - Eine Installation trägt mehrere Events. Ein Event hat Titel, Zeitraum (erster bis letzter Tag) und eine Liste von Personen.
-- **Neue Events legt nur der Betreiber an** (über Claude oder eine geschützte Seite).
-- **Innerhalb eines Events dürfen alle alles:** Einträge anlegen, ändern, verschieben, abhaken, Personen, Arten und Zusatzfelder ergänzen.
+- **Jede Person, die schon bei einem Event dabei ist, kann eigene Events anlegen** (Entscheidung des Product Owners vom 5.12.2026), in der Web-App und im Gespräch mit Claude. Das allererste Event legt der Betreiber an (über Claude oder eine geschützte Seite); in der Oberfläche heißt er „Admin“ (Entscheidung des Product Owners vom 5.12.2026). Das System ist von Anfang an darauf ausgelegt, dass eine Person bei mehreren Events mitmacht.
+- **Titel und Zeitraum eines Events ändern und das Event löschen darf nur, wer es angelegt hat,** dazu der Betreiber. Bei einem Event, das der Betreiber angelegt hat, ist das zunächst nur er; er kann die Rolle an eine Person des Events abgeben.
+- **E-Mail-Adresse beim Anlegen, freiwillig** (Entscheidung des Product Owners vom 5.12.2026): Wer ein Event anlegt, kann eine E-Mail-Adresse hinterlegen, um sich den Link später erneut schicken zu lassen (Seite „Link verloren?“, die auch erscheint, wenn man nur die Adresse des Planers aufruft). Niemand sonst sieht sie.
+- **Zwischen eigenen Events wechseln:** Die Web-App zeigt die Events, die das Gerät schon geöffnet hat.
+- **Personen erkennen (Issue #10):** Jede Person hat im Event eine feste Farbe und ein eindeutiges Kürzel („Om“, „Op“, „Ol“, wenn mehrere mit „O“ beginnen); auf Wunsch zeigt ihr Kreis ein eigenes Emoji, gewählt auf der Personen-Seite oder über Claude. Die Kreise sehen überall gleich aus; der eigene trägt einen Ring.
+- **Innerhalb eines Events dürfen alle alles:** Einträge anlegen, ändern, verschieben, abhaken, Personen, Arten und Zusatzfelder ergänzen. Einzige Ausnahme: Titel, Zeitraum und Löschen des Events (siehe oben).
 - **Anmeldung in der Web-App:** ein gemeinsamer Link je Event. Beim ersten Öffnen tippt man seinen Namen in der Personenliste an (oder trägt sich neu ein); das Gerät merkt ihn sich. Der Name lässt sich später wechseln.
-- **Anmeldung in der Claude-App:** Jede Person kann den Planer mit ihrem eigenen Claude verbinden. Dafür gibt es je Person eine eigene Verbindungsadresse, die die Web-App anzeigt; der Planer weiß dadurch, wer spricht („meine Aufgaben“).
+- **Anmeldung in der Claude-App:** Jede Person kann den Planer mit ihrem eigenen Claude verbinden. Dafür gibt es je Person eine eigene Verbindungsadresse, die die Web-App anzeigt; der Planer weiß dadurch, wer spricht („meine Aufgaben“). **Eine Verbindung für alles:** Man verbindet Claude einmal und hat darin alle eigenen Events; Claude weiß oder fragt, um welches es geht. Ein selbst angelegtes Event ist sofort mit drin; ein Event, zu dem man später dazukommt, lässt sich in dieselbe Verbindung aufnehmen. Bewusst in Kauf genommen: Weil in der Web-App jeder jeden Namen wählen kann, führt die Verbindungsadresse einer Person auch zu ihren anderen Events.
 
 ## Das Board
 
 - **Jeder Tag des Events ist eine Spalte**, mit Wochentag und Datum im Kopf; es soll wie ein Kalender wirken.
 - **Spalte „Möglichst bald“** vor dem ersten Tag: alles ohne festen Tag, das so früh wie möglich erledigt sein soll, auf Wunsch mit einer Frist („spätestens bis“). Die Frist darf vor dem Event oder an einem Tag des Events liegen. Am Tag der Frist zeigt die Tagesspalte oben einen Hinweis auf den noch offenen Eintrag.
-- **Ansichten:** gesamter Zeitraum (alle Spalten nebeneinander) oder ein einzelner Tag.
+- **Ansichten:** gesamter Zeitraum (die Spalten nebeneinander, die Reihe rollt seitlich) oder ein einzelner Tag.
 - **Filter:** nur meine Einträge; Erledigtes ausblenden; vergangene Tage ausblenden (so voreingestellt).
 - **Verschieben** eines Eintrags auf einen anderen Tag durch Ziehen oder über „Verschieben auf“ im geöffneten Eintrag.
 - **Schnelleingabe** in jeder Spalte: Titel tippen und bestätigen; eine vorangestellte Uhrzeit („15:00 Kaffee“) wird übernommen.
@@ -59,6 +63,8 @@ Jeder Eintrag hat dieselben festen Felder, dazu die Zusatzfelder des Events.
 
 Eine Uhrzeit hat immer eine Dauer (Vorgabe eine Stunde), weil der Kalendereintrag sie braucht.
 
+**Verlauf (Issue #11):** Paula merkt sich je Eintrag, wer ihn wann geändert hat und ob in der App oder über Claude. Im geöffneten Eintrag steht unten unauffällig „Zuletzt geändert von …“; ein Tipp zeigt die Änderungen (was vorher, was nachher; bei der Notiz nur, dass sie geändert wurde). Je Eintrag bleiben höchstens 50 Änderungen, die Anlage geht nie verloren. Nicht festgehalten werden Löschen (der Verlauf verschwindet mit dem Eintrag), das Entfernen einer Person (ihr Name bleibt im Verlauf stehen) und das Löschen einer Art oder eines Zusatzfelds. Im Kalender-Abo erscheint der Verlauf nicht.
+
 ## Arten
 
 Eine Art gehört zum Event und legt fest: Bezeichnung, Emoji und ob ihre Einträge im Kalender erscheinen. Arten haben keine Farbe (Entscheidung des Product Owners: das Board soll ruhig bleiben).
@@ -67,10 +73,13 @@ Ein neues Event bringt einen kleinen Satz üblicher Arten mit, der sich ändern 
 ## Kalender
 
 - Jede Person kann den Kalender des Events in ihrer Kalender-App abonnieren und wählt dabei: alles oder nur meins (Einträge, für die sie zuständig ist, und Einträge für alle).
+- Wer bei mehreren Events dabei ist, kann statt je Event auch einmal „Alle meine Events“ abonnieren; neue Events kommen dort von selbst dazu (Entscheidung des Product Owners, 5.12.2026).
 - Im Abo stehen nur Einträge der Arten, die für den Kalender freigegeben sind.
-- Einträge mit Uhrzeit stehen mit Beginn und Dauer im Kalender, Einträge mit grober Tageszeit als ganztägige Termine mit der Angabe im Titel.
+- Einträge mit Uhrzeit stehen mit Beginn und Dauer im Kalender, Einträge mit grober Tageszeit als ganztägige Termine mit der Angabe im Titel („irgendwann“ ohne Zusatz).
 - Das Emoji des Eintrags (das eigene, sonst das der Art) steht im Kalender vor dem Titel.
 - Einträge aus „Möglichst bald“ erscheinen im Kalender nur, wenn sie eine Frist haben: als ganztägiger Termin am Tag der Frist.
+- Abgehakte Einträge bleiben im Kalender stehen, mit einem Haken vor dem Titel.
+- Uhrzeiten gelten als Zeit am Ort des Events: 17:00 steht in jeder Kalender-App als 17:00.
 - Änderungen im Planer ersetzen den Kalendereintrag, statt ihn zu verdoppeln.
 
 ## Erste Version: Umfang
@@ -81,7 +90,7 @@ Dabei:
 - Einträge mit allen Feldern oben, Unterpunkten und Zusatzfeldern
 - Konnektor für die Claude-App mit vollem Umfang (lesen, anlegen, ändern, abhaken, Events, Personen, Arten, Zusatzfelder)
 - Kalender-Abo je Person
-- **Erinnerungen** auf dem Handy, wenn ein eigener Eintrag bald ansteht oder eine Frist näherrückt
+- **Erinnerungen** auf dem Handy, wenn ein eigener Eintrag bald ansteht oder eine Frist näherrückt. Paula erinnert selbst, mit festen Zeiten und ohne Einstellung (Entscheidung des Product Owners vom 5.12.2026): mit Uhrzeit 30 Minuten vorher; ohne Uhrzeit und bei Fristen am Morgen des Tages um 8. Jedes Gerät schaltet die Mitteilungen einmal ein
 - **Ohne Netz nutzbar:** letzter Stand bleibt sichtbar, Haken werden nachgetragen, sobald wieder Netz da ist
 - Web-App zum Installieren auf dem Startbildschirm (Progressive Web App)
 - Deutsch und Englisch, je Person wählbar
@@ -89,12 +98,12 @@ Dabei:
 Bewusst nicht in der ersten Version:
 
 - Kommentare an Einträgen
-- Rollen innerhalb eines Events
+- Rollen innerhalb eines Events (außer: wer das Event angelegt hat, siehe „Events und Personen“)
 - Anmeldung mit E-Mail und Code
 
 ## Betrieb
 
-Der Planer läuft neben Frieda auf demselben Server unter einer eigenen Adresse. Nichts Instanzspezifisches steht in diesem Repo.
+Der Planer läuft neben Frieda auf demselben Server unter einer eigenen Unteradresse; eingerichtet von einer Claude-Sitzung auf dem Server. Mails verschickt er über den Mail-Dienst Brevo (Entscheidungen des Product Owners vom 5.12.2026). Nichts Instanzspezifisches steht in diesem Repo; die Anleitung steht in `docs/betrieb.md`.
 
 ## Ablauf des Vorhabens
 

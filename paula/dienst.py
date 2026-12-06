@@ -1,0 +1,511 @@
+"""Die Schnittstelle des Dienstes (HTTP, JSON). Sie reicht nur an `Planer` weiter.
+
+Zugang, bewusst einfach: Wer den Link eines Events hat (`/api/e/<schlüssel>`), ist dabei. Wer gerade handelt,
+sagt der Kopf `X-Paula-Person` (Nummer der Person). Wer bei einem Event dabei ist, legt eigene Events an; Titel,
+Zeitraum und Löschen stehen dem Anleger zu (Schutz vor Versehen, keine Sicherheit). Der Betreiber darf alles.
+"""
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import hmac
+import json
+import logging
+import subprocess
+from pathlib import Path
+
+import aiohttp
+from aiohttp import web
+
+from . import erinnern, kalender, konnektor, mail, push, texte, versionswort
+from .einstellungen import Einstellungen
+from .regeln import Fehler
+from .speicher import Planer
+
+PLANER = web.AppKey("planer", Planer)
+EINSTELLUNGEN = web.AppKey("einstellungen", Einstellungen)
+WER = web.RequestKey("wer", object)  # Nummer der handelnden Person oder None
+SPRACHE = web.RequestKey("sprache", str)
+BREMSEN = web.AppKey("bremsen", dict)
+_STATUS = {"unbekannt": 404, "kein_zugang": 403, "nur_anleger": 403, "zu_viele": 429, "mail_fehlt": 503}
+WEB = Path(__file__).parent / "web"  # die Web-App: statische Dateien, vom Dienst selbst ausgeliefert
+# Die Arten der Dateien stehen hier fest (nicht jedes System kennt alle Endungen); anderes liefert der Dienst nicht aus.
+_DATEI_ARTEN = {".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".txt": "text/plain",
+                ".png": "image/png", ".html": "text/html"}
+# Symbole der installierten App (erzeugt aus symbol.svg, siehe docs/umsetzung.md).
+_SYMBOLE = (("symbol-192.png", "192x192", "any"), ("symbol-512.png", "512x512", "any"), ("symbol-maske-512.png", "512x512", "maskable"))
+ERINNERN_ALLE_S = 60  # so oft schaut der Dienst nach fälligen Erinnerungen
+# Der Link eines Events ist geheim: nichts von fremden Servern laden, die Adresse nicht weitersagen.
+_SEITE_KOEPFE = {
+    "Content-Security-Policy": "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+    "Referrer-Policy": "no-referrer",
+    "X-Content-Type-Options": "nosniff",
+    "Cache-Control": "no-cache",
+}
+
+
+def _sprache(anfrage: web.Request) -> str:
+    return texte.sprache_aus_kopf(anfrage.headers.get("Accept-Language"))
+
+
+@web.middleware
+async def _fehler(anfrage: web.Request, handler):
+    """Fachliche Fehler werden zu einer Antwort mit Kennung und Text in der Sprache der Person."""
+    try:
+        return await handler(anfrage)
+    except Fehler as f:
+        sprache = anfrage.get(SPRACHE) or _sprache(anfrage)
+        meldung = texte.text(sprache, "fehler." + f.code, **f.angaben)
+        return web.json_response({"fehler": f.code, "meldung": meldung}, status=_STATUS.get(f.code, 400))
+
+
+async def _daten(anfrage: web.Request) -> dict:
+    try:
+        daten = await anfrage.json()
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        raise Fehler("eingabe") from None
+    if not isinstance(daten, dict):
+        raise Fehler("eingabe")
+    return daten
+
+
+def _nummer(anfrage: web.Request, name: str) -> int:
+    wert = anfrage.match_info[name]
+    if not wert.isascii() or not wert.isdigit():
+        raise Fehler("unbekannt")
+    return int(wert)
+
+
+def _planer(anfrage: web.Request) -> Planer:
+    return anfrage.app[PLANER]
+
+
+def _event(anfrage: web.Request) -> tuple[Planer, int]:
+    """Event zum Link; dazu die handelnde Person, falls angegeben (bestimmt auch die Sprache von Meldungen)."""
+    planer = _planer(anfrage)
+    event_id = planer.event_zu_schluessel(anfrage.match_info["schluessel"])
+    anfrage[WER] = None
+    kopf = anfrage.headers.get("X-Paula-Person", "")
+    if kopf.isascii() and kopf.isdigit():
+        try:
+            person = planer.person_lesen(event_id, int(kopf))
+            anfrage[WER], anfrage[SPRACHE] = person["id"], person["sprache"]
+        except Fehler:
+            pass  # Die Person wurde inzwischen entfernt: weiter ohne Namen.
+    return planer, event_id
+
+
+def _wurzel(anfrage: web.Request) -> str:
+    """Öffentliche Adresse der Instanz (aus den Einstellungen, sonst die des Aufrufs)."""
+    return anfrage.app[EINSTELLUNGEN].adresse or f"{anfrage.scheme}://{anfrage.host}"
+
+
+def _antwort(planer: Planer, event_id: int, status: int = 200, **inhalt) -> web.Response:
+    """Jede Änderung meldet den neuen Stand des Events mit; die App erkennt daran, ob sie neu laden muss."""
+    return web.json_response({"stand": planer.stand_nummer(event_id), **inhalt}, status=status)
+
+
+# ---- Allgemein -------------------------------------------------------------------------------------------------
+
+def _version() -> tuple[str, str]:
+    """Stand der Software: merkbarer Name mit Datum („Fuchs-Laterne · 6.12.2026“) und die Commit-Kennung; sonst leer."""
+    try:
+        r = subprocess.run(["git", "-C", str(Path(__file__).resolve().parent.parent), "log", "-1", "--format=%h %cs"],
+                           capture_output=True, text=True, timeout=5)
+        kennung, datum = r.stdout.split() if r.returncode == 0 else ("", "")
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return "", ""
+    j, m, t = datum.split("-")
+    return f"{versionswort.name(kennung)} · {int(t)}.{int(m)}.{j}", kennung
+
+
+VERSION, KENNUNG = _version()
+
+
+async def gesundheit(anfrage: web.Request) -> web.Response:
+    return web.json_response({"ok": True, "version": VERSION, "kennung": KENNUNG}, headers={"Cache-Control": "no-cache"})
+
+
+async def app_texte(anfrage: web.Request) -> web.Response:
+    """Textkatalog der Web-App in einer Sprache; unbekannte Sprache fällt auf Deutsch zurück."""
+    return web.json_response(texte.fuer_app(anfrage.match_info["sprache"]), headers={"Cache-Control": "no-cache"})
+
+
+async def app_seite(anfrage: web.Request) -> web.StreamResponse:
+    """Die Web-App unter dem Link eines Events. Die Seite ist für jedes Event dieselbe; den Plan holt sie selbst."""
+    try:
+        _planer(anfrage).event_zu_schluessel(anfrage.match_info["schluessel"])
+        status = 200
+    except Fehler:
+        status = 404  # Die App zeigt dann die Meldung der Schnittstelle („Das gibt es nicht (mehr).“).
+    if "manifest" in anfrage.query and status == 200:
+        return _manifest(anfrage)
+    return web.FileResponse(WEB / "index.html", status=status, headers=_SEITE_KOEPFE)
+
+
+def _manifest(anfrage: web.Request) -> web.Response:
+    """Beschreibung der installierbaren App (`/e/<s>?manifest`): Sie startet im Event, aus dem heraus sie installiert wurde.
+
+    Die Kennung ist für alle Events dieselbe (eine App, nicht eine je Event); beim Start springt die App selbst in
+    das zuletzt geöffnete Event.
+    """
+    planer = _planer(anfrage)
+    schluessel = anfrage.match_info["schluessel"]
+    sprache = planer.event_lesen(planer.event_zu_schluessel(schluessel))["sprache"]
+    inhalt = {
+        "id": "/", "scope": "/", "start_url": "/e/" + schluessel, "display": "standalone", "lang": sprache,
+        "name": texte.text(sprache, "app.name"), "short_name": texte.text(sprache, "app.name.kurz"),
+        "background_color": "#F2F4F0", "theme_color": "#F2F4F0",
+        "icons": [{"src": "/app/" + datei, "sizes": groesse, "type": "image/png", "purpose": zweck} for datei, groesse, zweck in _SYMBOLE],
+    }
+    return web.json_response(inhalt, content_type="application/manifest+json", headers={"Cache-Control": "no-cache"})
+
+
+async def app_helfer(anfrage: web.Request) -> web.StreamResponse:
+    """Der Service Worker der App (ohne Netz, Mitteilungen). Er liegt ganz oben, damit er für alle Events gilt."""
+    kopf = {"Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "default-src 'self'"}
+    return web.FileResponse(WEB / "sw.js", headers=kopf)
+
+
+async def push_schluessel(anfrage: web.Request) -> web.Response:
+    """Öffentlicher Schlüssel für Mitteilungen; `null`, solange die Instanz keine Erinnerungen verschickt."""
+    geheim = anfrage.app[EINSTELLUNGEN].push_schluessel
+    return web.json_response({"schluessel": push.oeffentlich(geheim) if geheim else None}, headers={"Cache-Control": "no-cache"})
+
+
+async def app_datei(anfrage: web.Request) -> web.StreamResponse:
+    """Skript, Gestaltung, Symbol und Schriften der App. Der Browser prüft sie bei jedem Aufruf gegen (ETag)."""
+    wurzel = WEB.resolve()
+    pfad = (wurzel / anfrage.match_info["pfad"]).resolve()
+    if wurzel not in pfad.parents or pfad.suffix not in _DATEI_ARTEN or not pfad.is_file():
+        raise web.HTTPNotFound()
+    if pfad.suffix == ".html":  # das Gerüst der Seite, für den Vorrat ohne Netz; mit denselben strengen Köpfen
+        return web.FileResponse(pfad, headers=_SEITE_KOEPFE)
+    art = _DATEI_ARTEN[pfad.suffix]
+    kopf = {"Content-Type": art + "; charset=utf-8" if art.startswith("text/") else art,
+            "Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff"}
+    return web.FileResponse(pfad, headers=kopf)
+
+
+async def betreiber_seite(anfrage: web.Request) -> web.StreamResponse:
+    """Die geschützte Seite des Betreibers. Die Seite selbst ist nicht geheim; sie fragt nach dem Betreiber-Schlüssel."""
+    return web.FileResponse(WEB / "betreiber.html", headers=_SEITE_KOEPFE)
+
+
+async def link_seite(anfrage: web.Request) -> web.StreamResponse:
+    """„Link erneut schicken“: für alle, die den Link ihres Events nicht mehr finden."""
+    return web.FileResponse(WEB / "link.html", headers=_SEITE_KOEPFE)
+
+
+async def wurzel_seite(anfrage: web.Request) -> web.StreamResponse:
+    """Wer nur die Adresse der Instanz kennt, sucht vermutlich seinen Link."""
+    raise web.HTTPFound("/link")
+
+
+def _herkunft(anfrage: web.Request) -> str:
+    """Adresse des Aufrufers. Hinter dem Server davor (gleiche Maschine) nennt sie dessen Kopf X-Real-IP."""
+    direkt = anfrage.remote or ""
+    if direkt in ("127.0.0.1", "::1") and anfrage.headers.get("X-Real-IP"):
+        return anfrage.headers["X-Real-IP"]
+    return direkt
+
+
+async def link_schicken(anfrage: web.Request) -> web.Response:
+    """Schickt die Links aller Events, die mit dieser Adresse angelegt wurden, an genau diese Adresse.
+
+    Die Antwort ist immer dieselbe, ob die Adresse bekannt ist oder nicht; verschickt wird im Hintergrund.
+    """
+    einstellungen, bremsen = anfrage.app[EINSTELLUNGEN], anfrage.app[BREMSEN]
+    daten = await _daten(anfrage)
+    sprache = daten.get("sprache") if daten.get("sprache") in texte.KATALOGE else _sprache(anfrage)
+    anfrage[SPRACHE] = sprache
+    if not einstellungen.mail_bereit:
+        raise Fehler("mail_fehlt")
+    if not bremsen["herkunft"].erlaubt(_herkunft(anfrage)):
+        raise Fehler("zu_viele")
+    email = daten.get("email")
+    if not isinstance(email, str) or not email.strip():
+        raise Fehler("email")
+    events = _planer(anfrage).events_zu_email(email)  # prüft auch die Form der Adresse (400 bei Unsinn)
+    adresse = email.strip().lower()
+    if events and bremsen["adresse"].erlaubt(adresse):
+        if bremsen["gesamt"].erlaubt():
+            betreff, text = mail.link_mail(sprache, events, _wurzel(anfrage))
+            aufgabe = asyncio.create_task(_mail_senden(einstellungen, adresse, betreff, text))
+            bremsen["unterwegs"].add(aufgabe)  # festhalten, bis die Mail draußen ist
+            aufgabe.add_done_callback(bremsen["unterwegs"].discard)
+        else:
+            logging.getLogger("paula.mail").warning("Bremse: mehr als %s Mails in der Stunde, Anfrage verworfen", mail.GESAMT[0])
+    return web.json_response({"ok": True})
+
+
+async def _mail_senden(einstellungen: Einstellungen, an: str, betreff: str, text: str) -> None:
+    try:
+        await asyncio.to_thread(mail.senden, einstellungen, an, betreff, text)
+    except Exception:
+        logging.getLogger("paula.mail").exception("Mail konnte nicht verschickt werden")
+
+
+# ---- Betreiber -------------------------------------------------------------------------------------------------
+
+def _betreiber(anfrage: web.Request) -> Planer:
+    schluessel = anfrage.app[EINSTELLUNGEN].betreiber_schluessel
+    kopf = anfrage.headers.get("Authorization", "")
+    if not schluessel or not hmac.compare_digest(kopf.encode(), ("Bearer " + schluessel).encode()):
+        raise Fehler("kein_zugang")
+    return _planer(anfrage)
+
+
+def _fuer_betreiber(anfrage: web.Request, planer: Planer, event: dict) -> dict:
+    """Ein Event, wie der Betreiber es sieht: dazu der Link zum Weitergeben und der Name des Anlegers."""
+    name = planer.person_lesen(event["id"], event["anleger"])["name"] if event["anleger"] else None
+    return {**event, "link": f"{_wurzel(anfrage)}/e/{event['schluessel']}", "anleger_name": name}
+
+
+async def events_lesen(anfrage):
+    planer = _betreiber(anfrage)
+    return web.json_response({"events": [_fuer_betreiber(anfrage, planer, e) for e in planer.events()]},
+                             headers={"Cache-Control": "no-store"})
+
+
+async def event_anlegen(anfrage):
+    planer = _betreiber(anfrage)
+    return web.json_response({"event": _fuer_betreiber(anfrage, planer, planer.event_anlegen(await _daten(anfrage)))}, status=201)
+
+
+async def event_aendern(anfrage):
+    planer = _betreiber(anfrage)
+    return web.json_response({"event": planer.event_aendern(_nummer(anfrage, "id"), await _daten(anfrage))})
+
+
+async def event_loeschen(anfrage):
+    _betreiber(anfrage).event_loeschen(_nummer(anfrage, "id"))
+    return web.json_response({"ok": True})
+
+
+# ---- Innerhalb eines Events ------------------------------------------------------------------------------------
+
+async def stand(anfrage):
+    """Der ganze Plan. Mit `?seit=<stand>` kommt 304 ohne Inhalt, wenn sich nichts geändert hat."""
+    planer, event_id = _event(anfrage)
+    if anfrage.query.get("seit") == str(planer.stand_nummer(event_id)):
+        return web.Response(status=304)
+    return web.json_response(planer.stand(event_id))
+
+
+def _wer(anfrage: web.Request) -> int:
+    """Die handelnde Person; ohne sie geht nicht, was einer Person zugerechnet wird."""
+    if anfrage[WER] is None:
+        raise Fehler("wer_fehlt")
+    return anfrage[WER]
+
+
+async def einstellung_setzen(anfrage):
+    """Die Art der Schnelleingabe dürfen alle Beteiligten ändern, Titel und Zeitraum nur der Anleger."""
+    planer, event_id = _event(anfrage)
+    daten = await _daten(anfrage)
+    if "schnell_art" in daten:
+        event = planer.schnell_art_setzen(event_id, daten)
+    else:
+        event = planer.event_aendern_durch(event_id, _wer(anfrage), daten)
+    return _antwort(planer, event_id, event=event)
+
+
+async def eigenes_event_anlegen(anfrage):
+    """Wer dabei ist, legt ein eigenes Event an und ist dort sofort dabei (`ich` ist die Nummer im neuen Event)."""
+    planer, event_id = _event(anfrage)
+    return web.json_response({"event": planer.event_anlegen_durch(event_id, _wer(anfrage), await _daten(anfrage))}, status=201)
+
+
+async def eigenes_event_loeschen(anfrage):
+    planer, event_id = _event(anfrage)
+    planer.event_loeschen_durch(event_id, _wer(anfrage))
+    return web.json_response({"ok": True})
+
+
+async def adressen(anfrage):
+    """Persönliche Adressen für Konnektor und Kalender-Abo, gebaut aus der Adresse der Instanz."""
+    planer, event_id = _event(anfrage)
+    schluessel = planer.adressen(event_id, _nummer(anfrage, "id"))
+    wurzel = _wurzel(anfrage)
+    return web.json_response({
+        "konnektor": f"{wurzel}/mcp/{schluessel['verbindung']}",
+        "kalender_alles": f"{wurzel}/kalender/{schluessel['kalender']}/alles.ics",
+        "kalender_meins": f"{wurzel}/kalender/{schluessel['kalender']}/meins.ics",
+        "kalender_alle_alles": f"{wurzel}/kalender/{schluessel['kalender_alle']}/alles.ics",
+        "kalender_alle_meins": f"{wurzel}/kalender/{schluessel['kalender_alle']}/meins.ics",
+    })
+
+
+async def geraet_anmelden(anfrage):
+    """Dieses Gerät bekommt die Erinnerungen der handelnden Person (Abo beim Push-Dienst und Zeitzone des Geräts)."""
+    planer, event_id = _event(anfrage)
+    planer.geraet_anmelden(event_id, _wer(anfrage), await _daten(anfrage))
+    return web.json_response({"ok": True})
+
+
+async def geraet_abmelden(anfrage):
+    planer, event_id = _event(anfrage)
+    planer.geraet_abmelden(event_id, await _daten(anfrage))
+    return web.json_response({"ok": True})
+
+
+def _durch(anfrage: web.Request) -> tuple:
+    """Wer in der App handelt (für den Verlauf eines Eintrags); ohne Kopf bleibt die Änderung ohne Namen."""
+    return anfrage[WER], "app"
+
+
+def _sammlung(name: str, anlegen: str, aendern: str, loeschen: str, durch: bool = False):
+    """Anlegen, Ändern und Löschen für Personen, Arten, Zusatzfelder und Einträge folgen demselben Muster.
+
+    Mit `durch` erfahren Anlegen und Ändern, wer handelt (nur Einträge haben einen Verlauf)."""
+
+    def mehr(anfrage):
+        return {"durch": _durch(anfrage)} if durch else {}
+
+    async def neu(anfrage):
+        planer, event_id = _event(anfrage)
+        ding = getattr(planer, anlegen)(event_id, await _daten(anfrage), **mehr(anfrage))
+        return _antwort(planer, event_id, 201, **{name: ding})
+
+    async def anders(anfrage):
+        planer, event_id = _event(anfrage)
+        ding = getattr(planer, aendern)(event_id, _nummer(anfrage, "id"), await _daten(anfrage), **mehr(anfrage))
+        return _antwort(planer, event_id, **{name: ding})
+
+    async def weg(anfrage):
+        planer, event_id = _event(anfrage)
+        getattr(planer, loeschen)(event_id, _nummer(anfrage, "id"))
+        return _antwort(planer, event_id)
+
+    return neu, anders, weg
+
+
+async def schnelleingabe(anfrage):
+    planer, event_id = _event(anfrage)
+    eintrag = planer.schnelleingabe(event_id, await _daten(anfrage), anfrage[WER], durch=_durch(anfrage))
+    return _antwort(planer, event_id, 201, eintrag=eintrag)
+
+
+async def unterpunkt_setzen(anfrage):
+    planer, event_id = _event(anfrage)
+    eintrag = planer.unterpunkt_setzen(event_id, _nummer(anfrage, "id"), _nummer(anfrage, "punkt"), await _daten(anfrage),
+                                       durch=_durch(anfrage))
+    return _antwort(planer, event_id, eintrag=eintrag)
+
+
+async def verlauf(anfrage):
+    """Der Verlauf eines Eintrags; die App holt ihn erst, wenn er aufgeklappt wird. Lesen ändert nichts."""
+    planer, event_id = _event(anfrage)
+    return web.json_response(planer.verlauf(event_id, _nummer(anfrage, "id")))
+
+
+async def mcp(anfrage):
+    """Der Konnektor für die Claude-App: eine Nachricht (JSON-RPC) hinein, eine Antwort heraus (`konnektor.py`).
+
+    Der Schlüssel in der Adresse sagt, wer spricht; ein unbekannter bekommt 404 wie jede andere unbekannte Adresse.
+    """
+    zugang = konnektor.zugang(_planer(anfrage), anfrage.match_info["schluessel"],
+                              anfrage.app[EINSTELLUNGEN].betreiber_schluessel, _wurzel(anfrage))
+    anfrage[SPRACHE] = zugang.sprache
+    try:
+        nachricht = await anfrage.json()
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        raise Fehler("eingabe") from None
+    antwort = konnektor.antwort(zugang, nachricht)
+    if antwort is None:
+        return web.Response(status=202)  # Mitteilung ohne Kennung: angenommen, nichts zu sagen
+    return web.json_response(antwort, headers={"Cache-Control": "no-store"})
+
+
+async def kalender_abo(anfrage):
+    """Das Kalender-Abo einer Person für ein Event oder für alle ihre Events (`kalender.py`): `alles.ics` oder `meins.ics`.
+
+    Der Schlüssel in der Adresse sagt, wessen Kalender es ist; ein unbekannter bekommt 404. Kalender-Apps fragen
+    regelmäßig nach; hat sich nichts geändert, genügt ihnen die Antwort 304 (ETag).
+    """
+    planer = _planer(anfrage)
+    paare, alle_events = planer.personen_zu_kalender(anfrage.match_info["schluessel"])
+    inhalt = kalender.erzeugen(planer, paare, anfrage.match_info["welcher"] == "meins", alle_events).encode()
+    marke = '"' + hashlib.sha256(inhalt).hexdigest()[:32] + '"'
+    kopf = {"ETag": marke, "Cache-Control": "private, no-cache", "X-Content-Type-Options": "nosniff"}
+    if anfrage.headers.get("If-None-Match") == marke:
+        return web.Response(status=304, headers=kopf)
+    return web.Response(body=inhalt, headers={**kopf, "Content-Type": "text/calendar; charset=utf-8"})
+
+
+async def _erinnerungen(app: web.Application):
+    """Läuft neben dem Dienst her und verschickt jede Minute, was fällig ist (`erinnern.py`)."""
+    einstellungen, planer = app[EINSTELLUNGEN], app[PLANER]
+
+    async def schleife():
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15)) as sitzung:
+            async def senden(geraet, nutzlast):
+                return await push.senden(sitzung, geraet, nutzlast, einstellungen.push_schluessel, einstellungen.push_kontakt)
+
+            while True:
+                try:
+                    await erinnern.lauf(planer, senden)
+                except Exception:
+                    logging.getLogger("paula.erinnern").exception("Lauf der Erinnerungen gescheitert")
+                await asyncio.sleep(ERINNERN_ALLE_S)
+
+    aufgabe = asyncio.create_task(schleife())
+    yield
+    aufgabe.cancel()
+    await asyncio.gather(aufgabe, return_exceptions=True)
+
+
+def app_bauen(einstellungen: Einstellungen, planer: Planer | None = None) -> web.Application:
+    app = web.Application(middlewares=[_fehler], client_max_size=256 * 1024)
+    app[EINSTELLUNGEN] = einstellungen
+    app[PLANER] = planer or Planer(einstellungen.daten)
+    app[BREMSEN] = {"adresse": mail.Bremse(*mail.JE_ADRESSE), "herkunft": mail.Bremse(*mail.JE_HERKUNFT),
+                    "gesamt": mail.Bremse(*mail.GESAMT), "unterwegs": set()}
+
+    async def schliessen(app):
+        app[PLANER].schliessen()
+
+    app.on_cleanup.append(schliessen)
+    if einstellungen.push_schluessel:
+        app.cleanup_ctx.append(_erinnerungen)
+    r = app.router
+    r.add_get("/api/gesundheit", gesundheit)
+    r.add_get("/", wurzel_seite)
+    r.add_get("/link", link_seite)
+    r.add_post("/api/link", link_schicken)
+    r.add_get("/admin", betreiber_seite)
+    r.add_get("/api/texte/{sprache}", app_texte)
+    r.add_get("/api/push", push_schluessel)
+    r.add_get("/sw.js", app_helfer)
+    r.add_get("/e/{schluessel}", app_seite)
+    r.add_get("/app/{pfad:.+}", app_datei)
+    r.add_get("/api/betreiber/events", events_lesen)
+    r.add_post("/api/betreiber/events", event_anlegen)
+    r.add_patch("/api/betreiber/events/{id}", event_aendern)
+    r.add_delete("/api/betreiber/events/{id}", event_loeschen)
+    e = "/api/e/{schluessel}"
+    r.add_get(e, stand)
+    r.add_patch(e, einstellung_setzen)
+    r.add_delete(e, eigenes_event_loeschen)
+    r.add_post(e + "/events", eigenes_event_anlegen)
+    r.add_get(e + "/personen/{id}/adressen", adressen)
+    r.add_put(e + "/geraet", geraet_anmelden)
+    r.add_delete(e + "/geraet", geraet_abmelden)
+    for pfad, name, anlegen, aendern, loeschen, durch in (
+        ("personen", "person", "person_anlegen", "person_aendern", "person_entfernen", False),
+        ("arten", "art", "art_anlegen", "art_aendern", "art_loeschen", False),
+        ("felder", "feld", "feld_anlegen", "feld_aendern", "feld_loeschen", False),
+        ("eintraege", "eintrag", "eintrag_anlegen", "eintrag_aendern", "eintrag_loeschen", True),
+    ):
+        neu, anders, weg = _sammlung(name, anlegen, aendern, loeschen, durch)
+        r.add_post(f"{e}/{pfad}", neu)
+        r.add_patch(f"{e}/{pfad}/{{id}}", anders)
+        r.add_delete(f"{e}/{pfad}/{{id}}", weg)
+    r.add_post(e + "/eintraege/schnell", schnelleingabe)
+    r.add_patch(e + "/eintraege/{id}/unterpunkte/{punkt}", unterpunkt_setzen)
+    r.add_get(e + "/eintraege/{id}/verlauf", verlauf)
+    r.add_post("/mcp/{schluessel}", mcp)
+    r.add_get("/kalender/{schluessel}/{welcher:alles|meins}.ics", kalender_abo)
+    return app

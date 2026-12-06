@@ -1,0 +1,37 @@
+..F                                                                      [100%]
+=================================== FAILURES ===================================
+___________ test_frist_leeren_und_speichern_in_jedem_browser[webkit] ___________
+
+haus = {'neu': <function haus.<locals>.neu at 0x7a9850479ee0>, 'oeffnen': <function haus.<locals>.oeffnen at 0x7a9850479f80>, 'planer': <paula.speicher.Planer object at 0x7a985047dfd0>}
+jeder_browser = <Browser type=<BrowserType name=webkit executable_path=/home/hem/.cache/ms-playwright/webkit-2388/pw_run.sh> version=27.2>
+
+    async def test_frist_leeren_und_speichern_in_jedem_browser(haus, jeder_browser):
+        # Safari (WebKit) hielt ein per „×“ geleertes Datumsfeld mit Obergrenze für ungültig und schickte nichts ab;
+        # bei einem Eintrag, der schon eine Frist hatte, setzte WebKit beim Leeren die alte Frist wieder ein.
+        planer, event = haus["planer"], haus["neu"]("2026-12-23", "2026-12-27", titel="Weihnachten bei Ida")
+        nr = planer.eintrag_anlegen(event["id"], {"titel": "Leihstühle zurückbringen", "tag": None, "frist": "2026-12-25"})["id"]
+        frist = lambda: next(e for e in planer.eintraege(event["id"]) if e["id"] == nr)["frist"]  # noqa: E731
+        seite = await haus["oeffnen"](event, HANDY, womit=jeder_browser)
+        await seite.locator("#strip [data-tag=bald]").click()
+        feld, weg = seite.locator("#e-frist"), seite.locator("#e-frist-x")
+    
+        # GIVEN ein bestehender Eintrag mit Frist / WHEN das „×“ getippt wird / THEN ist das Feld leer, gültig, das „×“ weg.
+        await formular(seite, "Leihstühle zurückbringen")
+        await expect(feld).to_have_value("2026-12-25")
+        await weg.click()
+>       await expect(feld).to_have_value("")
+E       AssertionError: Locator expected to have Value ''
+E       Actual value: 2026-12-25 
+E       Call log:
+E         - Expect "to_have_value" locator("#e-frist") with timeout 5000ms
+E         - waiting for locator("#e-frist")
+E           14 × locator resolved to <input class="in" type="date" id="e-frist" max="2026-12-27" value="2026-12-25"/>
+E              - unexpected value "2026-12-25"
+E       
+E       Aria snapshot:
+E       - textbox "Spätestens bis · freiwillig": 2026-12-25
+
+tests/test_oberflaeche.py:1704: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_oberflaeche.py::test_frist_leeren_und_speichern_in_jedem_browser[webkit]
+1 failed, 2 passed, 92 deselected in 12.59s

@@ -1,0 +1,539 @@
+"""Auslieferung (Paket 7): Seite des Betreibers, „Link erneut schicken“ mit Mail und Bremse, Sicherung, Einstellungen.
+
+Alle Daten und Adressen sind erfunden.
+"""
+import asyncio
+import importlib
+import json
+import re
+import sqlite3
+import sys
+from datetime import date
+from pathlib import Path
+
+import pytest
+
+from paula import mail, sichern, texte
+from paula.dienst import BREMSEN, WEB, app_bauen
+from paula.einstellungen import Einstellungen, laden
+from paula.speicher import Planer
+
+BETREIBER = {"Authorization": "Bearer betreiber-geheim"}
+REPO = Path(__file__).resolve().parent.parent
+
+
+@pytest.fixture
+def postfach(tmp_path):
+    return tmp_path / "mails.jsonl"
+
+
+def mails(postfach):
+    return [json.loads(z) for z in postfach.read_text(encoding="utf-8").splitlines()] if postfach.exists() else []
+
+
+@pytest.fixture
+async def dienst(aiohttp_client, fest, postfach):
+    """Dienst mit Postfach-Datei; Ida legt ein eigenes Event mit ihrer Adresse an (Weihnachten ist vom Betreiber)."""
+    planer, event, personen = fest
+    eigenes = planer.event_anlegen_durch(event["id"], personen["Ida"], {
+        "titel": "Silvester am See", "erster_tag": "2026-12-31", "letzter_tag": "2027-01-01", "email": "Ida@Beispiel.example"})
+    einstellungen = Einstellungen(daten=":memory:", adresse="https://paula.example", betreiber_schluessel="betreiber-geheim",
+                                  mail_datei=str(postfach))
+    client = await aiohttp_client(app_bauen(einstellungen, planer))
+    client.eigenes = eigenes
+    return client
+
+
+async def abschicken(client, email, **mehr):
+    antwort = await client.post("/api/link", json={"email": email, **mehr})
+    await asyncio.gather(*client.app[BREMSEN]["unterwegs"])  # die Mail geht im Hintergrund hinaus
+    return antwort
+
+
+# ---- Seiten --------------------------------------------------------------------------------------------------------
+
+async def test_seiten_ohne_event_mit_strengen_koepfen(dienst):
+    for pfad, skript in (("/link", "/app/link.js"), ("/admin", "/app/betreiber.js")):
+        antwort = await dienst.get(pfad)
+        assert antwort.status == 200 and skript in await antwort.text()
+        assert "default-src 'self'" in antwort.headers["Content-Security-Policy"]
+        assert antwort.headers["Referrer-Policy"] == "no-referrer"
+    weiter = await dienst.get("/", allow_redirects=False)
+    assert weiter.status == 302 and weiter.headers["Location"] == "/link"
+    for datei in ("link.js", "betreiber.js", "seite.js"):
+        assert (await dienst.get("/app/" + datei)).status == 200
+
+
+def test_seiten_laden_nichts_fremdes_und_kennen_ihre_texte():
+    for datei in ("index.html", "app.js", "link.html", "betreiber.html", "link.js", "betreiber.js", "seite.js"):
+        inhalt = (WEB / datei).read_text(encoding="utf-8")
+        assert not re.search(r"https?://(?!www\.w3\.org/)", inhalt), datei
+        assert "style=" not in inhalt, datei  # die strenge Content-Security-Policy erlaubt keine
+        for schluessel in re.findall(r"\bte?\('([a-z0-9_.]+)'", inhalt):
+            if schluessel.endswith("."):
+                continue  # zusammengesetzter Schlüssel ('gruppe.' + …); den prüfen die Tests der Oberfläche
+            for sprache in ("de", "en"):
+                assert "app." + schluessel in texte.KATALOGE[sprache], (datei, schluessel)
+    # Die Texte dieser Runde stehen in beiden Katalogen (Pfeilknöpfe, Frist, Event löschen, eigenes Emoji, Betrieb).
+    for schluessel in ("app.zeitraum.zurueck", "app.zeitraum.heute", "app.zeitraum.weiter", "app.frist.leeren",
+                       "app.frist.hoechstens", "app.events.loeschen.text", "app.emoji.eigen", "app.emoji.eigen.hinweis",
+                       "fehler.emoji", "betrieb.melden_adresse", "betrieb.schluessel.datei", "betrieb.schluessel.fehlt",
+                       # Personen-Kreise und Änderungsverlauf (#10, #11): neue te('…')-Schlüssel der App
+                       "app.personen.hinweis", "app.personen.emoji", "app.personen.emoji.keins", "app.verlauf.angelegt.am",
+                       "app.verlauf.zuletzt", "app.verlauf.zuletzt.ohne", "app.verlauf.angelegt.von", "app.verlauf.angelegt.ohne",
+                       "app.verlauf.claude", "app.verlauf.heute", "app.verlauf.gestern", "app.verlauf.sonst", "app.verlauf.jemand",
+                       "app.verlauf.leer", "app.verlauf.niemand", "app.verlauf.angelegt", "app.verlauf.titel", "app.verlauf.zusatz",
+                       "app.verlauf.notiz", "app.verlauf.erledigt.ja", "app.verlauf.erledigt.nein", "app.verlauf.unterpunkt.ja",
+                       "app.verlauf.unterpunkt.nein", "app.verlauf.unterpunkte.dazu", "app.verlauf.unterpunkte.weg"):
+        for sprache in ("de", "en"):
+            assert texte.KATALOGE[sprache].get(schluessel), (sprache, schluessel)
+
+
+async def test_betreiber_sieht_link_und_anleger(dienst):
+    antwort = await dienst.get("/api/betreiber/events", headers=BETREIBER)
+    events = {e["titel"]: e for e in (await antwort.json())["events"]}
+    assert events["Weihnachten bei Ida"]["anleger_name"] is None
+    assert events["Silvester am See"]["anleger_name"] == "Ida"
+    assert events["Silvester am See"]["link"] == "https://paula.example/e/" + dienst.eigenes["schluessel"]
+    assert "anleger_email" not in events["Silvester am See"] and "Ida@" not in await antwort.text()
+    neu = await dienst.post("/api/betreiber/events", headers=BETREIBER, json={
+        "titel": "Gartenfest", "erster_tag": "2027-06-12", "letzter_tag": "2027-06-12", "sprache": "en"})
+    event = (await neu.json())["event"]
+    assert neu.status == 201 and event["link"].startswith("https://paula.example/e/") and event["sprache"] == "en"
+
+
+# ---- Link erneut schicken ------------------------------------------------------------------------------------------
+
+async def test_bekannte_adresse_bekommt_ihre_links(dienst, postfach):
+    antwort = await abschicken(dienst, "  ida@beispiel.EXAMPLE ", sprache="de")
+    assert antwort.status == 200 and await antwort.json() == {"ok": True}
+    [m] = mails(postfach)
+    assert m["an"] == "ida@beispiel.example" and m["betreff"] == "Deine Links zu Paula plant"
+    assert "Silvester am See (31. Dez. 2026 bis 1. Jan. 2027)" in m["text"]
+    assert "https://paula.example/e/" + dienst.eigenes["schluessel"] in m["text"]
+    assert "Weihnachten" not in m["text"]  # vom Betreiber angelegt, ohne Adresse
+    assert m["text"].rstrip().endswith("https://paula.example/link")
+
+
+async def test_unbekannte_adresse_bekommt_dieselbe_antwort_und_keine_mail(dienst, postfach):
+    bekannt = await abschicken(dienst, "ida@beispiel.example")
+    unbekannt = await abschicken(dienst, "niemand@beispiel.example")
+    assert (bekannt.status, await bekannt.json()) == (unbekannt.status, await unbekannt.json())
+    assert [m["an"] for m in mails(postfach)] == ["ida@beispiel.example"]
+
+
+async def test_unsinn_wird_abgelehnt(dienst):
+    for wert in ("", "   ", "keine-adresse", None, 7):
+        antwort = await dienst.post("/api/link", json={"email": wert})
+        assert antwort.status == 400 and (await antwort.json())["fehler"] == "email"
+
+
+async def test_mail_in_der_sprache_der_seite(dienst, postfach):
+    await abschicken(dienst, "ida@beispiel.example", sprache="en")
+    [m] = mails(postfach)
+    assert m["betreff"] == "Your links to Paula plant" and "(31 Dec 2026 to 1 Jan 2027)" in m["text"]
+
+
+async def test_bremse_je_adresse_und_je_herkunft(dienst, postfach):
+    for _ in range(3):
+        assert (await abschicken(dienst, "ida@beispiel.example")).status == 200
+    assert len(mails(postfach)) == 1  # je Adresse eine Mail in 15 Minuten, die Antwort bleibt dieselbe
+    for _ in range(2):
+        assert (await abschicken(dienst, "jemand@beispiel.example")).status == 200
+    zu_viel = await abschicken(dienst, "noch.jemand@beispiel.example")  # sechste Anfrage derselben Herkunft
+    assert zu_viel.status == 429 and (await zu_viel.json())["fehler"] == "zu_viele"
+    # Hinter dem Server davor zählt die Adresse, die er nennt.
+    anders = await dienst.post("/api/link", json={"email": "jemand@beispiel.example"}, headers={"X-Real-IP": "192.0.2.7"})
+    assert anders.status == 200
+
+
+def test_bremse_vergisst_nach_dem_zeitfenster():
+    uhr = [0.0]
+    bremse = mail.Bremse(2, 60, uhr=lambda: uhr[0])
+    assert bremse.erlaubt("a") and bremse.erlaubt("a") and not bremse.erlaubt("a") and bremse.erlaubt("b")
+    uhr[0] = 61
+    assert bremse.erlaubt("a")
+
+
+async def test_ohne_eingerichtete_mail(aiohttp_client, planer):
+    client = await aiohttp_client(app_bauen(Einstellungen(daten=":memory:"), planer))
+    antwort = await client.post("/api/link", json={"email": "ida@beispiel.example"}, headers={"Accept-Language": "en"})
+    assert antwort.status == 503 and (await antwort.json())["meldung"] == texte.text("en", "fehler.mail_fehlt")
+
+
+def test_versand_ueber_smtp(monkeypatch):
+    gesehen = []
+
+    class Verbindung:
+        def __init__(self, server, port, timeout, context=None):
+            gesehen.append(("verbinde", server, port, context is not None))
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            gesehen.append("zu")
+
+        def starttls(self, context):
+            gesehen.append("starttls")
+
+        def login(self, benutzer, passwort):
+            gesehen.append(("login", benutzer))
+
+        def send_message(self, nachricht):
+            gesehen.append((nachricht["From"], nachricht["To"], nachricht["Subject"]))
+
+    monkeypatch.setattr(mail.smtplib, "SMTP", Verbindung)
+    monkeypatch.setattr(mail.smtplib, "SMTP_SSL", Verbindung)
+    e = Einstellungen(smtp_server="smtp.beispiel.invalid", smtp_benutzer="paula@beispiel.example", smtp_passwort="x",
+                      absender="paula@beispiel.example")
+    mail.senden(e, "ida@beispiel.example", "Betreff", "Text")
+    assert gesehen == [("verbinde", "smtp.beispiel.invalid", 587, False), "starttls", ("login", "paula@beispiel.example"),
+                       ("Paula plant <paula@beispiel.example>", "ida@beispiel.example", "Betreff"), "zu"]
+    gesehen.clear()
+    mail.senden(Einstellungen(smtp_server="smtp.beispiel.invalid", smtp_port=465, absender="paula@beispiel.example"),
+                "ida@beispiel.example", "Betreff", "Text")
+    assert gesehen[0] == ("verbinde", "smtp.beispiel.invalid", 465, True) and "starttls" not in gesehen
+
+
+def test_einstellungen_fuer_mails():
+    e = laden({"PAULA_SMTP_SERVER": "smtp.beispiel.invalid", "PAULA_SMTP_PORT": "465", "PAULA_SMTP_BENUTZER": "paula@beispiel.example",
+               "PAULA_SMTP_PASSWORT": "geheim"})
+    assert (e.smtp_server, e.smtp_port, e.absender, e.mail_bereit) == ("smtp.beispiel.invalid", 465, "paula@beispiel.example", True)
+    assert laden({}).smtp_port == 587 and not laden({}).mail_bereit
+
+
+# ---- Sicherung -----------------------------------------------------------------------------------------------------
+
+def test_sicherung_der_datenbank(tmp_path):
+    quelle = tmp_path / "paula.sqlite"
+    planer = Planer(str(quelle))
+    planer.event_anlegen({"titel": "Gartenfest", "erster_tag": "2027-06-12", "letzter_tag": "2027-06-12"})
+    ordner = tmp_path / "sicherung"
+    for tag in range(1, 18):
+        ziel = sichern.sichern(str(quelle), str(ordner), heute=date(2027, 1, tag))
+    planer.schliessen()
+    assert ziel.name == "paula-2027-01-17.sqlite" and oct(ziel.stat().st_mode)[-3:] == "600"
+    dateien = sorted(p.name for p in ordner.iterdir())
+    assert len(dateien) == sichern.BEHALTEN and dateien[0] == "paula-2027-01-04.sqlite"
+    with sqlite3.connect(ziel) as db:
+        assert db.execute("SELECT titel FROM events").fetchone()[0] == "Gartenfest"
+    with pytest.raises(SystemExit):
+        sichern.sichern(str(tmp_path / "fehlt.sqlite"), str(ordner))
+
+
+# ---- Befunde der Live-Prüfung: Betrieb (Issue #8) -----------------------------------------------------------------
+
+@pytest.fixture
+def einrichten():
+    return importlib.import_module("paula.einrichten")
+
+
+@pytest.fixture
+def haupt(monkeypatch):
+    """`python -m paula <befehl …>` im Test: setzt die Befehlszeile und ruft `main()`."""
+    def rufen(*befehl):
+        monkeypatch.setattr(sys, "argv", ["paula", *befehl])
+        importlib.import_module("paula.__main__").main()
+    return rufen
+
+
+class Smtp:
+    """Nimmt statt eines Mail-Servers die Nachricht entgegen."""
+    gesehen: list = []
+
+    def __init__(self, *_, **__):
+        pass
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        pass
+
+    def starttls(self, context):
+        pass
+
+    def login(self, benutzer, passwort):
+        pass
+
+    def send_message(self, nachricht):
+        Smtp.gesehen.append(nachricht)
+
+
+def test_mail_reply_to_aus_einstellung(monkeypatch):
+    monkeypatch.setattr(mail.smtplib, "SMTP", Smtp)
+    monkeypatch.setattr(Smtp, "gesehen", [])
+    umgebung = {"PAULA_SMTP_SERVER": "smtp.beispiel.invalid", "PAULA_ABSENDER": "paula@beispiel.example"}
+    # GIVEN PAULA_ANTWORT_AN ist gesetzt / WHEN eine Mail gebaut wird / THEN trägt sie den Kopf Reply-To.
+    mail.senden(laden({**umgebung, "PAULA_ANTWORT_AN": "ida@beispiel.example"}), "karl@beispiel.example", "Betreff", "Text")
+    # GIVEN keine Einstellung / THEN gibt es keinen solchen Kopf.
+    mail.senden(laden(umgebung), "karl@beispiel.example", "Betreff", "Text")
+    mit, ohne = Smtp.gesehen
+    assert mit["Reply-To"] == "ida@beispiel.example" and mit["From"] == "Paula plant <paula@beispiel.example>"
+    assert "Reply-To" not in ohne
+
+
+VORLAGE_ENV = """# Einstellungen (erfunden)
+PAULA_PORT=8717
+PAULA_BETREIBER_SCHLUESSEL=
+# Mitteilungen
+PAULA_PUSH_SCHLUESSEL=
+PAULA_ABSENDER=paula@example.org
+"""
+
+
+def werte(datei):
+    return dict(z.split("=", 1) for z in datei.read_text(encoding="utf-8").splitlines() if "=" in z and not z.startswith("#"))
+
+
+def test_schluessel_eintragen_ohne_ausgabe_der_werte(einrichten, tmp_path):
+    datei = tmp_path / "einstellungen.env"
+    datei.write_text(VORLAGE_ENV, encoding="utf-8")
+    datei.chmod(0o600)
+    besitzer = datei.stat().st_uid
+    assert set(einrichten.ERZEUGER) == {"PAULA_BETREIBER_SCHLUESSEL", "PAULA_PUSH_SCHLUESSEL"}
+    # GIVEN zwei leere Zeilen / WHEN schluessel_eintragen läuft / THEN sind beide gefüllt, sonst ist nichts anders.
+    ausgabe = einrichten.schluessel_eintragen(str(datei))
+    neu = werte(datei)
+    admin, push = neu["PAULA_BETREIBER_SCHLUESSEL"], neu["PAULA_PUSH_SCHLUESSEL"]
+    assert len(admin) >= 32 and len(push) >= 32 and admin != push
+    assert re.sub(r"(SCHLUESSEL=).+", r"\1", datei.read_text(encoding="utf-8")) == VORLAGE_ENV
+    assert oct(datei.stat().st_mode)[-3:] == "600" and datei.stat().st_uid == besitzer
+    assert list(tmp_path.iterdir()) == [datei]  # die Nachbardatei ist wieder weg
+    # THEN nennt die Ausgabe nur die Namen, nie die Werte.
+    assert "PAULA_BETREIBER_SCHLUESSEL" in ausgabe and "PAULA_PUSH_SCHLUESSEL" in ausgabe
+    assert admin not in ausgabe and push not in ausgabe
+    # WHEN der Befehl noch einmal läuft / THEN bleibt die Datei byte-gleich.
+    vorher = datei.read_bytes()
+    assert einrichten.schluessel_eintragen(str(datei)) == texte.text(texte.VORGABE, "betrieb.schluessel.nichts")
+    assert datei.read_bytes() == vorher
+    # GIVEN nur eine leere Zeile / THEN wird nur sie gefüllt und nur sie genannt.
+    datei.write_text(VORLAGE_ENV.replace("BETREIBER_SCHLUESSEL=", "BETREIBER_SCHLUESSEL=schon-da"), encoding="utf-8")
+    ausgabe = einrichten.schluessel_eintragen(str(datei))
+    assert werte(datei)["PAULA_BETREIBER_SCHLUESSEL"] == "schon-da" and werte(datei)["PAULA_PUSH_SCHLUESSEL"]
+    assert "PAULA_PUSH_SCHLUESSEL" in ausgabe and "PAULA_BETREIBER_SCHLUESSEL" not in ausgabe
+
+
+def test_schluessel_eintragen_bricht_bei_fehlender_datei_oder_zeile_ab(einrichten, tmp_path):
+    # GIVEN keine Datei / THEN Abbruch mit der Meldung aus dem Katalog, und es entsteht keine.
+    fehlt = tmp_path / "fehlt.env"
+    with pytest.raises(SystemExit) as abbruch:
+        einrichten.schluessel_eintragen(str(fehlt))
+    assert str(abbruch.value) == texte.text(texte.VORGABE, "betrieb.schluessel.datei", pfad=str(fehlt))
+    assert not list(tmp_path.iterdir())
+    # GIVEN eine Datei ohne die Zeile PAULA_PUSH_SCHLUESSEL= / THEN Abbruch, und die Datei bleibt byte-gleich.
+    datei = tmp_path / "einstellungen.env"
+    datei.write_text(VORLAGE_ENV.replace("PAULA_PUSH_SCHLUESSEL=\n", ""), encoding="utf-8")
+    vorher = datei.read_bytes()
+    with pytest.raises(SystemExit) as abbruch:
+        einrichten.schluessel_eintragen(str(datei))
+    assert str(abbruch.value) == texte.text(texte.VORGABE, "betrieb.schluessel.fehlt", name="PAULA_PUSH_SCHLUESSEL")
+    assert datei.read_bytes() == vorher and list(tmp_path.iterdir()) == [datei]
+
+
+def test_schluessel_eintragen_randfaelle_verweis_crlf_anfuehrungszeichen(einrichten, tmp_path):
+    # GIVEN die Einstellungsdatei ist ein Verweis (Symlink) / THEN bleibt der Verweis, gefüllt wird sein Ziel.
+    ziel = tmp_path / "echt.env"
+    ziel.write_text(VORLAGE_ENV, encoding="utf-8")
+    ziel.chmod(0o600)
+    verweis = tmp_path / "verweis.env"
+    verweis.symlink_to(ziel)
+    einrichten.schluessel_eintragen(str(verweis))
+    assert verweis.is_symlink() and verweis.resolve() == ziel
+    assert werte(ziel)["PAULA_BETREIBER_SCHLUESSEL"] and werte(ziel)["PAULA_PUSH_SCHLUESSEL"]
+    assert sorted(x.name for x in tmp_path.iterdir()) == ["echt.env", "verweis.env"]
+    # GIVEN Windows-Zeilenenden und leere Werte in Anführungszeichen / THEN gefüllt, CRLF bleibt erhalten.
+    datei = tmp_path / "crlf.env"
+    vorlage = VORLAGE_ENV.replace("BETREIBER_SCHLUESSEL=", 'BETREIBER_SCHLUESSEL=""').replace("PUSH_SCHLUESSEL=", "PUSH_SCHLUESSEL=\'\'")
+    datei.write_bytes(vorlage.replace("\n", "\r\n").encode("utf-8"))
+    ausgabe = einrichten.schluessel_eintragen(str(datei))
+    assert "PAULA_BETREIBER_SCHLUESSEL" in ausgabe and "PAULA_PUSH_SCHLUESSEL" in ausgabe
+    roh = datei.read_bytes().decode("utf-8")
+    assert roh.count("\r\n") == VORLAGE_ENV.count("\n") and "\n" not in roh.replace("\r\n", "")
+    gefuellt = dict(z.split("=", 1) for z in roh.split("\r\n") if "=" in z and not z.startswith("#"))
+    assert len(gefuellt["PAULA_BETREIBER_SCHLUESSEL"]) >= 32 and '"' not in gefuellt["PAULA_BETREIBER_SCHLUESSEL"]
+    assert len(gefuellt["PAULA_PUSH_SCHLUESSEL"]) >= 32 and "\'" not in gefuellt["PAULA_PUSH_SCHLUESSEL"]
+
+
+def test_schluessel_befehl_in_main(haupt, tmp_path, capsys, monkeypatch):
+    monkeypatch.delenv("PAULA_DATEN", raising=False)
+    datei = tmp_path / "einstellungen.env"
+    datei.write_text(VORLAGE_ENV, encoding="utf-8")
+    # WHEN `python -m paula schluessel <datei>` läuft / THEN sind die Schlüssel eingetragen und nicht zu sehen.
+    haupt("schluessel", str(datei))
+    ausgabe = capsys.readouterr().out
+    neu = werte(datei)
+    assert neu["PAULA_BETREIBER_SCHLUESSEL"] and neu["PAULA_PUSH_SCHLUESSEL"]
+    assert "PAULA_BETREIBER_SCHLUESSEL" in ausgabe
+    assert neu["PAULA_BETREIBER_SCHLUESSEL"] not in ausgabe and neu["PAULA_PUSH_SCHLUESSEL"] not in ausgabe
+    assert "schluessel" in texte.text(texte.VORGABE, "betrieb.aufruf")
+
+
+def test_sicherung_meldet_nur_bei_erfolg(haupt, tmp_path, monkeypatch):
+    rufe = []
+
+    class Antwort:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            pass
+
+        def read(self):
+            return b"ok"
+
+    monkeypatch.setattr(sichern.urllib.request, "urlopen", lambda adresse, **_: rufe.append(adresse) or Antwort())
+    # Ohne Einstellung geschieht nichts; eine Adresse ohne https:// bricht mit der Meldung aus dem Katalog ab.
+    sichern.melden("")
+    assert laden({}).sicherung_melden == ""
+    with pytest.raises(SystemExit) as abbruch:
+        sichern.melden("http://ueberwachung.example/abc")
+    assert str(abbruch.value) == texte.text(texte.VORGABE, "betrieb.melden_adresse") and rufe == []
+    # GIVEN PAULA_SICHERUNG_MELDEN / WHEN die Sicherung gelingt / THEN wird die Adresse genau einmal aufgerufen.
+    quelle, ordner = tmp_path / "paula.sqlite", tmp_path / "sicherung"
+    Planer(str(quelle)).schliessen()
+    monkeypatch.setenv("PAULA_DATEN", str(quelle))
+    monkeypatch.setenv("PAULA_SICHERUNG_MELDEN", "https://ueberwachung.example/abc")
+    haupt("sichern", str(ordner))
+    assert rufe == ["https://ueberwachung.example/abc"] and len(list(ordner.iterdir())) == 1
+    # WHEN die Sicherung scheitert (Datei fehlt; Prüfung nicht „ok“) / THEN bleibt der Aufruf aus.
+    monkeypatch.setenv("PAULA_DATEN", str(tmp_path / "fehlt.sqlite"))
+    with pytest.raises(SystemExit):
+        haupt("sichern", str(ordner))
+
+    def kaputt(*_, **__):
+        raise SystemExit(texte.text(texte.VORGABE, "betrieb.sicherung_kaputt", ergebnis="fehlerhaft"))
+
+    monkeypatch.setenv("PAULA_DATEN", str(quelle))
+    monkeypatch.setattr(sichern, "sichern", kaputt)
+    with pytest.raises(SystemExit):
+        haupt("sichern", str(ordner))
+    assert len(rufe) == 1
+
+
+def lies(pfad):
+    datei = REPO / pfad
+    assert datei.exists(), f"{pfad} fehlt"
+    return datei.read_text(encoding="utf-8")
+
+
+def test_nginx_vorlagen_zone_getrennt():
+    zonen, seite, anleitung = lies("betrieb/nginx-paula-zone.conf"), lies("betrieb/nginx-paula.conf"), lies("docs/betrieb.md")
+    ohne_kommentar = "\n".join(z for z in seite.splitlines() if not z.lstrip().startswith("#"))
+    # THEN stehen beide Bremsen in der Zonendatei und keine in der Seitendatei; jede benutzte Zone ist definiert.
+    definiert = set(re.findall(r"^limit_req_zone\s+\S+\s+zone=(\w+):", zonen, re.MULTILINE))
+    assert definiert == {"paula_link", "paula_api"}
+    assert "limit_req_zone" not in ohne_kommentar and "server {" not in zonen
+    benutzt = set(re.findall(r"limit_req\s+zone=(\w+)", ohne_kommentar))
+    assert benutzt and benutzt <= definiert
+    # THEN nennt die Anleitung conf.d/ für die Zonendatei und die Adresse als Namen der Seitendatei.
+    assert "nginx-paula-zone.conf" in anleitung and "conf.d/" in anleitung
+    assert "sites-available/<ADRESSE>" in anleitung and "sites-available/paula" not in anleitung + seite
+
+
+def test_schlanke_abhaengigkeitsliste():
+    betrieb = [z.strip() for z in lies("requirements-betrieb.txt").splitlines() if z.strip() and not z.startswith("#")]
+    namen = {z.split("==")[0].lower() for z in betrieb}
+    assert all("==" in z for z in betrieb) and {"aiohttp", "cryptography"} <= namen
+    assert not namen & {"playwright", "pytest", "pytest-aiohttp", "pytest-asyncio", "axe-playwright-python", "greenlet"}
+    alles = lies("requirements.txt")
+    assert "-r requirements-betrieb.txt" in alles.splitlines()
+    for werkzeug in ("playwright==", "pytest==", "pytest-aiohttp==", "axe-playwright-python=="):
+        assert werkzeug in alles, werkzeug
+    assert "aiohttp==" not in alles.replace("pytest-aiohttp==", "")  # steht nur noch in der schlanken Liste
+    assert "axe-playwright-python" in lies("requirements.in")
+    # Der Zieh-Test läuft in Firefox, der Frist-Test in WebKit (Safari); die Prüfung auf GitHub muss beide laden.
+    assert re.search(r"playwright install .*firefox", lies(".github/workflows/tests.yml"))
+    assert re.search(r"playwright install .*webkit", lies(".github/workflows/tests.yml"))
+
+
+def test_betriebsanleitung_nennt_alle_korrekturen():
+    anleitung = lies("docs/betrieb.md")
+    stichworte = {
+        1: ("SMTP-Schlüssel", "relay.data.userName", "Autorisierte IPs", "IPv4", "525"),
+        2: ("PAULA_ANTWORT_AN",),
+        3: ("-m paula schluessel <ORDNER>/einstellungen.env",),
+        4: ("Server-Backup", "systemctl start paula-sichern"),
+        5: ("nginx-paula-zone.conf", "conf.d/", "sites-available/<ADRESSE>"),
+        6: ("requirements-betrieb.txt",),
+        7: ("/api/gesundheit", "PAULA_SICHERUNG_MELDEN"),
+        8: ("chown", "<ORDNER>/software"),
+        9: ("event_aendern", "anleger", "/api/betreiber/events/"),
+    }
+    for nummer, worte in stichworte.items():
+        for wort in worte:
+            assert wort in anleitung, f"Korrektur {nummer}: „{wort}“ fehlt"
+    # (3) Kein Schlüssel wird mehr im Klartext erzeugt; (6) der Server installiert nur die schlanke Liste.
+    assert "token_urlsafe" not in anleitung and "token_urlsafe" not in lies("betrieb/einstellungen.beispiel")
+    assert "software/requirements.txt" not in anleitung
+    # (4) Das Server-Backup stößt die Sicherung selbst an, statt sich auf zwei Uhrzeiten zu verlassen.
+    assert re.search(r"Server-Backup[^.]*(löst|stößt|startet)[^.]*paula-sichern", anleitung)
+    # Nur Platzhalter: keine echte Adresse, kein Pfad eines bestimmten Servers.
+    erlaubt = {"github.com", "<ADRESSE>", "127.0.0.1:8717", "paula.example.org", "ueberwachung.example", "api.brevo.com"}
+    for ort in re.findall(r"https?://([^/\s`„“)]+)", anleitung):
+        assert ort in erlaubt, ort
+    for ip in re.findall(r"\b\d{1,3}(?:\.\d{1,3}){3}\b", anleitung):
+        assert ip == "127.0.0.1", ip
+    assert not re.search(r"/home/|/root/|henemm\.com", anleitung)
+    assert set(re.findall(r"(?<![\w>.])/(?:srv|opt|var)/[\w/.-]+", anleitung)) <= {"/srv/paula"}
+    vorlage = lies("betrieb/einstellungen.beispiel")
+    assert re.search(r"^PAULA_ANTWORT_AN=", vorlage, re.MULTILINE) and re.search(r"^PAULA_SICHERUNG_MELDEN=", vorlage, re.MULTILINE)
+
+
+def test_doku_nachgezogen():
+    umsetzung, design = lies("docs/umsetzung.md"), lies("docs/design.md")
+    for wort in ("Live-Prüfung", "PAULA_ANTWORT_AN", "PAULA_SICHERUNG_MELDEN", "-m paula schluessel", "axe", "Firefox",
+                 "Event löschen", "Eigenes Emoji", "requirements-betrieb.txt"):
+        assert wort in umsetzung, f"umsetzung.md: „{wort}“ fehlt"
+    for wort in ("240 px", "„Heute“", "Kontrast", "zwei Knöpfe", "Event löschen", "Eigenes Emoji", "48"):
+        assert wort in design, f"design.md: „{wort}“ fehlt"
+
+
+# ---- Personen-Kreise und Änderungsverlauf (#10, #11) ----------------------------------------------------------------
+
+# Die Texte dieser Runde: Zeile und Verlauf im geöffneten Eintrag, Emoji-Wahl auf der Personen-Seite.
+TEXTE_KREISE_UND_VERLAUF = tuple("app.verlauf." + s for s in (
+    "zuletzt", "zuletzt.ohne", "angelegt.von", "angelegt.ohne", "angelegt.am", "claude", "heute", "gestern", "sonst", "jemand",
+    "leer", "niemand", "angelegt", "titel", "tag", "zeit", "frist", "zustaendig", "art", "emoji", "ort", "notiz", "erledigt.ja",
+    "erledigt.nein", "unterpunkt.ja", "unterpunkt.nein", "unterpunkte.dazu", "unterpunkte.weg", "zusatz",
+)) + ("app.personen.hinweis", "app.personen.emoji", "app.personen.emoji.keins")
+
+
+def test_texte_fuer_kreise_und_verlauf_in_beiden_katalogen():
+    # AC-41: Jeder neue Schlüssel steht auf Deutsch und Englisch im Katalog, und beide Kataloge haben dieselben Schlüssel.
+    from paula import texte_de, texte_en
+
+    assert texte.KATALOGE["de"] is texte_de.TEXTE and texte.KATALOGE["en"] is texte_en.TEXTE
+    for sprache in ("de", "en"):
+        fehlt = [s for s in TEXTE_KREISE_UND_VERLAUF if not texte.KATALOGE[sprache].get(s)]
+        assert not fehlt, (sprache, fehlt)
+    assert set(texte_de.TEXTE) == set(texte_en.TEXTE)
+    # Dieselben Platzhalter in beiden Sprachen.
+    for schluessel in TEXTE_KREISE_UND_VERLAUF:
+        de, en = (set(re.findall(r"\{(\w+)\}", texte.KATALOGE[s][schluessel])) for s in ("de", "en"))
+        assert de == en, schluessel
+
+
+def test_wortlaut_der_texte_fuer_kreise_und_verlauf():
+    # AC-08, AC-29, AC-33: der freigegebene Wortlaut.
+    de = texte.KATALOGE["de"]
+    assert de["app.personen.hinweis"] == ("Namen lassen sich direkt ändern. Ein Tipp auf den Kreis wählt ein Emoji. "
+                                          "Wer entfernt wird, verliert nur die Zuständigkeit; die Einträge bleiben.")
+    assert de.get("app.personen.emoji") == "Emoji für {name} wählen"
+    assert de.get("app.verlauf.claude") == "über Claude"
+    assert de.get("app.verlauf.angelegt.am") == "Angelegt am {datum}"
+    en = texte.KATALOGE["en"]
+    assert "emoji" in en["app.personen.hinweis"].lower() and en["app.personen.hinweis"] != de["app.personen.hinweis"]
+    assert "{name}" in en.get("app.personen.emoji", "") and "{datum}" in en.get("app.verlauf.angelegt.am", "")
+
+
+def test_kreisfarben_nur_ueber_klassen():
+    # AC-16: Die Farbe einer Person kommt über die Klassen `.f0` bis `.f7` (Variablen `--p0` bis `--p7`), nie über `style=`.
+    css = (WEB / "app.css").read_text(encoding="utf-8")
+    fehlt = [name for n in range(8) for name, muster in ((f".f{n}", rf"\.f{n}\b[^{{}}]*\{{"), (f"--p{n}", rf"--p{n}\s*:")) if not re.search(muster, css)]
+    assert not fehlt, f"app.css: {fehlt} fehlt"
+    assert "--pf" in css
+    js = (WEB / "app.js").read_text(encoding="utf-8")
+    assert "style=" not in js and not re.search(r"setAttribute\(\s*['\"]style['\"]", js)
+    assert re.search(r"['\"`]f['\"`]\s*\+|\bf\$\{", js), "app.js setzt die Farbklasse f0…f7 nicht"

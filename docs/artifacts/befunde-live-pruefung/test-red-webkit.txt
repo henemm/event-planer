@@ -1,0 +1,25 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+__________________ test_frist_leeren_und_speichern_in_webkit ___________________
+
+haus = {'neu': <function haus.<locals>.neu at 0x76c3e5c70d60>, 'oeffnen': <function haus.<locals>.oeffnen at 0x76c3e5c71a80>, 'planer': <paula.speicher.Planer object at 0x76c3e5bf6360>}
+webkit = <Browser type=<BrowserType name=webkit executable_path=/home/hem/.cache/ms-playwright/webkit-2388/pw_run.sh> version=27.2>
+
+    async def test_frist_leeren_und_speichern_in_webkit(haus, webkit):
+        # Safari (WebKit) hielt ein per „×“ geleertes Datumsfeld mit Obergrenze für ungültig und schickte nichts ab.
+        planer, event = haus["planer"], haus["neu"]("2026-12-23", "2026-12-27", titel="Weihnachten bei Ida")
+        planer.eintrag_anlegen(event["id"], {"titel": "Leihstühle zurückbringen", "tag": None})
+        seite = await haus["oeffnen"](event, HANDY, womit=webkit)
+        await seite.locator("#strip [data-tag=bald]").click()
+        await formular(seite)
+        # GIVEN ein neuer Eintrag in „Möglichst bald“ mit Frist / WHEN das „×“ getippt wird / THEN ist das Feld leer und gültig.
+        await seite.fill("#e-frist", "2026-12-25")
+        await seite.locator("#e-frist-x").click()
+        await expect(seite.locator("#e-frist")).to_have_value("")
+>       assert await seite.locator("#e-frist").evaluate("f => f.checkValidity()")
+E       assert False
+
+tests/test_oberflaeche.py:1689: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_oberflaeche.py::test_frist_leeren_und_speichern_in_webkit
+1 failed, 92 deselected in 1.62s

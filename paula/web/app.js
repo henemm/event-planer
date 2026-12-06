@@ -1,0 +1,1291 @@
+// Paula plant: die Web-App eines Events. Sie spricht nur mit /api/e/<schlüssel> und zeigt nur Texte aus dem
+// Textkatalog (/api/texte/<sprache>); hier im Code steht kein sichtbarer Wortlaut.
+
+const SCHLUESSEL = decodeURIComponent(location.pathname.split('/')[2] || '');
+const API = '/api/e/' + encodeURIComponent(SCHLUESSEL);
+const EMOJIS = ['🎄', '🎁', '⭐', '🕯️', '🎉', '🎂', '🥂', '🍽️', '🍗', '🥗', '🥐', '🍪', '☕', '🛒', '🧹', '🚗', '🚆', '🚶', '🎲', '🎵', '📷', '🏠', '❤️', '❗',
+  '🎈', '🎆', '🍰', '🍕', '🍝', '🥘', '🍷', '🍺', '🧃', '🧊', '🔥', '🏕️', '🏖️', '🏔️', '🚲', '✈️', '🚌', '🧳', '🛏️', '🧺', '🐕', '👶', '💶', '📞'];
+const GRUPPEN = ['frueh', 'vormittag', 'nachmittag', 'abend', 'irgendwann'];
+const DAUERN = [30, 60, 90, 120, 180, 240];
+const SPRACHEN = ['de', 'en'];
+const ABFRAGE_MS = 4000;
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const zwei = n => String(n).padStart(2, '0');
+const schmal = () => matchMedia('(max-width:639px)').matches;
+
+// ---- Gedächtnis des Geräts -----------------------------------------------------------------------------------
+const MERK = 'paula.' + SCHLUESSEL;
+function gemerkt() {
+  try { return JSON.parse(localStorage.getItem(MERK)) || {}; } catch { return {}; }
+}
+function merken() {
+  try {
+    localStorage.setItem(MERK, JSON.stringify({
+      ich: st.ich, nurMeine: st.nurMeine, ohneErledigtes: st.ohneErledigtes, ohneVergangene: st.ohneVergangene }));
+  } catch { /* Ohne Speicher fragt die App beim nächsten Öffnen erneut. */ }
+}
+
+/** Events, die dieses Gerät schon geöffnet hat (für „Event wechseln“): Link-Schlüssel, Titel, Zeitraum. */
+const MERK_EVENTS = 'paula.events';
+function gemerkteEvents() {
+  try { const l = JSON.parse(localStorage.getItem(MERK_EVENTS)); return Array.isArray(l) ? l.filter(e => e && typeof e.s === 'string') : []; } catch { return []; }
+}
+function eventsMerken(liste) {
+  try { localStorage.setItem(MERK_EVENTS, JSON.stringify(liste)); } catch { /* Ohne Speicher gibt es nichts zu wechseln. */ }
+}
+function eventMerken() {
+  try { localStorage.setItem(MERK_ZULETZT, SCHLUESSEL); } catch { /* dann startet die App im Event, aus dem sie installiert wurde */ }
+  const e = plan.event, liste = gemerkteEvents().filter(x => x.s !== SCHLUESSEL);
+  liste.push({ s: SCHLUESSEL, titel: e.titel, von: e.erster_tag, bis: e.letzter_tag });
+  eventsMerken(liste.sort((a, b) => (a.von < b.von ? -1 : a.von > b.von ? 1 : 0)));
+}
+function eventVergessen() {
+  eventsMerken(gemerkteEvents().filter(x => x.s !== SCHLUESSEL));
+  try {
+    for (const k of [MERK, MERK_PLAN, MERK_OFFEN]) localStorage.removeItem(k);
+    if (localStorage.getItem(MERK_ZULETZT) === SCHLUESSEL) localStorage.removeItem(MERK_ZULETZT);
+  } catch { /* nichts zu vergessen */ }
+}
+
+// Die installierte App startet im Event, aus dem sie installiert wurde, und springt von dort in das zuletzt geöffnete.
+const MERK_ZULETZT = 'paula.zuletzt';
+const alsApp = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+try {
+  if (alsApp && !sessionStorage.getItem('paula.gestartet')) {
+    sessionStorage.setItem('paula.gestartet', '1');
+    const z = localStorage.getItem(MERK_ZULETZT);
+    if (z && z !== SCHLUESSEL && gemerkteEvents().some(e => e.s === z)) location.replace('/e/' + encodeURIComponent(z));
+  }
+} catch { /* ohne Speicher bleibt es beim Event dieser Seite */ }
+
+// ---- Ohne Netz -----------------------------------------------------------------------------------------------
+// Der zuletzt geladene Plan liegt auf dem Gerät. Haken (Einträge und Unterpunkte) merkt sich die App zuerst und
+// trägt sie dann beim Dienst nach; gelingt das nicht, bleiben sie vorgemerkt, bis das Netz zurück ist.
+const MERK_PLAN = 'paula.plan.' + SCHLUESSEL, MERK_OFFEN = 'paula.offen.' + SCHLUESSEL;
+let ohneNetz = false;
+function planMerken() {
+  try { localStorage.setItem(MERK_PLAN, JSON.stringify(plan)); } catch { /* voller Speicher: dann ohne Vorrat */ }
+}
+function gemerkterPlan() {
+  try { const p = JSON.parse(localStorage.getItem(MERK_PLAN)); return p && p.event && Array.isArray(p.eintraege) ? p : null; } catch { return null; }
+}
+/** Vorgemerkte Haken: {'e<Eintrag>': true, 'u<Eintrag>.<Unterpunkt>': false}; je Ding gilt der letzte Wunsch. */
+function vorgemerkt() {
+  try { return JSON.parse(localStorage.getItem(MERK_OFFEN)) || {}; } catch { return {}; }
+}
+function vormerken(k, wert) {
+  const v = vorgemerkt();
+  if (wert === undefined) delete v[k]; else v[k] = wert;
+  try { localStorage.setItem(MERK_OFFEN, JSON.stringify(v)); } catch { /* dann gilt der Haken nur, wenn er gleich ankommt */ }
+}
+/** Vorgemerkte Haken über den Plan legen, damit sie sichtbar bleiben, bis der Dienst sie kennt. */
+function ueberlagern() {
+  for (const [k, wert] of Object.entries(vorgemerkt())) {
+    const [nr, punkt] = k.slice(1).split('.').map(Number), e = eintrag(nr);
+    if (!e) continue;
+    if (k[0] === 'e') e.erledigt = wert;
+    else { const u = e.unterpunkte.find(x => x.id === punkt); if (u) u.erledigt = wert; }
+  }
+}
+function netzZeigen(ohne = ohneNetz) {
+  ohneNetz = ohne;
+  const z = $('#netz');
+  z.lastElementChild.textContent = t('netz.ohne');
+  z.hidden = !ohne;
+}
+let traegtNach = false;
+async function nachtragen() {
+  if (traegtNach) return;
+  traegtNach = true;
+  try {
+    for (;;) {
+      const [k, wert] = Object.entries(vorgemerkt())[0] || [];
+      if (!k) break;
+      const [nr, punkt] = k.slice(1).split('.');
+      try {
+        await api('PATCH', '/eintraege/' + nr + (k[0] === 'u' ? '/unterpunkte/' + punkt : ''), { erledigt: wert }, true);
+      } catch (f) {
+        if (!f.status || f.status >= 500) return; // kein Netz oder Dienst gestört: später noch einmal
+        // Den Eintrag gibt es nicht mehr: Der Haken entfällt.
+      }
+      if (vorgemerkt()[k] === wert) vormerken(k);
+    }
+    await laden({ still: true }).catch(() => {});
+  } finally {
+    traegtNach = false;
+  }
+}
+
+const alt = gemerkt();
+const st = {
+  ich: Number.isInteger(alt.ich) ? alt.ich : null,
+  ansicht: schmal() ? 'tag' : 'zeitraum',
+  tag: null, // gezeigter Tag der Tag-Ansicht: Datum oder 'bald'
+  nurMeine: !!alt.nurMeine, ohneErledigtes: !!alt.ohneErledigtes, ohneVergangene: alt.ohneVergangene !== false,
+};
+let plan = null; // Antwort von GET /api/e/<schlüssel>
+let sprache = null;
+let T = {}; // Textkatalog der Sprache
+let offen = null; // geöffneter Dialog: {art: 'lesen'|'bearbeiten'|'filter'|'wer'|'einstellungen'|…, id}
+let zieht = null; // Nummer der Karte, die gerade gezogen wird
+let zeichnenOffen = false; // während des Ziehens eingetroffene Änderungen werden danach gezeichnet
+let ersteZeichnung = true;
+let gedrueckt = false; // ein Finger oder die Maustaste liegt gerade auf dem Plan
+let mindestStand = 0; // Stand nach der letzten eigenen Änderung; ältere Antworten des Dienstes gelten nicht mehr
+
+// ---- Texte und Formate ---------------------------------------------------------------------------------------
+const fuellen = (text, angaben = {}) => text.replace(/\{(\w+)\}/g, (_, n) => angaben[n] ?? '');
+const t = (schluessel, angaben) => fuellen(T['app.' + schluessel] ?? '', angaben);
+const te = (schluessel, angaben) => esc(t(schluessel, angaben));
+
+async function texteLaden(neu) {
+  const antwort = await fetch('/api/texte/' + encodeURIComponent(neu), { cache: 'no-cache' });
+  T = await antwort.json();
+  sprache = neu;
+  document.documentElement.lang = neu;
+}
+
+const datum = iso => new Date(iso + 'T12:00:00');
+const heute = () => { const d = new Date(); return `${d.getFullYear()}-${zwei(d.getMonth() + 1)}-${zwei(d.getDate())}`; };
+const teil = (iso, wahl) => new Intl.DateTimeFormat(sprache, wahl).format(datum(iso));
+const tagAngaben = iso => ({
+  wt: teil(iso, { weekday: 'short' }).replace('.', ''), wochentag: teil(iso, { weekday: 'long' }),
+  tag: datum(iso).getDate(), monat: teil(iso, { month: 'long' }), monatszahl: datum(iso).getMonth() + 1,
+});
+const dKurz = iso => t('datum.kurz', tagAngaben(iso));
+const dLang = iso => t('datum.lang', tagAngaben(iso));
+const dZahl = iso => t('datum.zahl', tagAngaben(iso));
+const dauer = m => (m < 60 || m % 30)
+  ? t('dauer.min', { n: m })
+  : t('dauer.std', { n: new Intl.NumberFormat(sprache).format(m / 60) });
+const minuten = uhr => +uhr.slice(0, 2) * 60 + +uhr.slice(3);
+const ende = z => { const e = minuten(z.beginn) + z.dauer; return `${zwei(Math.floor(e / 60) % 24)}:${zwei(e % 60)}`; };
+
+// ---- Daten ---------------------------------------------------------------------------------------------------
+const kid = tag => tag ?? 'bald';
+const vonKid = k => (k === 'bald' ? null : k);
+const person = id => plan.personen.find(p => p.id === id);
+const ichPerson = () => person(st.ich);
+const art = e => plan.arten.find(a => a.id === e.art);
+const eintrag = id => plan.eintraege.find(e => e.id === id);
+const emoji = e => e.emoji || art(e)?.emoji || '';
+const fest = e => e.zeit?.art === 'uhrzeit';
+const istVergangen = tag => tag !== null && tag < heute();
+const meins = e => e.alle || e.zustaendig.includes(st.ich);
+const zuSpaet = e => e.frist && !e.erledigt && e.frist < heute();
+const alleTage = () => [null, ...plan.event.tage];
+const tage = () => alleTage().filter(d => !(st.ohneVergangene && istVergangen(d)));
+const liste = tag => plan.eintraege.filter(e => e.tag === tag && (!st.nurMeine || meins(e)) && (!st.ohneErledigtes || !e.erledigt));
+
+function melden(text) {
+  const m = $('#meldung');
+  if (!text) return;
+  m.textContent = text;
+  try { m.hidePopover(); m.showPopover(); } catch { /* sehr alte Browser: keine Meldung */ }
+  clearTimeout(melden.uhr);
+  melden.uhr = setTimeout(() => { try { m.hidePopover(); } catch { /* schon zu */ } }, 5000);
+}
+
+async function api(methode, pfad = '', daten, still = false) {
+  const kopf = { 'Accept-Language': sprache || navigator.language || 'de' };
+  if (st.ich) kopf['X-Paula-Person'] = String(st.ich);
+  if (daten !== undefined) kopf['Content-Type'] = 'application/json';
+  let antwort;
+  try {
+    antwort = await fetch(API + pfad, { method: methode, headers: kopf, cache: 'no-store', body: daten === undefined ? undefined : JSON.stringify(daten) });
+  } catch (f) {
+    netzZeigen(true);
+    if (!still) melden(t(plan ? 'netz.nur_haken' : 'fehler.netz'));
+    throw f;
+  }
+  if (ohneNetz) netzZeigen(false);
+  if (antwort.status === 304) return null;
+  const inhalt = await antwort.json().catch(() => ({}));
+  if (!antwort.ok) {
+    if (!still) melden(inhalt.meldung || t('fehler.netz'));
+    throw Object.assign(new Error(inhalt.fehler || 'fehler'), { status: antwort.status, meldung: inhalt.meldung });
+  }
+  if (methode !== 'GET' && Number.isInteger(inhalt.stand)) mindestStand = Math.max(mindestStand, inhalt.stand);
+  return inhalt;
+}
+
+/** Plan holen; mit bekanntem Stand fragt die App nur, ob es Neues gibt (`?seit=`). */
+async function laden({ ganz = false, still = false } = {}) {
+  const neu = await api('GET', plan && !ganz ? '?seit=' + plan.stand : '', undefined, still);
+  if (!neu) return false;
+  // Eine Antwort, die vor der letzten eigenen Änderung losgeschickt wurde, würde sie kurz zurücknehmen.
+  if (plan && neu.stand < Math.max(mindestStand, plan.stand)) return false;
+  plan = neu;
+  planMerken();
+  ueberlagern();
+  eventMerken();
+  if (st.ich && !ichPerson()) { st.ich = null; merken(); }
+  const soll = ichPerson()?.sprache || plan.event.sprache;
+  if (soll !== sprache) await texteLaden(soll);
+  zeichnen();
+  nachziehen();
+  return true;
+}
+
+/** Eine Änderung senden und danach den Plan frisch holen. */
+async function aendern(methode, pfad, daten) {
+  try {
+    return await api(methode, pfad, daten);
+  } finally {
+    await laden({ still: true }).catch(() => {});
+  }
+}
+
+async function abhaken(id) {
+  const e = eintrag(id);
+  if (!e) return;
+  e.erledigt = !e.erledigt; // sofort zeigen und vormerken; der Dienst bestätigt, sobald er erreichbar ist
+  vormerken('e' + id, e.erledigt);
+  zeichnen(); nachziehen();
+  await nachtragen();
+}
+
+// ---- Bausteine -----------------------------------------------------------------------------------------------
+const svg = d => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+const HAKEN = '<svg viewBox="0 0 14 14" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.4l2.600 2.600L11 4.400"/></svg>';
+const FAHNE = '<path d="M5 20V4M5 5h12l-2.500 4 2.500 4H5"/>';
+const KASTEN = '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8 12.500l3 3 5-6"/>';
+const BILD = {
+  zeit: '<circle cx="12" cy="12" r="8.500"/><path d="M12 7.500V12l3 2"/>',
+  wer: '<circle cx="12" cy="8.500" r="3.500"/><path d="M5 20c.600-3.500 3.400-5.500 7-5.500s6.400 2 7 5.500"/>',
+  ort: '<path d="M12 21s6-5.500 6-10.500a6 6 0 10-12 0C6 15.500 12 21 12 21z"/><circle cx="12" cy="10.500" r="2"/>',
+  notiz: '<path d="M5 7h14M5 12h14M5 17h9"/>', punkte: KASTEN,
+  feld: '<path d="M4 12.500V5.500A1.500 1.500 0 015.500 4h7l7.500 7.500-8.500 8.500z"/><circle cx="8.500" cy="8.500" r="1.200"/>',
+  filter: '<path d="M4 6.500h16M7 12h10M10 17.500h4"/>',
+  kalender: '<rect x="3.500" y="5" width="17" height="15" rx="3"/><path d="M3.500 10h17M8 3v4M16 3v4"/>',
+  claude: '<path d="M4 6.500A2.500 2.500 0 016.500 4h11A2.500 2.500 0 0120 6.500v7a2.500 2.500 0 01-2.500 2.500H11l-4.500 4v-4A2.500 2.500 0 014 13.500z"/>',
+  erinnerungen: '<path d="M6 16V11a6 6 0 0112 0v5l1.500 2h-15zM10 20.500h4"/>',
+  installieren: '<rect x="6.500" y="3" width="11" height="18" rx="2.500"/><path d="M12 8v6M9.500 11.500L12 14l2.500-2.500"/>',
+  personen: '<circle cx="9" cy="9" r="3"/><circle cx="16.500" cy="10" r="2.300"/><path d="M3.500 19c.500-3 2.700-4.500 5.500-4.500s5 1.500 5.500 4.500M15.500 14.600c2.500 0 4.300 1.300 5 3.900"/>',
+  arten: '<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/>',
+  felder: '<path d="M4 12.500V5.500A1.500 1.500 0 015.500 4h7l7.500 7.500-8.500 8.500z"/><circle cx="8.500" cy="8.500" r="1.200"/>',
+  sprache: '<circle cx="12" cy="12" r="8.500"/><path d="M3.500 12h17M12 3.500c3 3 3 14 0 17M12 3.500c-3 3-3 14 0 17"/>',
+  titel: '<path d="M4 20l1-4.500L16.500 4l3.500 3.500L8.500 19z"/><path d="M14 6.500l3.500 3.500"/>',
+  wechseln: '<path d="M4 8.500h14M14.500 5l3.500 3.500-3.500 3.500M20 15.500H6M9.500 12L6 15.500 9.500 19"/>',
+  neu: '<circle cx="12" cy="12" r="8.500"/><path d="M12 8v8M8 12h8"/>',
+  loeschen: '<path d="M4.500 7h15M10 7V4.500h4V7M6.500 7l1 13h9l1-13M10.500 11v5.500M13.500 11v5.500"/>',
+};
+// ---- Personen-Kreise ------------------------------------------------------------------------------------------
+// Jede Person hat eine feste Farbe (vom Dienst; nur über die Klassen f0 bis f7, wegen der strengen CSP) und ein Kürzel, das die App aus den Namen
+// des Events rechnet: ein Zeichen, wenn kein anderer Name im Event so beginnt; sonst das erste Zeichen und das erste
+// spätere Zeichen des Namens, dessen Paar in der Gruppe noch frei ist, zuletzt aus der Ausweichreihe (2–9, a–z).
+// Wer früher dazukam, ist früher dran (Reihenfolge des Plans). Ein eigenes Emoji steht statt des Kürzels im Kreis.
+const AUSWEICH = [...'23456789abcdefghijklmnopqrstuvwxyz'];
+const gross = c => { const g = c.toUpperCase(); return [...g].length === 1 ? g : c; };
+function kuerzelRechnen(personen) {
+  const karte = new Map(), gruppen = new Map();
+  for (const p of personen) {
+    const k = ([...p.name][0] ?? '').toLowerCase();
+    gruppen.set(k, [...(gruppen.get(k) ?? []), p]);
+  }
+  for (const gruppe of gruppen.values()) {
+    const vergeben = new Set();
+    for (const p of gruppe) {
+      const [erstes = '', ...rest] = [...p.name];
+      if (gruppe.length === 1) { karte.set(p.id, gross(erstes)); continue; }
+      const frei = c => !vergeben.has(c.toLowerCase());
+      const zweites = rest.filter(c => /[\p{L}\p{N}]/u.test(c)).find(frei) ?? AUSWEICH.find(frei) ?? 'z';
+      vergeben.add(zweites.toLowerCase());
+      karte.set(p.id, gross(erstes) + zweites.toLowerCase());
+    }
+  }
+  return karte;
+}
+let kuerzelStand = '', kuerzelKarte = new Map();
+/** Kürzel einer Person; neu gerechnet, sobald sich die Personen des Plans ändern. */
+function kuerzel(id) {
+  const stand = JSON.stringify(plan.personen.map(p => [p.id, p.name]));
+  if (stand !== kuerzelStand) { kuerzelStand = stand; kuerzelKarte = kuerzelRechnen(plan.personen); }
+  return kuerzelKarte.get(id) ?? '';
+}
+/** Kreis einer Person. Allein stehend trägt er ihren Namen für Vorleseprogramme; `stumm`, wo der Name daneben steht. */
+function kreis(id, { stumm = false, gross: gr = false } = {}) {
+  const p = person(id);
+  if (!p) return '';
+  const k = kuerzel(id), klassen = ['av', 'f' + ((p.farbe ?? 0) % 8)];
+  if (p.emoji) klassen.push('bild'); else if ([...k].length > 1) klassen.push('zw');
+  if (gr) klassen.push('gross');
+  if (id === st.ich) klassen.push('me-av');
+  const name = stumm ? 'aria-hidden="true"' : `role="img" aria-label="${esc(p.name)}" title="${esc(p.name)}"`;
+  return `<span class="${klassen.join(' ')}" ${name}>${esc(p.emoji || k)}</span>`;
+}
+
+function ring(tag) {
+  const alle = plan.eintraege.filter(e => e.tag === tag), fertig = alle.filter(e => e.erledigt).length, n = alle.length;
+  return `<span class="prog" title="${te('fortschritt', { fertig, alle: n })}"><svg class="ring" viewBox="0 0 24 24" aria-hidden="true"><circle class="rt" cx="12" cy="12" r="9"/><circle class="rv" cx="12" cy="12" r="9" stroke-dasharray="${n ? 56.55 * fertig / n : 0} 56.55" transform="rotate(-90 12 12)"/></svg>${fertig}/${n}</span>`;
+}
+
+/** Frist-Hinweise: offene Einträge aus „Möglichst bald“, deren Frist an diesem Tag abläuft. */
+function hinweise(tag) {
+  if (tag === null) return '';
+  return plan.eintraege.filter(e => e.tag === null && !e.erledigt && e.frist === tag && (!st.nurMeine || meins(e)))
+    .map(e => `<button class="duehint" data-hint="${e.id}">${svg(FAHNE)}<span>${te(tag === heute() ? 'frist.heute' : 'frist.tag')} <b>${esc(emoji(e))} ${esc(e.titel)}</b></span></button>`).join('');
+}
+
+function karte(e, breit) {
+  const fertig = e.unterpunkte.filter(u => u.erledigt).length;
+  const wer = e.alle ? `<span class="all">${te('alle')}</span>` : e.zustaendig.length ? `<span class="who">${e.zustaendig.map(p => kreis(p)).join('')}</span>` : '';
+  const zusatz = plan.felder.filter(f => e.zusatz[f.id] && (breit || f.auf_karte))
+    .map(f => `<span>${esc(f.bezeichnung)} ${esc(e.zusatz[f.id])}</span>`).join('');
+  const fuss = wer + (e.unterpunkte.length ? `<span class="cnt">${svg(KASTEN)}${fertig}/${e.unterpunkte.length}</span>` : '') + zusatz;
+  const zeit = e.tag === null
+    ? (e.frist ? `<span class="tm${zuSpaet(e) ? ' late' : ' soft'}">${te('frist.bis', { datum: dZahl(e.frist) })}</span>` : '')
+    : (!breit && fest(e) ? `<span class="tm">${e.zeit.beginn} · ${esc(dauer(e.zeit.dauer))}</span>` : '');
+  // Haken und Inhalt sind zwei Knöpfe nebeneinander; der Inhalt heißt für Screenreader so, wie er dasteht.
+  return `<div class="card${e.erledigt ? ' done' : ''}" data-id="${e.id}"${breit || schmal() ? '' : ' draggable="true"'}>
+    <button class="chk" type="button" aria-pressed="${e.erledigt}" aria-label="${te('erledigt.titel', { titel: e.titel })}">${HAKEN}</button>
+    <button class="cb" type="button">${e.erledigt ? '' : zeit}<span class="ct"><span class="em">${esc(emoji(e))}</span> ${esc(e.titel)}</span>
+      ${e.erledigt ? '' : `${breit && e.ort ? `<span class="cd">${esc(e.ort)}</span>` : ''}${breit && e.notiz ? `<span class="cd">${esc(e.notiz)}</span>` : ''}${fuss ? `<span class="cf">${fuss}</span>` : ''}`}
+    </button></div>`;
+}
+
+function inhalt(tag, breit) {
+  const l = liste(tag), h = hinweise(tag);
+  if (!l.length && !h) return `<div class="empty">${te('leer')}</div>`;
+  const zeile = e => (breit && tag !== null
+    ? `<div class="arow"><div class="at">${fest(e) ? `${e.zeit.beginn}<small>${esc(dauer(e.zeit.dauer))}</small>` : ''}</div>${karte(e, true)}</div>`
+    : karte(e, breit));
+  if (tag === null) return l.map(zeile).join('');
+  return h + GRUPPEN.map(g => {
+    const teil = l.filter(e => e.gruppe === g);
+    return teil.length ? `<div class="grp">${te('gruppe.' + g)}</div>` + teil.map(zeile).join('') : '';
+  }).join('');
+}
+
+// ---- Eigenes Emoji ---------------------------------------------------------------------------------------------
+// Genau ein Emoji: ein sichtbares Zeichen (Graphem) in der Bauform eines Emojis, auch zusammengesetzt (Hautton,
+// Verbindungszeichen, Flagge, Tastenzeichen). Die App prüft vorab; maßgeblich bleibt die Prüfung des Dienstes.
+// Dieselbe Bauform wie im Dienst (_EMOJI in regeln.py): je Teil ein Grundzeichen, h\u00F6chstens ein U+FE0F und h\u00F6chstens
+// ein Hautton, Teile mit U+200D verbunden; Flagge aus zwei Regionalzeichen; Tastenzeichen; Kennzeichen-Flagge nur mit
+// Abschlusszeichen U+E007F.
+const EMOJI_TEIL = String.raw`\p{Extended_Pictographic}\uFE0F?[\u{1F3FB}-\u{1F3FF}]?`;
+const EMOJI_FORM = new RegExp(String.raw`^(?:${EMOJI_TEIL}(?:\u200D${EMOJI_TEIL})*|[\u{1F1E6}-\u{1F1FF}]{2}|[0-9#*]\uFE0F?\u20E3|\u{1F3F4}[\u{E0020}-\u{E007E}]+\u{E007F})$`, 'u');
+const einEmoji = text => [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text)].length === 1 && EMOJI_FORM.test(text);
+/** Feld „Eigenes Emoji“ oben im Emoji-Fenster; eine Webseite kann die Emoji-Tastatur nicht selbst aufklappen. */
+const emojiFeld = () => `<div class="emeigen"><label for="em-eigen">${te('emoji.eigen')}</label><input class="in" id="em-eigen" maxlength="32" autocomplete="off" aria-describedby="em-eigen-hinweis"><small class="hint" id="em-eigen-hinweis">${te('emoji.eigen.hinweis')}</small><p class="blatt-fehler" id="em-eigen-fehler" hidden>${te('emoji.falsch')}</p></div>`;
+/** Die Emoji-Tastatur hat keine Eingabetaste: Ein gültiges Emoji gilt, sobald es im Feld steht. */
+function emojiFeldBedienen(fertig) {
+  const feld = $('#em-eigen'), fehler = $('#em-eigen-fehler');
+  feld.oninput = () => {
+    const text = feld.value.trim(), gut = !!text && einEmoji(text);
+    fehler.hidden = !text || gut;
+    if (gut) { feld.value = ''; fertig(text); }
+  };
+}
+
+const schnell = tag => `<input class="quick" data-quick="${kid(tag)}" enterkeyhint="done" maxlength="200" aria-label="${te('schnell.name')}" placeholder="${te(tag === null ? 'schnell.bald' : 'schnell.tag')}">`;
+
+// ---- Zeichnen ------------------------------------------------------------------------------------------------
+function zeitraumText(a = plan.event.erster_tag, b = plan.event.letzter_tag) {
+  if (a === b) return t('datum.kurz_monat', tagAngaben(a));
+  const von = t(a.slice(0, 7) === b.slice(0, 7) ? 'datum.kurz' : 'datum.kurz_monat', tagAngaben(a));
+  return t('zeitraum', { von, bis: t('datum.kurz_monat', tagAngaben(b)) });
+}
+
+function zeichnen() {
+  if (!plan) return;
+  // Neuzeichnen würde das Ziehen abbrechen; und ein Tipp, unter dem die Karte ausgetauscht wird, ginge verloren.
+  if (zieht || gedrueckt) { zeichnenOffen = true; return; }
+  const app = $('#app'), b = $('#board'), pg = $('#pager'), jetzt = heute();
+  // Angefangene Schnelleingaben überstehen das Neuzeichnen.
+  const tippt = document.activeElement?.closest?.('.quick');
+  const fokus = tippt && { wo: tippt.closest('#board') ? '#board' : '#pager', k: tippt.dataset.quick, a: tippt.selectionStart, e: tippt.selectionEnd };
+  const getippt = [...document.querySelectorAll('.quick')].filter(q => q.value)
+    .map(q => [q.closest('#board') ? '#board' : '#pager', q.dataset.quick, q.value]);
+
+  app.hidden = false; $('#hinweis').hidden = true; $('#fab').hidden = false;
+  app.className = st.ansicht === 'tag' ? 'view-day' : 'view-span';
+  document.title = `${plan.event.titel} · ${t('name')}`;
+  const ds = tage(), vergangen = alleTage().filter(istVergangen).length, streifen = st.ohneVergangene && vergangen > 0;
+  if (!ds.some(d => kid(d) === st.tag)) st.tag = kid(ds.includes(jetzt) ? jetzt : ds[1] ?? null);
+
+  $('#titel').textContent = plan.event.titel;
+  titelMessen();
+  for (const [id, name, zeichen] of [['#zZurueck', 'zurueck', '‹'], ['#zHeute', 'heute', null], ['#zWeiter', 'weiter', '›']]) {
+    $(id).setAttribute('aria-label', t('zeitraum.' + name)); $(id).textContent = zeichen ?? t('zeitraum.' + name);
+  }
+  $('#zeitraum').textContent = `${zeitraumText()} · ${t('name')}`;
+  $('#ansicht').setAttribute('aria-label', t('ansicht'));
+  for (const [id, name, an] of [['#vSpan', 'zeitraum', st.ansicht === 'zeitraum'], ['#vDay', 'tag', st.ansicht === 'tag']]) {
+    $(id).title = t('ansicht.' + name); $(id).querySelector('.lbl').textContent = t('ansicht.' + name); $(id).setAttribute('aria-pressed', an);
+  }
+  $('#fBtn').setAttribute('aria-label', t('filter'));
+  $('#fBtn').innerHTML = svg(BILD.filter) + (st.nurMeine || st.ohneErledigtes ? '<i class="dot"></i>' : '');
+  $('#meBtn').setAttribute('aria-label', t('einstellungen'));
+  $('#meBtn').innerHTML = st.ich ? kreis(st.ich) : `<span class="av">${svg(BILD.wer)}</span>`;
+  $('#fab').setAttribute('aria-label', t('neu'));
+  b.setAttribute('aria-label', t('ansicht.zeitraum')); pg.setAttribute('aria-label', t('ansicht.tag'));
+  $('#active').innerHTML = (st.nurMeine ? `<button data-aus="nurMeine">${te('filter.meine')} ✕</button>` : '')
+    + (st.ohneErledigtes ? `<button data-aus="ohneErledigtes">${te('filter.erledigtes.an')} ✕</button>` : '');
+
+  const zeigen = `aria-label="${te('vergangene.zeigen')}"`;
+  $('#strip').innerHTML = `<button class="arr" data-schritt="-1" aria-label="${te('tag.zurueck')}">‹</button><div class="days">${streifen ? `<button class="older" data-aelter ${zeigen}>‹</button>` : ''}${ds.map(d => `<button data-tag="${kid(d)}" aria-pressed="${kid(d) === st.tag}" class="${d === jetzt ? 'today' : ''}"${d ? ` title="${esc(dLang(d))}"` : ''}>${d === null
+    ? `<span class="wd">${te('bald.kurz1')}</span><span class="vr">${te('bald.kurz2')}</span>`
+    : `<span class="wd">${esc(tagAngaben(d).wt)}</span><span class="dn">${datum(d).getDate()}</span>`}${plan.eintraege.some(e => e.tag === d && !e.erledigt && e.zustaendig.includes(st.ich)) ? `<i class="pip" title="${te('tag.meins')}"></i>` : ''}</button>`).join('')}</div><button class="arr" data-schritt="1" aria-label="${te('tag.weiter')}">›</button>`;
+
+  const links = b.scrollLeft;
+  b.classList.toggle('has-stub', streifen);
+  b.innerHTML = (streifen ? `<button class="stub" data-aelter ${zeigen}>‹<span>${te(vergangen === 1 ? 'vergangene.einer' : 'vergangene.mehrere', { n: vergangen })}</span></button>` : '')
+    + ds.map(d => `<section class="col${d === jetzt ? ' today' : ''}${istVergangen(d) ? ' past' : ''}" data-tag="${kid(d)}">
+    <div class="ch">${d === null
+    ? `<div class="grow"><div class="vr">${te('bald')}</div><div class="sm">${te('bald.ohne')}</div></div>`
+    : `<div class="dn">${datum(d).getDate()}</div><div class="grow"><div class="wd">${esc(tagAngaben(d).wochentag)}</div><div class="sm">${d === jetzt ? te('heute') : istVergangen(d) ? `<button class="link" data-ausblenden>${te('vergangene.ausblenden')}</button>` : '&nbsp;'}</div></div>`}${ring(d)}</div>
+    <div class="cards">${inhalt(d, false)}</div>${schnell(d)}</section>`).join('');
+  b.scrollLeft = links;
+
+  pg.innerHTML = ds.map(d => `<section class="pg${d === null ? ' vor' : ''}" data-tag="${kid(d)}"><div class="pgin">
+    <div class="dh1"><h2>${d === null ? te('bald') : esc(dLang(d))}${d === jetzt ? `<span class="badge">${te('heute')}</span>` : ''}</h2>${ring(d)}</div>
+    ${d === null ? `<p class="hint">${te('bald.hinweis')}</p>` : ''}${inhalt(d, true)}${schnell(d)}</div></section>`).join('');
+  if (st.ansicht === 'tag') pg.scrollLeft = ds.findIndex(d => kid(d) === st.tag) * pg.clientWidth;
+  else if (ersteZeichnung) heuteVorn(false);
+  ersteZeichnung = false;
+  blaetternZeigen();
+
+  for (const [wo, k, wert] of getippt) { const q = document.querySelector(`${wo} [data-quick="${k}"]`); if (q) q.value = wert; }
+  if (fokus) {
+    const q = document.querySelector(`${fokus.wo} [data-quick="${fokus.k}"]`);
+    if (q) { q.focus({ preventScroll: true }); q.setSelectionRange(fokus.a, fokus.e); }
+  }
+}
+
+/** Am Handy darf der Titel zwei Zeilen haben; bricht er um, wird er etwas kleiner (Klasse lang). */
+function titelMessen() {
+  const h = $('#titel');
+  h.classList.remove('lang');
+  if (h.getBoundingClientRect().height > 1.5 * parseFloat(getComputedStyle(h).lineHeight)) h.classList.add('lang');
+}
+
+/** Pfeilknöpfe der Zeitraum-Ansicht: nur ab 640 px und nur, wenn die Reihe nicht ganz hineinpasst. */
+function blaetternZeigen() {
+  const b = $('#board');
+  $('#blaettern').hidden = !(st.ansicht === 'zeitraum' && !schmal() && b.scrollWidth > b.clientWidth + 1);
+}
+/** Stellt die Spalte von heute an den linken Rand der Reihe. */
+function heuteVorn(weich) {
+  const b = $('#board'), s = b.querySelector('.col.today');
+  if (s) b.scrollTo({ left: b.scrollLeft + s.getBoundingClientRect().left - b.getBoundingClientRect().left, behavior: weich ? 'smooth' : 'auto' });
+}
+/** Blättert um rund 80 % der sichtbaren Breite; danach rastet die Reihe an einer Spalte ein. */
+function blaettern(richtung) {
+  const b = $('#board');
+  b.scrollBy({ left: richtung * 0.8 * b.clientWidth, behavior: 'smooth' });
+}
+
+/** Was die Leseansicht zeigt: der Eintrag und die Kreise der Personen (Name, Emoji, Farbe, wer „ich“ ist). */
+const leseMarke = e => JSON.stringify([e, st.ich, plan.personen.map(p => [p.id, p.name, p.emoji, p.farbe])]);
+/** Nach neuen Daten den offenen Eintrag in der Leseansicht auffrischen (das Formular bleibt unberührt). Neu gebaut wird
+ *  nur, wenn sich der Eintrag geändert hat; ein aufgeklappter Verlauf ist danach wieder offen und wird nachgeladen. */
+function nachziehen() {
+  if (offen?.art !== 'lesen') return;
+  const e = eintrag(offen.id);
+  if (e && leseMarke(e) === offen.marke) return;
+  const auf = !!dlg.querySelector('details.verlauf')?.open, oben = dlg.scrollTop;
+  lesen(offen.id);
+  dlg.scrollTop = oben;
+  const neu = dlg.querySelector('details.verlauf');
+  if (auf && neu) neu.open = true; // das Aufklappen lädt den Verlauf
+}
+
+// ---- Bedienung des Boards ------------------------------------------------------------------------------------
+function ansicht(name) { st.ansicht = name; zeichnen(); }
+function markieren() { document.querySelectorAll('#strip [data-tag]').forEach(k => k.setAttribute('aria-pressed', k.dataset.tag === st.tag)); }
+function gehe(k, weich) {
+  st.tag = k;
+  const pg = $('#pager'), i = tage().findIndex(d => kid(d) === k);
+  pg.scrollTo({ left: i * pg.clientWidth, behavior: weich ? 'smooth' : 'auto' });
+  markieren();
+  document.querySelector(`#strip [data-tag="${k}"]`)?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+}
+function schritt(richtung) {
+  if (st.ansicht === 'tag') {
+    const ds = tage(), i = ds.findIndex(d => kid(d) === st.tag) + richtung;
+    if (i >= 0 && i < ds.length) gehe(kid(ds[i]), true);
+  } else {
+    const b = $('#board'), spalte = b.querySelector('.col');
+    if (spalte) b.scrollBy({ left: richtung * (spalte.offsetWidth + 10), behavior: 'smooth' });
+  }
+}
+function vergangeneZeigen(an) { st.ohneVergangene = !an; merken(); zeichnen(); }
+
+async function schnellAnlegen(feld) {
+  const text = feld.value.trim();
+  if (!text || feld.dataset.sendet) return;
+  feld.dataset.sendet = '1';
+  try {
+    await api('POST', '/eintraege/schnell', { tag: vonKid(feld.dataset.quick), text });
+    feld.value = '';
+  } catch { /* Die Meldung steht schon da; der Text bleibt zum Verbessern stehen. */ }
+  delete feld.dataset.sendet;
+  await laden({ still: true }).catch(() => {});
+}
+
+function aufTaste(e) {
+  const q = e.target.closest('.quick');
+  if (q) { if (e.key === 'Enter') schnellAnlegen(q); return; }
+  if (e.key === 'ArrowRight') schritt(1);
+  else if (e.key === 'ArrowLeft') schritt(-1);
+}
+function aufKlick(e) {
+  const k = e.target.closest('.card'), h = e.target.closest('[data-hint]');
+  if (e.target.closest('[data-aelter]')) return vergangeneZeigen(true);
+  if (e.target.closest('[data-ausblenden]')) return vergangeneZeigen(false);
+  if (h) return lesen(+h.dataset.hint);
+  if (k && e.target.closest('.chk')) return abhaken(+k.dataset.id);
+  if (k) lesen(+k.dataset.id);
+}
+
+// ---- Dialoge -------------------------------------------------------------------------------------------------
+const dlg = $('#dlg');
+function zeigen(html, seite) {
+  dlg.className = seite ? 'side' : '';
+  dlg.innerHTML = html;
+  if (!dlg.open) dlg.showModal();
+  dlg.scrollTop = 0;
+}
+function oeffnen(titel, html, seite, zu = true) {
+  zeigen(`<div class="dh"><h2>${esc(titel)}</h2>${zu ? `<button class="x" data-zu aria-label="${te('schliessen')}">×</button>` : ''}</div><div class="db">${html}</div>`, seite);
+}
+const zeileLesen = (bild, html) => svg(BILD[bild]) + `<div>${html}</div>`;
+
+function lesen(id) {
+  const e = eintrag(id);
+  if (!e) { if (dlg.open) dlg.close(); return; }
+  const z = [];
+  let wann;
+  if (e.tag === null) wann = e.frist ? t('frist.bis', { datum: dZahl(e.frist) }) : t('bald.ohne');
+  else if (fest(e)) wann = `${t('zeit.spanne', { von: e.zeit.beginn, bis: ende(e.zeit) })} · ${dauer(e.zeit.dauer)}`;
+  else wann = T['tageszeit.' + e.zeit.wert] ?? '';
+  z.push(zeileLesen('zeit', `<b>${e.tag === null ? te('bald') : esc(dLang(e.tag))}</b><small${zuSpaet(e) ? ' class="tm late"' : ''}>${esc(wann)}</small>`));
+  if (e.alle) z.push(zeileLesen('wer', `<b>${te('alle')}</b>`));
+  else if (e.zustaendig.length) z.push(zeileLesen('wer', `<span class="who">${e.zustaendig.map(p => `<span class="p">${kreis(p, { stumm: true })}${esc(person(p)?.name ?? '')}</span>`).join('')}</span>`));
+  if (e.ort) z.push(zeileLesen('ort', esc(e.ort)));
+  if (e.notiz) z.push(zeileLesen('notiz', esc(e.notiz).replace(/\n/g, '<br>')));
+  if (e.unterpunkte.length) z.push(zeileLesen('punkte', `<div class="subs">${e.unterpunkte.map(u => `<label><input type="checkbox" data-punkt="${u.id}"${u.erledigt ? ' checked' : ''}><span>${esc(u.text)}</span></label>`).join('')}</div>`));
+  for (const f of plan.felder) if (e.zusatz[f.id]) z.push(zeileLesen('feld', `<small>${esc(f.bezeichnung)}</small>${esc(e.zusatz[f.id])}`));
+  const a = art(e), kopf = [a?.bezeichnung, e.erledigt ? t('erledigt.klein') : ''].filter(Boolean).join(' · ');
+  offen = { art: 'lesen', id, marke: leseMarke(e) };
+  zeigen(`<div class="vh${e.erledigt ? ' done' : ''}"><button class="chk" id="vDone" aria-pressed="${e.erledigt}" aria-label="${te('erledigt')}">${HAKEN}</button>
+    <div><div class="vk">${esc(kopf)}</div><h2 class="vt">${esc(emoji(e))} ${esc(e.titel)}</h2></div>
+    <button class="x" data-zu aria-label="${te('schliessen')}">×</button></div>
+   <div class="db"><div class="vl">${z.join('')}</div>
+    <div class="move"><span class="lb">${te('verschieben')}</span><div class="opts">${alleTage().map(d => `<button class="pill" data-nach="${kid(d)}" aria-pressed="${d === e.tag}">${d === null ? te('bald') : esc(dKurz(d))}</button>`).join('')}</div></div>
+    <div class="foot"><button class="btn quiet" type="button" id="vEdit">${te('bearbeiten')}</button><span class="spacer"></span><button class="btn" type="button" data-zu>${te('fertig')}</button></div>${verlaufZeile(e)}</div>`, true);
+  const verlauf = dlg.querySelector('details.verlauf');
+  if (verlauf) verlauf.ontoggle = () => { if (verlauf.open) verlaufLaden(id, verlauf); };
+  $('#vDone').onclick = () => abhaken(id);
+  $('#vEdit').onclick = () => bearbeiten(id);
+  dlg.querySelectorAll('[data-punkt]').forEach(c => { c.onchange = () => {
+    const u = eintrag(id)?.unterpunkte.find(x => x.id === +c.dataset.punkt);
+    if (u) u.erledigt = c.checked;
+    vormerken(`u${id}.${c.dataset.punkt}`, c.checked);
+    zeichnen();
+    nachtragen();
+  }; });
+  dlg.querySelectorAll('[data-nach]').forEach(k => { k.onclick = () => aendern('PATCH', '/eintraege/' + id, { tag: vonKid(k.dataset.nach) }).catch(() => {}); });
+}
+
+// ---- Änderungsverlauf je Eintrag ---------------------------------------------------------------------------------
+// Der Plan nennt je Eintrag nur die letzte Änderung (`zuletzt`); die Liste holt die App erst beim Aufklappen.
+// Zeitpunkte kommen in Weltzeit und stehen hier nach der Uhr des Geräts da: heute, gestern oder mit Datum.
+const lokalerTag = d => `${d.getFullYear()}-${zwei(d.getMonth() + 1)}-${zwei(d.getDate())}`;
+function wannText(am) {
+  const d = new Date(am), tag = lokalerTag(d), uhr = `${zwei(d.getHours())}:${zwei(d.getMinutes())}`, gestern = new Date();
+  gestern.setDate(gestern.getDate() - 1);
+  if (tag === heute()) return t('verlauf.heute', { uhr });
+  if (tag === lokalerTag(gestern)) return t('verlauf.gestern', { uhr });
+  return t('verlauf.sonst', { datum: dZahl(tag), uhr });
+}
+function zuletztText(z) {
+  const wann = wannText(z.am), angelegt = z.art === 'angelegt';
+  const text = z.name
+    ? t(angelegt ? 'verlauf.angelegt.von' : 'verlauf.zuletzt', { name: z.name, wann })
+    : t(angelegt ? 'verlauf.angelegt.ohne' : 'verlauf.zuletzt.ohne', { wann });
+  return z.quelle === 'claude' ? `${text} · ${t('verlauf.claude')}` : text;
+}
+function verlaufZeile(e) {
+  if (e.zuletzt) return `<details class="verlauf"><summary><span>${esc(zuletztText(e.zuletzt))}</span><span class="pfeil" aria-hidden="true">›</span></summary></details>`;
+  // Eintrag aus der Zeit vor dem Verlauf: nur der Tag der Anlage, nichts zum Aufklappen.
+  return e.erstellt ? `<p class="verlauf">${te('verlauf.angelegt.am', { datum: dZahl(lokalerTag(new Date(e.erstellt))) })}</p>` : '';
+}
+function wertText(feld, w) {
+  if (feld === 'tag') return w === null ? t('bald') : dKurz(w);
+  if (feld === 'frist') return w ? dZahl(w) : t('verlauf.leer');
+  if (feld === 'zeit') return !w ? t('verlauf.leer') : fest({ zeit: w }) ? t('zeit.spanne', { von: w.beginn, bis: ende(w) }) : T['tageszeit.' + w.wert] ?? w.wert;
+  if (feld === 'zustaendig') return w.alle ? t('alle') : w.namen.length ? w.namen.join(', ') : t('verlauf.niemand');
+  return w || t('verlauf.leer');
+}
+function angabeTexte(a) {
+  if (a.feld === 'notiz') return [t('verlauf.notiz')];
+  if (a.feld === 'erledigt') return [t(a.neu ? 'verlauf.erledigt.ja' : 'verlauf.erledigt.nein')];
+  if (a.feld === 'unterpunkt') return [t(a.neu ? 'verlauf.unterpunkt.ja' : 'verlauf.unterpunkt.nein', { text: a.text })];
+  if (a.feld === 'unterpunkte') {
+    return [...(a.dazu.length ? [t('verlauf.unterpunkte.dazu', { liste: a.dazu.join(', ') })] : []),
+      ...(a.weg.length ? [t('verlauf.unterpunkte.weg', { liste: a.weg.join(', ') })] : [])];
+  }
+  if (a.feld === 'titel') return [t('verlauf.titel', { alt: a.alt, neu: a.neu })];
+  if (a.feld === 'zusatz') return [t('verlauf.zusatz', { name: a.name, alt: a.alt || t('verlauf.leer'), neu: a.neu || t('verlauf.leer') })];
+  return [t('verlauf.' + a.feld, { alt: wertText(a.feld, a.alt), neu: wertText(a.feld, a.neu) })];
+}
+function verlaufEintrag(z) {
+  const was = z.art === 'angelegt' ? [t('verlauf.angelegt')] : z.angaben.flatMap(angabeTexte);
+  const wie = [z.quelle === 'claude' ? t('verlauf.claude') : '', wannText(z.am)].filter(Boolean).join(' · ');
+  return `${person(z.person) ? kreis(z.person, { stumm: true }) : '<span class="avl"></span>'}<div><b>${esc(z.name ?? t('verlauf.jemand'))}</b> <small>${esc(wie)}</small>${was.map(w => `<span class="was">${esc(w)}</span>`).join('')}</div>`;
+}
+async function verlaufLaden(id, knoten) {
+  let v;
+  try { v = await api('GET', `/eintraege/${id}/verlauf`, undefined, true); } catch { return; }
+  if (!v || !knoten.isConnected || !knoten.open) return;
+  knoten.querySelector('.vliste')?.remove();
+  knoten.insertAdjacentHTML('beforeend', `<div class="vliste">${v.aenderungen.map(verlaufEintrag).join('')}</div>`);
+}
+
+function bearbeiten(id, tagNeu) {
+  const e = id ? eintrag(id) : {
+    titel: '', tag: vonKid(tagNeu ?? st.tag), zeit: null, frist: null, zustaendig: st.ich ? [st.ich] : [], alle: false,
+    art: plan.event.schnell_art ?? plan.arten[0]?.id ?? null, emoji: '', ort: '', notiz: '', unterpunkte: [], zusatz: {},
+  };
+  if (!e) return;
+  const uhr = fest(e), mehr = e.ort || e.notiz || e.unterpunkte.length || Object.keys(e.zusatz).length;
+  const dauern = [...new Set([...DAUERN, uhr ? e.zeit.dauer : 60])].sort((a, b) => a - b);
+  offen = { art: 'bearbeiten', id };
+  oeffnen(t(id ? 'eintrag.bearbeiten' : 'neu'), `<form id="f" class="db-form">
+   <div class="fld"><label for="e-t">${te('feld.titel')}</label><div class="trow"><button type="button" class="in embtn" id="e-em" aria-label="${te('emoji.waehlen')}" aria-expanded="false"></button><input class="in title-in" id="e-t" value="${esc(e.titel)}" placeholder="${te('feld.titel.frage')}" maxlength="200" required></div>
+    <div class="emgrid" id="emgrid" hidden>${emojiFeld()}<button type="button" class="none" data-em="">${te('emoji.keins')}</button>${EMOJIS.map(m => `<button type="button" data-em="${m}">${m}</button>`).join('')}</div></div>
+   <div class="fld"><span class="lb">${te('feld.art')}</span><div class="opts">${plan.arten.map(a => `<label class="opt"><input type="radio" name="art" value="${a.id}"${e.art === a.id ? ' checked' : ''}><span>${esc(a.emoji)} ${esc(a.bezeichnung)}</span></label>`).join('')}</div></div>
+   <div class="row">
+    <div class="fld breit"><label for="e-tag">${te('feld.tag')}</label><select class="in" id="e-tag">${alleTage().map(d => `<option value="${kid(d)}"${d === e.tag ? ' selected' : ''}>${d === null ? te('bald.wahl') : esc(`${tagAngaben(d).wochentag}, ${dZahl(d)}`)}</option>`).join('')}</select></div>
+    <div class="fld" id="fristF"><label for="e-frist">${te('feld.frist')} <i>· ${te('freiwillig')}</i></label><div class="mit-x"><input class="in" type="date" id="e-frist" value="${e.frist ?? ''}" max="${plan.event.letzter_tag}"><button type="button" class="weg" id="e-frist-x" aria-label="${te('frist.leeren')}">×</button></div></div>
+   </div>
+   <div class="fld" id="zeitF"><span class="lb">${te('feld.zeit')}</span>
+    <div class="opts"><label class="opt"><input type="radio" name="za" id="e-za-t" value="t"${uhr ? '' : ' checked'}><span>${te('zeit.tageszeit')}</span></label><label class="opt"><input type="radio" name="za" id="e-za-u" value="u"${uhr ? ' checked' : ''}><span>${te('zeit.uhrzeit')}</span></label></div>
+    <div class="row" id="zeitT"><select class="in" id="e-tz" aria-label="${te('zeit.tageszeit')}">${GRUPPEN.map(g => `<option value="${g}"${(e.zeit?.wert ?? 'irgendwann') === g ? ' selected' : ''}>${esc(T['tageszeit.' + g] ?? g)}</option>`).join('')}</select></div>
+    <div class="row" id="zeitU"><div class="fld"><input class="in" type="time" id="e-uhr" aria-label="${te('zeit.beginn')}" value="${uhr ? e.zeit.beginn : '12:00'}"></div>
+     <div class="fld"><select class="in" id="e-dauer" aria-label="${te('zeit.dauer')}">${dauern.map(m => `<option value="${m}"${(uhr ? e.zeit.dauer : 60) === m ? ' selected' : ''}>${te('zeit.dauer.wahl', { dauer: dauer(m) })}</option>`).join('')}</select></div></div>
+   </div>
+   <div class="fld"><span class="lb">${te('feld.zustaendig')}</span><div class="opts">
+    <label class="opt"><input type="checkbox" id="e-alle"${e.alle ? ' checked' : ''}><span>${te('alle')}</span></label>
+    ${plan.personen.map(p => `<label class="opt mit-kreis"><input type="checkbox" name="wer" value="${p.id}"${!e.alle && e.zustaendig.includes(p.id) ? ' checked' : ''}><span>${esc(p.name)}</span>${kreis(p.id, { stumm: true })}</label>`).join('')}</div></div>
+   <details class="more" id="e-mehr"${mehr ? ' open' : ''}><summary>${te(plan.felder.length ? 'mehr.felder' : 'mehr')}</summary><div class="stack">
+    <div class="fld"><label for="e-ort">${te('feld.ort')}</label><input class="in" id="e-ort" value="${esc(e.ort)}" maxlength="200"></div>
+    <div class="fld"><label for="e-notiz">${te('feld.notiz')}</label><textarea class="in" id="e-notiz" maxlength="4000">${esc(e.notiz)}</textarea></div>
+    <div class="fld"><span class="lb">${te('feld.unterpunkte')}</span><div class="subs" id="punkte"></div>
+     <input class="in" id="e-punkt" placeholder="${te('unterpunkt.neu')}" aria-label="${te('unterpunkt.name')}" maxlength="200" enterkeyhint="enter"></div>
+    ${plan.felder.length ? `<div class="row">${plan.felder.map(f => `<div class="fld"><label for="e-z-${f.id}">${esc(f.bezeichnung)} <i>· ${te(f.auf_karte ? 'zusatz.karte' : 'zusatz')}</i></label><input class="in" id="e-z-${f.id}" data-feld="${f.id}" value="${esc(e.zusatz[f.id] ?? '')}" maxlength="200"></div>`).join('')}</div>` : ''}
+    </div></details>
+   <div class="foot"><button class="btn" type="submit">${te('speichern')}</button><button class="btn quiet" type="button" id="abbruch">${te('abbrechen')}</button><span class="spacer"></span>${id ? `<button class="link loeschen" type="button" id="weg">${te('loeschen')}</button>` : ''}</div>
+  </form>`, true);
+
+  let eigen = e.emoji;
+  const emZeigen = () => {
+    const gewaehlt = dlg.querySelector('[name=art]:checked');
+    $('#e-em').textContent = eigen || plan.arten.find(a => a.id === +gewaehlt?.value)?.emoji || '';
+    $('#e-em').style.opacity = eigen ? 1 : 0.5;
+  };
+  emZeigen();
+  dlg.querySelectorAll('[name=art]').forEach(k => k.addEventListener('change', emZeigen));
+  $('#e-em').onclick = () => { const g = $('#emgrid'); g.hidden = !g.hidden; $('#e-em').setAttribute('aria-expanded', !g.hidden); };
+  const emGewaehlt = zeichen => { eigen = zeichen; emZeigen(); $('#emgrid').hidden = true; $('#e-em').setAttribute('aria-expanded', 'false'); };
+  $('#emgrid').onclick = ev => { const k = ev.target.closest('[data-em]'); if (k) emGewaehlt(k.dataset.em); };
+  emojiFeldBedienen(emGewaehlt);
+  const passend = () => {
+    const bald = $('#e-tag').value === 'bald', u = $('#e-za-u').checked;
+    $('#fristF').hidden = !bald; $('#zeitF').hidden = bald; $('#zeitU').hidden = !u; $('#zeitT').hidden = u;
+  };
+  passend();
+  // iOS trägt beim Antippen eines leeren Datumsfelds sofort heute ein und graut spätere Tage nicht aus:
+  // deshalb ein Knopf zum Leeren, und ein zu spätes Datum rückt auf den letzten Tag des Events.
+  const fristX = () => { $('#e-frist-x').hidden = !$('#e-frist').value; };
+  fristX();
+  // Safari (WebKit): `valueAsDate = null` setzt bei einem bestehenden Eintrag die Frist aus dem Attribut `value` wieder ein,
+  // deshalb wird zuerst `defaultValue` (das Attribut) geleert. Ohne `valueAsDate = null` hält Safari ein eben
+  // eingetipptes und geleertes Feld wegen `max` für ungültig und schickt nichts ab.
+  $('#e-frist-x').onclick = () => { const f = $('#e-frist'); f.defaultValue = ''; f.value = ''; f.valueAsDate = null; fristX(); };
+  $('#e-frist').oninput = fristX;
+  $('#e-frist').onchange = () => {
+    const f = $('#e-frist'), letzter = plan.event.letzter_tag;
+    if (f.value > letzter) { f.value = letzter; melden(t('frist.hoechstens', { datum: dLang(letzter) })); }
+    fristX();
+  };
+  $('#e-tag').onchange = passend; $('#e-za-u').onchange = passend; $('#e-za-t').onchange = passend;
+  $('#e-alle').onchange = ev => { if (ev.target.checked) dlg.querySelectorAll('[name=wer]').forEach(c => { c.checked = false; }); };
+  dlg.querySelectorAll('[name=wer]').forEach(c => { c.onchange = () => { $('#e-alle').checked = false; }; });
+
+  const punkte = e.unterpunkte.map(u => ({ ...u }));
+  const punkteZeigen = () => {
+    $('#punkte').innerHTML = punkte.map((u, i) => `<div class="zeile"><label><input type="checkbox" data-i="${i}"${u.erledigt ? ' checked' : ''}><span>${esc(u.text)}</span></label><button type="button" class="weg" data-weg="${i}" aria-label="${te('unterpunkt.entfernen', { text: u.text })}">×</button></div>`).join('');
+  };
+  punkteZeigen();
+  $('#punkte').onchange = ev => { const i = ev.target.dataset.i; if (i !== undefined) punkte[+i].erledigt = ev.target.checked; };
+  $('#punkte').onclick = ev => { const k = ev.target.closest('[data-weg]'); if (k) { punkte.splice(+k.dataset.weg, 1); punkteZeigen(); } };
+  const punktDazu = () => { const feld = $('#e-punkt'), text = feld.value.trim(); if (text) { punkte.push({ text, erledigt: false }); punkteZeigen(); feld.value = ''; } };
+  $('#e-punkt').onkeydown = ev => { if (ev.key === 'Enter') { ev.preventDefault(); punktDazu(); } };
+
+  $('#abbruch').onclick = () => (id ? lesen(id) : dlg.close());
+  if (id) {
+    $('#weg').onclick = async ev => {
+      // Erst der zweite Tipp löscht: ein Plan gehört allen.
+      if (!ev.target.dataset.sicher) { ev.target.dataset.sicher = '1'; ev.target.textContent = t('loeschen.sicher'); return; }
+      await aendern('DELETE', '/eintraege/' + id).then(() => dlg.close()).catch(() => {});
+    };
+  }
+  $('#f').onsubmit = async ev => {
+    ev.preventDefault();
+    punktDazu(); // ein noch nicht bestätigter Unterpunkt geht nicht verloren
+    const tag = vonKid($('#e-tag').value), alle = $('#e-alle').checked, gewaehlt = dlg.querySelector('[name=art]:checked');
+    const daten = {
+      titel: $('#e-t').value, emoji: eigen, art: gewaehlt ? +gewaehlt.value : null, tag, alle,
+      zustaendig: alle ? [] : [...dlg.querySelectorAll('[name=wer]:checked')].map(c => +c.value),
+      ort: $('#e-ort').value, notiz: $('#e-notiz').value,
+      unterpunkte: punkte.map(u => (u.id ? { id: u.id, text: u.text, erledigt: u.erledigt } : { text: u.text, erledigt: u.erledigt })),
+      zusatz: Object.fromEntries([...dlg.querySelectorAll('[data-feld]')].map(f => [f.dataset.feld, f.value])),
+    };
+    if (tag === null) daten.frist = $('#e-frist').value || null;
+    else daten.zeit = $('#e-za-u').checked
+      ? { art: 'uhrzeit', beginn: $('#e-uhr').value || '12:00', dauer: +$('#e-dauer').value }
+      : { art: 'tageszeit', wert: $('#e-tz').value };
+    try {
+      if (id) { await aendern('PATCH', '/eintraege/' + id, daten); lesen(id); }
+      else { await aendern('POST', '/eintraege', daten); dlg.close(); }
+    } catch { /* Die Meldung steht schon da; das Formular bleibt offen. */ }
+  };
+  if (!id) $('#e-t').focus();
+}
+
+function filter() {
+  const schalter = (id, name, an, klein = '') => `<label class="sw"><span><b>${te(name)}</b>${klein}</span><input type="checkbox" id="${id}" data-schalter="${id}"${an ? ' checked' : ''}></label>`;
+  offen = { art: 'filter' };
+  oeffnen(t('filter'), schalter('nurMeine', 'filter.meine', st.nurMeine, ichPerson() ? `<br><small class="hint">${te('filter.meine.hinweis', { name: ichPerson().name })}</small>` : '')
+    + schalter('ohneErledigtes', 'filter.erledigtes', st.ohneErledigtes) + schalter('ohneVergangene', 'filter.vergangene', st.ohneVergangene)
+    + `<div class="foot"><span class="spacer"></span><button class="btn" data-zu>${te('fertig')}</button></div>`);
+  dlg.querySelectorAll('[data-schalter]').forEach(c => { c.onchange = () => { st[c.dataset.schalter] = c.checked; merken(); zeichnen(); }; });
+}
+
+// ---- Einstellungen (hinter dem Personen-Kreis) -----------------------------------------------------------------
+const zurueck = () => `<div class="foot"><button class="btn quiet" type="button" data-menue>${te('zurueck')}</button></div>`;
+const wahl = (name, wert, text, an) => `<label class="opt"><input type="radio" name="${name}" value="${wert}"${an ? ' checked' : ''}><span>${esc(text)}</span></label>`;
+
+const kurzliste = namen => (namen.length ? namen.join(', ') : t('keine'));
+
+function einstellungen() {
+  const ich = ichPerson();
+  if (!ich) return wer();
+  offen = { art: 'einstellungen' };
+  const punkt = (seite, fett, klein, art = '') => `<button data-seite="${seite}"${art ? ` class="${art}"` : ''}>${svg(BILD[seite])}<span><b>${esc(fett)}</b><small>${esc(klein)}</small></span></button>`;
+  const anleger = person(plan.event.anleger);
+  const loeschenKlein = plan.event.anleger === st.ich ? t('events.loeschen.klein')
+    : anleger ? t('events.loeschen.nur', { name: anleger.name }) : t('events.loeschen.nur.betreiber');
+  oeffnen(t('einstellungen'), `<div class="menu">${punkt('wer', ich.name, t('wer.wechseln'))}${punkt('kalender', t('kalender'), t('kalender.klein'))}${
+    punkt('claude', t('claude'), t('claude.klein'))}${punkt('erinnerungen', t('erinnerungen'), t('erinnerungen.klein'))}${
+    punkt('sprache', t('sprache'), t('sprache.' + ich.sprache))}<div class="lb trenner">${te('event')}</div>${
+    punkt('titel', t('events.titel'), t('events.titel.klein', { titel: plan.event.titel, zeitraum: zeitraumText() }))}${
+    punkt('personen', t('personen'), kurzliste(plan.personen.map(p => p.name)))}${punkt('arten', t('arten'), kurzliste(plan.arten.map(a => a.bezeichnung)))}${
+    punkt('felder', t('felder'), kurzliste(plan.felder.map(f => f.bezeichnung)))}${punkt('loeschen', t('events.loeschen'), loeschenKlein, 'rot')}<div class="lb trenner">${te('events.meine')}</div>${
+    punkt('wechseln', t('events.wechseln'), kurzliste(gemerkteEvents().map(e => e.titel)))}${punkt('neu', t('events.neu'), t('events.neu.klein'))}${alsApp ? '' : punkt('installieren', t('installieren'), t('installieren.klein'))}</div><p class="hint version" id="version"></p>`);
+  // Stand der Software, damit sichtbar ist, ob die neueste Version läuft.
+  fetch('/api/gesundheit', { cache: 'no-store' }).then(r => r.json()).then(g => {
+    if (g.version && offen?.art === 'einstellungen' && $('#version')) $('#version').textContent = t('version', { version: g.version });
+  }).catch(() => {});
+}
+
+/** Persönliche Adressen für Kalender und Konnektor; sie ändern sich nicht, also je Person nur einmal holen. */
+let adressen = null;
+async function adressenHolen() {
+  if (adressen?.ich !== st.ich) adressen = { ich: st.ich, daten: await api('GET', `/personen/${st.ich}/adressen`) };
+  return adressen.daten;
+}
+const adressFeld = () => `<div class="addr"><span id="adresse"></span><button class="btn quiet" type="button" id="kopieren" disabled>${te('adresse.kopieren')}</button></div>`;
+/** Füllt das Adressfeld des offenen Dialogs; `welche` nennt die gerade gewünschte Adresse. */
+async function adresseZeigen(seite, welche) {
+  const daten = await adressenHolen().catch(() => null);
+  if (!daten || offen?.art !== seite) return;
+  const knopf = $('#kopieren');
+  const setzen = () => { $('#adresse').textContent = daten[welche()]; knopf.textContent = t('adresse.kopieren'); };
+  setzen();
+  knopf.disabled = false;
+  knopf.onclick = async () => {
+    try { await navigator.clipboard.writeText(daten[welche()]); knopf.textContent = t('adresse.kopiert'); } catch { melden(t('adresse.fehler')); }
+  };
+  return setzen;
+}
+
+function kalender() {
+  offen = { art: 'kalender' };
+  const arten = plan.arten.filter(a => a.im_kalender).map(a => a.bezeichnung);
+  const hinweis = arten.length ? t('kalender.hinweis', { arten: new Intl.ListFormat(sprache, { type: 'conjunction' }).format(arten) }) : t('kalender.hinweis.ohne');
+  oeffnen(t('kalender'), `<p class="hint" id="kalHinweis">${esc(hinweis)}</p>
+   <div class="opts">${wahl('umfang', 'kalender', t('kalender.dieses'), true)}${wahl('umfang', 'kalender_alle', t('kalender.alle'), false)}</div>
+   <div class="opts">${wahl('abo', 'alles', t('kalender.alles'), true)}${wahl('abo', 'meins', t('kalender.meins'), false)}</div>${adressFeld()}${zurueck()}`);
+  const gewaehlt = name => dlg.querySelector(`[name=${name}]:checked`).value;
+  adresseZeigen('kalender', () => `${gewaehlt('umfang')}_${gewaehlt('abo')}`).then(setzen => {
+    if (setzen) dlg.querySelectorAll('.opt input').forEach(k => {
+      k.onchange = () => { $('#kalHinweis').textContent = gewaehlt('umfang') === 'kalender' ? hinweis : t('kalender.alle.hinweis'); setzen(); };
+    });
+  });
+}
+
+function claude() {
+  offen = { art: 'claude' };
+  oeffnen(t('claude'), `<p class="hint">${te('claude.hinweis', { name: ichPerson().name })}</p>${adressFeld()}<p class="hint">${te('claude.aufnehmen')}</p>${zurueck()}`);
+  adresseZeigen('claude', () => 'konnektor');
+}
+
+// Erinnerungen kommen als Mitteilungen des Browsers (Web-Push). Jedes Gerät schaltet sie einmal ein; der Dienst
+// erfährt dabei, wohin er schicken soll und in welcher Zeitzone das Gerät lebt (ein Event kennt keine).
+const pushGeht = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const istApple = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+async function pushAbo() {
+  const helfer = await navigator.serviceWorker.ready;
+  return helfer.pushManager.getSubscription();
+}
+async function geraetMelden(abo) {
+  const a = abo.toJSON();
+  await api('PUT', '/geraet', { endpunkt: a.endpoint, p256dh: a.keys.p256dh, auth: a.keys.auth,
+    zeitzone: Intl.DateTimeFormat().resolvedOptions().timeZone }, true);
+}
+/** Ist dieses Gerät eingeschaltet, erfährt der Dienst bei jedem Start (und nach einem Namenswechsel), für wen es gilt. */
+async function geraetAbgleichen() {
+  if (!st.ich || !pushGeht() || Notification.permission !== 'granted') return;
+  const abo = await pushAbo();
+  if (abo) await geraetMelden(abo);
+}
+async function pushEin() {
+  const { schluessel } = await (await fetch('/api/push', { cache: 'no-cache' })).json();
+  if (!schluessel) return 'fehlt';
+  if (await Notification.requestPermission() !== 'granted') return 'gesperrt';
+  const roh = atob(schluessel.replace(/-/g, '+').replace(/_/g, '/'));
+  const helfer = await navigator.serviceWorker.ready;
+  const abo = await helfer.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(roh, c => c.charCodeAt(0)) });
+  await geraetMelden(abo);
+  return 'an';
+}
+async function pushAus() {
+  const abo = await pushAbo();
+  if (!abo) return;
+  await api('DELETE', '/geraet', { endpunkt: abo.endpoint }, true).catch(() => {});
+  await abo.unsubscribe();
+}
+
+async function erinnerungen(zustand) {
+  offen = { art: 'erinnerungen' };
+  const ich = ichPerson();
+  if (!zustand) {
+    if (!pushGeht()) zustand = istApple() && !alsApp ? 'iphone' : 'geht_nicht';
+    else if (Notification.permission === 'denied') zustand = 'gesperrt';
+    else zustand = Notification.permission === 'granted' && await pushAbo().catch(() => null) ? 'an' : 'aus';
+    if (offen?.art !== 'erinnerungen') return; // inzwischen woanders
+  }
+  if (['iphone', 'gesperrt', 'geht_nicht', 'fehlt'].includes(zustand)) {
+    oeffnen(t('erinnerungen'), `<p>${te('erinnerungen.' + zustand)}</p>${zustand === 'iphone' ? `<button class="btn los" type="button" data-seite="installieren">${te('erinnerungen.iphone.wie')}</button>` : ''}${zurueck()}`);
+    return;
+  }
+  const schalter = feld => `<label class="sw"><span>${te('erinnerungen.' + feld)}</span><input type="checkbox" data-erinnerung="erinnerung_${feld}"${ich['erinnerung_' + feld] ? ' checked' : ''}></label>`;
+  const oben = zustand === 'an'
+    ? `<div class="an"><span>${te('erinnerungen.an')}</span><button class="btn quiet" type="button" id="pushAus">${te('erinnerungen.aus')}</button></div>`
+    : `<button class="btn los" type="button" id="pushEin">${te('erinnerungen.ein')}</button><p class="hint">${te('erinnerungen.ein.hinweis')}</p>`;
+  oeffnen(t('erinnerungen'), `${oben}<hr class="linie">${schalter('eintrag')}${schalter('frist')}<p class="hint">${te('erinnerungen.hinweis')}</p>${zurueck()}`);
+  dlg.querySelectorAll('[data-erinnerung]').forEach(c => {
+    c.onchange = () => aendern('PATCH', '/personen/' + st.ich, { [c.dataset.erinnerung]: c.checked }).catch(() => { c.checked = !c.checked; });
+  });
+  const knopf = $('#pushEin') || $('#pushAus');
+  knopf.onclick = async () => {
+    knopf.disabled = true;
+    try {
+      const neu = knopf.id === 'pushEin' ? await pushEin() : (await pushAus(), 'aus');
+      if (offen?.art === 'erinnerungen') erinnerungen(neu);
+    } catch {
+      melden(t(ohneNetz ? 'netz.nur_haken' : 'erinnerungen.fehler'));
+      knopf.disabled = false;
+    }
+  };
+}
+
+/** „App installieren“: ein Knopf, wo der Browser einen anbietet; sonst der Weg dorthin in Worten. */
+let einbau = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); einbau = e; });
+addEventListener('appinstalled', () => { einbau = null; });
+function installieren() {
+  offen = { art: 'installieren' };
+  const kopf = text => `<div class="symbol"><img src="/app/symbol.svg" alt=""><p>${te(text)}</p></div>`;
+  let html;
+  if (einbau) html = `${kopf('installieren.text')}<button class="btn los" type="button" id="einbauen">${te('installieren.jetzt')}</button>`;
+  else if (istApple()) html = `${kopf('installieren.iphone.text')}<ol class="schritte">${[1, 2, 3].map(n => `<li>${te('installieren.iphone.' + n)}</li>`).join('')}</ol>`;
+  else html = `<p>${te('installieren.sonst')}</p>`;
+  oeffnen(t('installieren'), html + zurueck());
+  if (einbau) $('#einbauen').onclick = async () => { const e = einbau; einbau = null; await e.prompt(); dlg.close(); };
+}
+
+function sprachwahl() {
+  offen = { art: 'sprache' };
+  oeffnen(t('sprache'), `<div class="opts">${SPRACHEN.map(s => wahl('sprache', s, t('sprache.' + s), s === ichPerson().sprache)).join('')}</div>${zurueck()}`);
+  dlg.querySelectorAll('[name=sprache]').forEach(k => {
+    // Nach dem Speichern lädt die App Plan und Texte neu; der Dialog erscheint dann in der neuen Sprache.
+    k.onchange = () => aendern('PATCH', '/personen/' + st.ich, { sprache: k.value }).catch(() => {}).then(() => { if (offen?.art === 'sprache') sprachwahl(); });
+  });
+}
+
+// ---- Verwaltung: Personen, Arten, Zusatzfelder des Events (jede Änderung gilt sofort) --------------------------
+const textFeld = (id, name, wert, laenge, nenner) => `<input class="in" data-id="${id}" data-text="${name}" value="${esc(wert)}" maxlength="${laenge}" aria-label="${te(nenner)}">`;
+const wegKnopf = (id, name) => `<button type="button" class="weg" data-weg="${id}" aria-label="${te('entfernen', { name })}">×</button>`;
+const anSchalter = (id, name, text, an) => `<label class="sw eng"><span>${te(text)}</span><input type="checkbox" data-id="${id}" data-an="${name}"${an ? ' checked' : ''}></label>`;
+const neuZeile = (titel, platz, laenge, davor = '') => `<form class="fld" id="neuF"><label for="neuText">${te(titel)}</label><div class="vz">${davor}<input class="in" id="neuText" placeholder="${te(platz)}" maxlength="${laenge}"><button class="btn">${te('hinzufuegen')}</button></div></form>`;
+
+/** Gemeinsame Bedienung der drei Dialoge: Text ändern, Schalter, Entfernen (erst der zweite Tipp), Hinzufügen. */
+function verwalten(seite, pfad, neuZeichnen, neuDaten) {
+  dlg.querySelectorAll('[data-text]').forEach(feld => {
+    feld.onkeydown = ev => { if (ev.key === 'Enter') feld.blur(); };
+    feld.onchange = async () => {
+      try {
+        await aendern('PATCH', `/${pfad}/${feld.dataset.id}`, { [feld.dataset.text]: feld.value });
+        feld.value = feld.defaultValue = feld.value.trim();
+        if (seite === 'personen') personenKreise();
+      } catch { feld.value = feld.defaultValue; }
+    };
+  });
+  dlg.querySelectorAll('[data-an]').forEach(c => {
+    c.onchange = () => aendern('PATCH', `/${pfad}/${c.dataset.id}`, { [c.dataset.an]: c.checked }).catch(() => { c.checked = !c.checked; });
+  });
+  dlg.querySelectorAll('[data-weg]').forEach(k => {
+    k.onclick = async () => {
+      if (!k.dataset.sicher) { k.dataset.sicher = '1'; k.className = 'link loeschen'; k.textContent = t('entfernen.sicher'); return; }
+      await aendern('DELETE', `/${pfad}/${k.dataset.weg}`).catch(() => {});
+      if (!st.ich) wer(); // man hat sich selbst entfernt
+      else if (offen?.art === seite) neuZeichnen();
+    };
+  });
+  $('#neuF').onsubmit = async ev => {
+    ev.preventDefault();
+    const text = $('#neuText').value.trim();
+    if (!text) return;
+    try {
+      await aendern('POST', '/' + pfad, neuDaten(text));
+      if (offen?.art === seite) { neuZeichnen(); $('#neuText').focus(); }
+    } catch { /* Die Meldung steht schon da (z. B. Bezeichnung vergeben). */ }
+  };
+}
+
+function personen() {
+  offen = { art: 'personen' };
+  oeffnen(t('personen'), `<p class="hint">${te('personen.hinweis')}</p>
+   <div class="vl2">${plan.personen.map(p => `<div class="vz"><button type="button" class="avk" data-kreis="${p.id}"></button>${textFeld(p.id, 'name', p.name, 60, 'personen.name')}${wegKnopf(p.id, p.name)}</div>`).join('')}</div>
+   ${neuZeile('personen.neu', 'wer.neu.name', 60)}${zurueck()}`);
+  verwalten('personen', 'personen', personen, name => ({ name }));
+  personenKreise();
+}
+
+/** Die Kreise der Personen-Seite (nach jedem Umbenennen neu, weil sich Kürzel anderer Personen mit ändern können).
+ *  Ein Tipp auf den Kreis öffnet die Emoji-Wahl für diese Person. */
+function personenKreise() {
+  dlg.querySelectorAll('[data-kreis]').forEach(k => {
+    const id = +k.dataset.kreis, p = person(id);
+    if (!p) return;
+    k.innerHTML = kreis(id, { stumm: true, gross: true });
+    k.setAttribute('aria-label', t('personen.emoji', { name: p.name }));
+    k.onclick = () => emojiWahl(k, async zeichen => {
+      await aendern('PATCH', '/personen/' + id, { emoji: zeichen }).catch(() => {});
+      if (offen?.art === 'personen') personen();
+    }, t('personen.emoji.keins', { kuerzel: kuerzel(id) }), t('personen.emoji', { name: p.name }));
+  });
+}
+
+/** Emoji-Auswahl unter einer Zeile auf- und zuklappen; `fertig` bekommt das gewählte Emoji. Für Personen mit eigenem
+ *  Text für „Kein Emoji“ und einer Überschrift. */
+function emojiWahl(knopf, fertig, keinsText = t('arten.emoji.keins'), titel = '') {
+  const zeile = knopf.closest('.vz'), alt = dlg.querySelector('.emgrid'), war = alt?.previousElementSibling === zeile;
+  alt?.remove();
+  if (war) return;
+  zeile.insertAdjacentHTML('afterend', `<div class="emgrid">${titel ? `<p class="emtitel">${esc(titel)}</p>` : ''}${emojiFeld()}<button type="button" class="none" data-em="">${esc(keinsText)}</button>${EMOJIS.map(m => `<button type="button" data-em="${m}">${m}</button>`).join('')}</div>`);
+  zeile.nextElementSibling.onclick = ev => { const k = ev.target.closest('[data-em]'); if (k) fertig(k.dataset.em); };
+  emojiFeldBedienen(fertig);
+}
+
+function arten(neuEmoji = '⭐') {
+  offen = { art: 'arten' };
+  const emKnopf = (id, zeichen) => `<button type="button" class="in embtn klein" data-emoji="${id}" aria-label="${te('arten.emoji')}">${esc(zeichen)}</button>`;
+  oeffnen(t('arten'), `<p class="hint">${te('arten.hinweis')}</p>
+   <div class="vl2">${plan.arten.map(a => `<div class="vb"><div class="vz">${emKnopf(a.id, a.emoji)}${textFeld(a.id, 'bezeichnung', a.bezeichnung, 40, 'bezeichnung')}${wegKnopf(a.id, a.bezeichnung)}</div>${anSchalter(a.id, 'im_kalender', 'arten.kalender', a.im_kalender)}</div>`).join('')}</div>
+   ${neuZeile('arten.neu', 'bezeichnung', 40, emKnopf('neu', neuEmoji))}
+   ${plan.arten.length ? `<div class="fld"><span class="lb">${te('arten.schnell')}</span><div class="opts">${plan.arten.map(a => wahl('schnell', a.id, `${a.emoji} ${a.bezeichnung}`.trim(), a.id === plan.event.schnell_art)).join('')}</div></div>` : ''}${zurueck()}`);
+  verwalten('arten', 'arten', arten, bezeichnung => ({ bezeichnung, emoji: neuEmoji }));
+  dlg.querySelectorAll('[data-emoji]').forEach(k => {
+    k.onclick = () => emojiWahl(k, async zeichen => {
+      if (k.dataset.emoji === 'neu') { neuEmoji = zeichen; k.textContent = zeichen; dlg.querySelector('.emgrid').remove(); return; }
+      await aendern('PATCH', '/arten/' + k.dataset.emoji, { emoji: zeichen }).catch(() => {});
+      if (offen?.art === 'arten') arten(neuEmoji);
+    });
+  });
+  dlg.querySelectorAll('[name=schnell]').forEach(k => { k.onchange = () => aendern('PATCH', '', { schnell_art: +k.value }).catch(() => {}); });
+}
+
+function felder() {
+  offen = { art: 'felder' };
+  oeffnen(t('felder'), `<p class="hint">${te('felder.hinweis')}</p>
+   <div class="vl2">${plan.felder.map(f => `<div class="vb"><div class="vz">${textFeld(f.id, 'bezeichnung', f.bezeichnung, 40, 'bezeichnung')}${wegKnopf(f.id, f.bezeichnung)}</div>${anSchalter(f.id, 'auf_karte', 'felder.karte', f.auf_karte)}</div>`).join('')}</div>
+   ${neuZeile('felder.neu', 'bezeichnung', 40)}${zurueck()}`);
+  verwalten('felder', 'felder', felder, bezeichnung => ({ bezeichnung }));
+}
+
+// ---- Events: Titel und Zeitraum (nur der Anleger), Link für alle, Event wechseln, neues Event --------------------
+const eventLink = (s = SCHLUESSEL) => `${location.origin}/e/${encodeURIComponent(s)}`;
+const linkFeld = () => `<div class="fld"><span class="lb">${te('events.link')}</span><div class="addr"><span id="link">${esc(eventLink())}</span><button class="btn quiet" type="button" id="linkKopieren">${te('events.link.kopieren')}</button></div></div>`;
+function linkBedienen() {
+  const knopf = $('#linkKopieren');
+  knopf.onclick = async () => {
+    try { await navigator.clipboard.writeText(eventLink()); knopf.textContent = t('events.link.kopiert'); } catch { melden(t('adresse.fehler')); }
+  };
+}
+const eventFelder = (titel, erster, letzter, hinweis) => `<div class="fld"><label for="ev-t">${te('events.feld.titel')}</label><input class="in" id="ev-t" value="${esc(titel)}" maxlength="120" required></div>
+   <div class="row"><div class="fld"><label for="ev-a">${te('events.feld.erster')}</label><input class="in" type="date" id="ev-a" value="${erster}" required></div>
+    <div class="fld"><label for="ev-b">${te('events.feld.letzter')}</label><input class="in" type="date" id="ev-b" value="${letzter}" required></div></div>
+   <div class="fld"><label for="ev-m">${te('events.feld.email')} <i>· ${te('freiwillig')}</i></label><input class="in" type="email" id="ev-m" maxlength="254" autocomplete="email"><p class="hint">${hinweis}</p></div>`;
+function eventEingabe() {
+  const daten = { titel: $('#ev-t').value, erster_tag: $('#ev-a').value, letzter_tag: $('#ev-b').value };
+  if ($('#ev-m').value.trim()) daten.email = $('#ev-m').value;
+  return daten;
+}
+
+function eventTitel() {
+  offen = { art: 'titel' };
+  const e = plan.event, anleger = person(e.anleger);
+  if (e.anleger !== st.ich) {
+    oeffnen(t('events.titel'), `<div><b>${esc(e.titel)}</b><p class="hint">${te('events.zeitraum.lang', { von: dLang(e.erster_tag), bis: dLang(e.letzter_tag) })}</p></div>
+     <p class="hint">${anleger ? te('events.nur', { name: anleger.name }) : te('events.nur.betreiber')}</p>${linkFeld()}${zurueck()}`);
+    return linkBedienen();
+  }
+  const email = te('events.email.hinweis') + (e.hat_email ? ` ${te('events.email.da')} <button type="button" class="link" id="evOhne">${te('events.email.weg')}</button>` : '');
+  oeffnen(t('events.titel'), `<form id="evF" class="db-form">${eventFelder(e.titel, e.erster_tag, e.letzter_tag, email)}
+    <div class="foot"><button class="btn">${te('speichern')}</button><button class="btn quiet" type="button" data-menue>${te('zurueck')}</button></div></form>
+   ${linkFeld()}`);
+  linkBedienen();
+  $('#evF').onsubmit = async ev => {
+    ev.preventDefault();
+    await aendern('PATCH', '', eventEingabe()).then(() => { if (offen?.art === 'titel') einstellungen(); }).catch(() => {});
+  };
+  if (e.hat_email) $('#evOhne').onclick = () => aendern('PATCH', '', { email: '' }).then(() => { if (offen?.art === 'titel') eventTitel(); }).catch(() => {});
+}
+
+/** Seite „Event löschen“: erklärt, was verschwindet; löschen kann nur, wer das Event angelegt hat. */
+function eventLoeschen() {
+  offen = { art: 'loeschen' };
+  const e = plan.event, anleger = person(e.anleger), darf = e.anleger === st.ich;
+  const zahl = (n, eins, mehr) => te(n === 1 ? eins : mehr, { n });
+  const umfang = darf ? `<p class="hint">${zahl(plan.personen.length, 'events.loeschen.person', 'events.loeschen.personen')} · ${zahl(plan.eintraege.length, 'events.loeschen.eintrag', 'events.loeschen.eintraege')}</p>` : '';
+  const hinweis = darf ? '' : `<p><b>${anleger ? te('events.loeschen.hinweis', { name: anleger.name }) : te('events.loeschen.hinweis.betreiber')}</b></p>`;
+  // Die Knöpfe stehen gleich unter dem Text, damit sie am iPhone nicht unter der Leiste von Safari liegen.
+  oeffnen(t('events.loeschen'), `<div><b>${esc(e.titel)}</b><p class="hint">${te('events.zeitraum.lang', { von: dLang(e.erster_tag), bis: dLang(e.letzter_tag) })}</p>${umfang}</div>
+   <p>${te('events.loeschen.text')}</p>${hinweis}
+   <div class="foot umbruch">${darf ? `<button class="btn rot" type="button" id="evWeg">${te('events.loeschen')}</button>` : ''}<button class="btn quiet" type="button" data-menue>${te('zurueck')}</button></div>`);
+  if (!darf) return;
+  const knopf = $('#evWeg');
+  knopf.onclick = async () => {
+    // Erst der zweite Tipp löscht: Mit dem Event verschwinden alle Einträge, für alle.
+    if (!knopf.dataset.sicher) { knopf.dataset.sicher = '1'; knopf.textContent = t('events.loeschen.sicher'); return; }
+    try { await api('DELETE', ''); } catch { return; }
+    eventVergessen();
+    const anderes = gemerkteEvents()[0];
+    if (anderes) location.href = eventLink(anderes.s); else location.reload();
+  };
+}
+
+function eventWechseln() {
+  offen = { art: 'wechseln' };
+  oeffnen(t('events.meine'), `<div class="menu">${gemerkteEvents().map(e => `<button data-event="${esc(e.s)}">${svg(BILD.kalender)}<span><b>${esc(e.titel)}</b><small>${esc(zeitraumText(e.von, e.bis))}</small></span>${e.s === SCHLUESSEL ? `<span class="da">${te('events.offen')}</span>` : ''}</button>`).join('')}</div>
+   <p class="hint">${te('events.geraet')}</p><div class="foot"><button class="btn" type="button" data-seite="neu">${te('events.neu')}</button><button class="btn quiet" type="button" data-menue>${te('zurueck')}</button></div>`);
+  dlg.querySelectorAll('[data-event]').forEach(k => {
+    k.onclick = () => { if (k.dataset.event === SCHLUESSEL) dlg.close(); else location.href = eventLink(k.dataset.event); };
+  });
+}
+
+/** Legt ein eigenes Event an und öffnet es; dort ist man sofort unter demselben Namen dabei. */
+function eventNeu() {
+  offen = { art: 'neu' };
+  oeffnen(t('events.neu'), `<form id="evF" class="db-form">${eventFelder('', '', '', te('events.email.hinweis'))}<p class="hint">${te('events.neu.hinweis', { name: ichPerson().name })}</p>
+    <div class="foot"><button class="btn">${te('events.anlegen')}</button><button class="btn quiet" type="button" data-menue>${te('zurueck')}</button></div></form>`);
+  $('#ev-a').onchange = () => { if (!$('#ev-b').value) $('#ev-b').value = $('#ev-a').value; };
+  $('#evF').onsubmit = async ev => {
+    ev.preventDefault();
+    try {
+      const { event } = await api('POST', '/events', eventEingabe());
+      try {
+        localStorage.setItem('paula.' + event.schluessel, JSON.stringify({ ich: event.ich }));
+        sessionStorage.setItem('paula.neu', event.schluessel);
+      } catch { /* Ohne Speicher fragt das neue Event „Wer bist du?“. */ }
+      location.href = eventLink(event.schluessel);
+    } catch { /* Die Meldung steht schon da; das Formular bleibt offen. */ }
+  };
+  $('#ev-t').focus();
+}
+
+/** Direkt nach dem Anlegen: der Link zum Weitergeben. */
+function eventAngelegt() {
+  offen = { art: 'angelegt' };
+  oeffnen(t('events.angelegt', { titel: plan.event.titel }), `<p class="hint">${te('events.angelegt.hinweis')}</p>${linkFeld()}<p class="hint">${te('events.angelegt.spaeter')}</p>`);
+  linkBedienen();
+}
+function geradeAngelegt() {
+  try {
+    if (sessionStorage.getItem('paula.neu') !== SCHLUESSEL) return false;
+    sessionStorage.removeItem('paula.neu');
+    return true;
+  } catch { return false; }
+}
+
+const SEITEN = { wer: () => wer(), kalender, claude, erinnerungen: () => erinnerungen(), installieren, sprache: sprachwahl, personen: () => personen(), arten: () => arten(), felder: () => felder(),
+  titel: eventTitel, loeschen: eventLoeschen, wechseln: eventWechseln, neu: eventNeu };
+
+/** „Wer bist du?“: beim ersten Öffnen Pflicht, später über die Einstellungen zum Wechseln. */
+function wer() {
+  offen = { art: 'wer' };
+  oeffnen(t('wer'), `<p class="hint">${te('wer.hinweis')}</p>
+   <div class="people">${plan.personen.map(p => `<button data-ich="${p.id}">${kreis(p.id, { stumm: true })}${esc(p.name)}</button>`).join('')}</div>
+   <form class="fld" id="neuF"><label for="neuName">${te('wer.neu')}</label><div class="row"><input class="in neu-name" id="neuName" placeholder="${te('wer.neu.name')}" maxlength="60"><button class="btn" id="neuBtn">${te('wer.eintragen')}</button></div></form>`, false, !!st.ich);
+  const setzen = async id => {
+    st.ich = id; merken();
+    const soll = ichPerson()?.sprache || plan.event.sprache;
+    if (soll !== sprache) await texteLaden(soll).catch(() => {});
+    dlg.close(); zeichnen();
+    geraetAbgleichen().catch(() => {});
+  };
+  dlg.querySelectorAll('[data-ich]').forEach(k => { k.onclick = () => setzen(+k.dataset.ich); });
+  $('#neuF').onsubmit = async ev => {
+    ev.preventDefault();
+    const name = $('#neuName').value.trim();
+    if (!name) return;
+    try {
+      const antwort = await api('POST', '/personen', { name });
+      await laden({ ganz: true });
+      await setzen(antwort.person.id);
+    } catch { /* Die Meldung steht schon da (z. B. Name vergeben). */ }
+  };
+}
+
+// ---- Start ---------------------------------------------------------------------------------------------------
+$('#vSpan').onclick = () => ansicht('zeitraum');
+$('#vDay').onclick = () => ansicht('tag');
+$('#fBtn').onclick = filter;
+$('#meBtn').onclick = einstellungen;
+$('#fab').onclick = () => bearbeiten(0, st.ansicht === 'tag' ? st.tag : kid(plan.event.tage.includes(heute()) ? heute() : plan.event.tage[0]));
+$('#active').onclick = e => { const k = e.target.closest('[data-aus]'); if (k) { st[k.dataset.aus] = false; merken(); zeichnen(); } };
+$('#strip').onclick = e => {
+  const k = e.target.closest('[data-tag]'), s = e.target.closest('[data-schritt]');
+  if (e.target.closest('[data-aelter]')) vergangeneZeigen(true);
+  else if (k) gehe(k.dataset.tag, true);
+  else if (s) schritt(+s.dataset.schritt);
+};
+for (const id of ['#board', '#pager']) {
+  $(id).addEventListener('click', aufKlick); $(id).addEventListener('keydown', aufTaste);
+  $(id).addEventListener('pointerdown', () => { gedrueckt = true; clearTimeout(sperre); sperre = setTimeout(losgelassen, 3000); });
+}
+// Erst nach dem Tipp (und seinem Klick) wird nachgeholt, was inzwischen zu zeichnen war. Bleibt das Loslassen aus
+// (Kontextmenü, Fenster verliert den Fokus, App im Hintergrund), löst ein Notausstieg die Sperre, spätestens nach 3 s.
+let sperre;
+function losgelassen() {
+  clearTimeout(sperre);
+  if (!gedrueckt) return;
+  setTimeout(() => { gedrueckt = false; if (zeichnenOffen && !zieht) { zeichnenOffen = false; zeichnen(); } }, 0);
+}
+for (const name of ['pointerup', 'pointercancel', 'dragend', 'contextmenu', 'blur']) addEventListener(name, losgelassen);
+document.addEventListener('visibilitychange', losgelassen);
+$('#zZurueck').onclick = () => blaettern(-1);
+$('#zWeiter').onclick = () => blaettern(1);
+$('#zHeute').onclick = () => heuteVorn(true);
+let rollt;
+$('#pager').addEventListener('scroll', () => {
+  clearTimeout(rollt);
+  rollt = setTimeout(() => {
+    const pg = $('#pager'), d = tage()[Math.round(pg.scrollLeft / pg.clientWidth)];
+    if (d !== undefined && st.ansicht === 'tag' && kid(d) !== st.tag) {
+      st.tag = kid(d); markieren();
+      document.querySelector(`#strip [data-tag="${st.tag}"]`)?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+    }
+  }, 120);
+});
+addEventListener('resize', () => {
+  if (!plan) return;
+  if (st.ansicht === 'tag') { const pg = $('#pager'); pg.scrollLeft = tage().findIndex(d => kid(d) === st.tag) * pg.clientWidth; }
+  titelMessen(); blaetternZeigen();
+});
+dlg.addEventListener('click', e => {
+  const seite = e.target.closest('[data-seite]');
+  if ((e.target === dlg && st.ich) || e.target.closest('[data-zu]')) dlg.close();
+  else if (e.target.closest('[data-menue]')) einstellungen();
+  else if (seite) SEITEN[seite.dataset.seite]();
+});
+
+// Ziehen: eine Karte der Zeitraum-Ansicht auf eine andere Spalte legen verschiebt den Eintrag dorthin.
+const brett = $('#board');
+const ohneRahmen = () => brett.querySelectorAll('.col.over').forEach(s => s.classList.remove('over'));
+function ziehenEnde() {
+  zieht = null;
+  ohneRahmen();
+  brett.querySelector('.card.zieht')?.classList.remove('zieht');
+  if (zeichnenOffen) { zeichnenOffen = false; zeichnen(); }
+}
+brett.addEventListener('dragstart', e => {
+  const k = e.target.closest?.('.card');
+  if (!k) return;
+  zieht = +k.dataset.id;
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', k.dataset.id);
+  k.classList.add('zieht');
+});
+brett.addEventListener('dragover', e => {
+  const s = e.target.closest?.('.col');
+  if (!zieht || !s) return;
+  e.preventDefault(); // erlaubt das Ablegen
+  e.dataTransfer.dropEffect = 'move';
+  if (!s.classList.contains('over')) { ohneRahmen(); s.classList.add('over'); }
+});
+brett.addEventListener('dragleave', e => { if (!e.relatedTarget || !brett.contains(e.relatedTarget)) ohneRahmen(); });
+brett.addEventListener('drop', e => {
+  const s = e.target.closest?.('.col'), id = zieht, ziel = s && vonKid(s.dataset.tag);
+  if (!id || !s) return;
+  e.preventDefault();
+  ziehenEnde();
+  if (eintrag(id) && eintrag(id).tag !== ziel) aendern('PATCH', '/eintraege/' + id, { tag: ziel }).catch(() => {});
+});
+brett.addEventListener('dragend', ziehenEnde);
+dlg.addEventListener('cancel', e => { if (!st.ich) e.preventDefault(); });
+dlg.addEventListener('close', () => { offen = null; if (plan && !st.ich) wer(); });
+
+const frisch = () => {
+  if (!plan || document.hidden) return;
+  if (Object.keys(vorgemerkt()).length) nachtragen(); else laden({ still: true }).catch(() => {});
+};
+setInterval(frisch, ABFRAGE_MS);
+addEventListener('online', frisch);
+navigator.serviceWorker?.register('/sw.js').catch(() => {}); // ohne ihn läuft die App wie bisher, nur nicht ohne Netz
+document.addEventListener('visibilitychange', frisch);
+addEventListener('focus', frisch);
+
+document.fonts?.addEventListener('loadingdone', () => { if (plan) titelMessen(); });
+
+const gestartet = () => {
+  if (!st.ich) wer(); else if (geradeAngelegt()) eventAngelegt();
+  if (Object.keys(vorgemerkt()).length) nachtragen();
+  geraetAbgleichen().catch(() => {});
+};
+laden({ ganz: true, still: true }).then(gestartet).catch(async f => {
+  if (f.status === 404) eventVergessen(); // das Event gibt es nicht mehr: auch nicht mehr unter „Event wechseln“
+  const vorrat = !f.status && gemerkterPlan();
+  if (vorrat) { // kein Netz: der zuletzt geladene Plan vom Gerät
+    plan = vorrat;
+    ueberlagern();
+    if (st.ich && !ichPerson()) st.ich = null;
+    await texteLaden(ichPerson()?.sprache || plan.event.sprache).catch(() => {});
+    zeichnen();
+    netzZeigen(true);
+    if (!st.ich) wer();
+    return;
+  }
+  // Unbekannter Link oder kein Netz: Die Meldung des Dienstes (in der Sprache des Geräts) steht statt des Plans da.
+  const h = $('#hinweis');
+  h.textContent = f.meldung || '';
+  h.hidden = !f.meldung;
+});
