@@ -2937,6 +2937,8 @@ async def test_pruefen_findet_neue_version_mit_einer_anfrage(versionen, helfer_d
     ausliefern("Lamm-Lampe")
     helfer_dienst.dateien = {"app.css": 0.5}  # das Laden dauert einen Augenblick, damit der Zwischenstand sicher zu sehen ist
     helfer_dienst.anfragen.clear()
+    # Erst mitschreiben, wenn die Versionszeile steht: Ihr Eintreffen ändert den Dialog und schriebe sonst den Ruhezustand mit.
+    await expect(seite.locator("#version")).to_have_text(re.compile(r"^Version \S"))
     await seite.evaluate(MITSCHREIBEN)
     await knopf.click()
     await expect(status).to_have_text(V_DA + "Lamm-Lampe", timeout=15000)
