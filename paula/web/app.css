@@ -375,14 +375,22 @@ details.verlauf[open] .pfeil{transform:rotate(90deg)}
 .vliste .avl{width:24px;height:24px}
 .vliste b{font-weight:600;color:var(--ink)}
 .vliste .was{display:block;color:var(--ink)}
-/* Neue Version (Issue #21): unten, auf dem Handy über dem Plus-Knopf */
-.neu{position:fixed;inset:auto 0 calc(20px + env(safe-area-inset-bottom,0px)) 0;margin:0 auto;width:fit-content;max-width:calc(100% - 32px);z-index:7;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px 10px;background:var(--surface);color:var(--ink);border-radius:16px;padding:10px 10px 10px 16px;font-size:0.9375rem;box-shadow:0 8px 24px -6px rgba(0,0,0,.4)}
+/* Neue Version (Issue #21): unten, auf dem Handy über dem Plus-Knopf. Mit Änderungsnotizen (Issue #24) eine Spalte,
+   die nie über die Kopfzeile wächst; nur die aufgeklappten Einzelheiten (#neuMehr) rollen. */
+.neu{position:fixed;inset:auto 0 calc(20px + env(safe-area-inset-bottom,0px)) 0;margin:0 auto;width:fit-content;max-width:min(calc(100% - 32px),26rem);max-height:calc(100dvh - 190px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));z-index:7;display:flex;flex-direction:column;gap:6px;background:var(--surface);color:var(--ink);border-radius:16px;padding:12px 12px 12px 16px;font-size:0.9375rem;box-shadow:0 8px 24px -6px rgba(0,0,0,.4)}
 .neu[hidden]{display:none}
-.neu span{flex:1 1 12em}
+.neu p,.neu ul{margin:0;color:var(--muted)}
+.neu ul{padding-left:1.2em}
+.neu .neu-kopf{color:var(--ink);font-weight:700}
+.neu ul+.neu-kopf{margin-top:8px}
+#neuMehr{overflow-y:auto;min-height:0}
+.neu-mehr{flex:none;align-self:flex-start;border:0;background:none;padding:0;min-height:44px;color:var(--accent);font-weight:600}
+.neu-zeile{flex:none;display:flex;justify-content:flex-end;gap:10px}
 .neu .btn{padding:8px 14px;min-height:44px}
 @media (max-width:639px){ .neu{bottom:calc(88px + env(safe-area-inset-bottom,0px))} }
 
 /* Einstellungen: Statuszeile und Knopf unter der Versionszeile (Issue #25) */
 .version-block{text-align:center}
 .version-block .hint{font-size:.8125rem;margin:4px 0 8px;min-height:1.2em}
+.version-block ul{display:inline-block;margin:0 0 8px;padding-left:1.2em;text-align:left;font-size:.8125rem;color:var(--muted)}
 .version-block .btn{padding:8px 14px;min-height:44px}
