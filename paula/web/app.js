@@ -938,8 +938,8 @@ async function erinnerungen(zustand) {
 
 /** „App installieren“: ein Knopf, wo der Browser einen anbietet; sonst der Weg dorthin in Worten. */
 let einbau = null;
-addEventListener('beforeinstallprompt', e => { e.preventDefault(); einbau = e; });
-addEventListener('appinstalled', () => { einbau = null; });
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); einbau = e; neueVersionZeigen(); });
+addEventListener('appinstalled', () => { einbau = null; neueVersionZeigen(); });
 function installieren() {
   offen = { art: 'installieren' };
   const kopf = text => `<div class="symbol"><img src="/app/symbol.svg" alt=""><p>${te(text)}</p></div>`;
@@ -1288,6 +1288,7 @@ dlg.addEventListener('close', () => { offen = null; if (plan && !st.ich) wer(); 
 // Eine neue Version wartet im Hintergrund, bis man auf „Aktualisieren“ tippt (sw.js). Der Hinweis erscheint nur, wenn
 // nichts Ungespeichertes offen ist: kein Dialog, kein angefangenes Schnellfeld. Er kommt wieder, sobald das zu ist.
 let helfer = null, gewollt = false, spaeter = '';
+let helferFest = !navigator.serviceWorker; // die Anmeldung ist durch (oder gescheitert): es steht fest, ob eine Version wartet
 const wartet = () => (helfer?.waiting && navigator.serviceWorker.controller ? helfer.waiting : null);
 const eingabeOffen = () => dlg.open || [...document.querySelectorAll('.quick')].some(f => f.value.trim());
 const helferFragen = (w, typ) => new Promise(fertig => {
@@ -1328,9 +1329,39 @@ let neuAuf = false; // die Einzelheiten sind aufgeklappt; gilt, solange der Hinw
 const mehrKnopf = Object.assign(el('button', '', 'neu-mehr'), { id: 'neuMehrKnopf', type: 'button' });
 mehrKnopf.setAttribute('aria-controls', 'neuMehr');
 mehrKnopf.onclick = () => { neuAuf = !neuAuf; neueVersionZeigen(); };
+// Hinweis auf das Ablegen als App (`#tipp`, Issue #26): einmal je Gerät, nur wo es ein Angebot gibt (iPhone/iPad in Safari oder
+// ein gemerktes `beforeinstallprompt` auf einem Gerät mit Berührung), und nie zugleich mit dem Versions-Hinweis.
+// Er wartet deshalb beim Laden, bis der Helfer angemeldet ist (`helferFest`): Eine schon wartende Version geht vor.
+const TIPP_MERKER = 'paula.installhinweis'; // gilt fürs Gerät, nicht je Event
+let tippErledigt = false; // getippt; hält bis zum Neuladen, auch wenn sich der Merker nicht schreiben lässt
+const tippGemerkt = () => { try { return localStorage.getItem(TIPP_MERKER) === '1'; } catch { return false; } };
+const tippMerken = () => { tippErledigt = true; try { localStorage.setItem(TIPP_MERKER, '1'); } catch { /* privater Modus */ } };
+const istSafari = () => /Safari/.test(navigator.userAgent) && !/CriOS|FxiOS|EdgiOS|OPiOS/.test(navigator.userAgent);
+function tippFaellig() {
+  if (!helferFest || !plan || !sprache || !st.ich || !ichPerson() || alsApp || tippErledigt || tippGemerkt()) return false;
+  const angebot = einbau ? matchMedia('(pointer: coarse)').matches : istApple() && istSafari();
+  if (!angebot || eingabeOffen() || !$('#neu').hidden) return false;
+  const w = wartet();
+  return !w || w.notizen !== undefined; // erst wenn feststeht, was der Versions-Hinweis zeigt: kein Aufblitzen davor
+}
+/** Blendet den Hinweis ein oder aus; gerufen nur am Ende von `neueVersionZeigen()` und `neuVerbergen()`. */
+function tippZeigen() {
+  const da = tippFaellig();
+  if (da) { // der Inhalt steht vor dem Einblenden, damit role="status" ihn vorliest
+    $('#tippTitel').textContent = t('installhinweis.titel');
+    $('#tippText').textContent = t(einbau ? 'installhinweis.android' : 'installhinweis.iphone');
+    $('#tippSpaeter').textContent = t('installhinweis.spaeter');
+    $('#tippInstallieren').textContent = t('installhinweis.installieren');
+    $('#tippVerstanden').textContent = t('installhinweis.verstanden');
+    $('#tippSpaeter').hidden = $('#tippInstallieren').hidden = !einbau;
+    $('#tippVerstanden').hidden = !!einbau;
+  }
+  $('#tipp').hidden = !da;
+}
 function neuVerbergen() {
   $('#neu').hidden = true;
   neuAuf = false;
+  tippZeigen();
 }
 async function neueVersionZeigen() {
   const w = wartet();
@@ -1355,6 +1386,7 @@ async function neueVersionZeigen() {
   $('#neuSpaeter').textContent = t('neu.spaeter');
   $('#neuLaden').textContent = t('neu.laden');
   $('#neu').hidden = false;
+  tippZeigen();
 }
 
 // Nachsehen lassen und „Aktualisieren“ unter der Versionszeile der Einstellungen (Issue #25). Eine wartende Version
@@ -1423,6 +1455,7 @@ function helferAnmelden() {
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (gewollt && !neuGeladen) { neuGeladen = true; location.reload(); } });
   navigator.serviceWorker.register('/sw.js').then(reg => {
     helfer = reg;
+    helferFest = true;
     neueVersionZeigen();
     versionBlock(); // die Einstellungen können schon offen sein
     reg.addEventListener('updatefound', () => {
@@ -1440,9 +1473,17 @@ function helferAnmelden() {
     document.addEventListener('visibilitychange', nachsehen);
     addEventListener('pageshow', nachsehen);
     setInterval(nachsehen, 30 * 60e3);
-  }).catch(() => {});
+  }).catch(() => { helferFest = true; neueVersionZeigen(); });
 }
 $('#neuLaden').onclick = uebernehmen;
+$('#tippVerstanden').onclick = $('#tippSpaeter').onclick = () => { tippMerken(); tippZeigen(); };
+$('#tippInstallieren').onclick = async () => {
+  const e = einbau;
+  einbau = null; // erst leeren und merken, dann fragen: prompt() läuft genau einmal, der Hinweis ist sofort weg
+  tippMerken();
+  tippZeigen();
+  try { await e?.prompt(); } catch { /* der Browser lehnt ab: der Merker bleibt */ }
+};
 $('#neuSpaeter').onclick = async () => { spaeter = (await versionVon(wartet()).catch(() => '')) || '-'; neuVerbergen(); };
 dlg.addEventListener('close', () => neueVersionZeigen());
 document.addEventListener('input', e => { if (e.target.closest?.('.quick')) neueVersionZeigen(); });

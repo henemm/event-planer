@@ -94,7 +94,7 @@ Dabei:
 - Kalender-Abo je Person
 - **Erinnerungen** auf dem Handy, wenn ein eigener Eintrag bald ansteht oder eine Frist näherrückt. Paula erinnert selbst, mit festen Zeiten und ohne Einstellung (Entscheidung des Product Owners vom 5.12.2026): mit Uhrzeit 30 Minuten vorher; ohne Uhrzeit und bei Fristen am Morgen des Tages um 8. Jedes Gerät schaltet die Mitteilungen einmal ein
 - **Ohne Netz nutzbar:** letzter Stand bleibt sichtbar, Haken werden nachgetragen, sobald wieder Netz da ist
-- Web-App zum Installieren auf dem Startbildschirm (Progressive Web App)
+- Web-App zum Installieren auf dem Startbildschirm (Progressive Web App); wer seinen Namen gewählt hat, bekommt auf dem Handy einmal je Gerät einen kleinen Hinweis dazu (Entscheidung des Product Owners vom 6.12.2026)
 - Deutsch und Englisch, je Person wählbar
 
 Bewusst nicht in der ersten Version:

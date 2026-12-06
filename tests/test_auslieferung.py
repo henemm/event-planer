@@ -738,3 +738,100 @@ def test_wortlaut_der_aenderungsnotizen():
     # Der Helfer nennt weiter sein Versionswort und zusätzlich seine Kennung.
     helfer = (WEB / "sw.js").read_text(encoding="utf-8")
     assert "e.data?.typ === 'version'" in helfer and "postMessage(VERSION)" in helfer
+
+
+# ---- Hinweis „Paula plant als App“ (Issue #26) ------------------------------------------------------------------------
+
+# Freigegebener Wortlaut (Entwurf A, Issue #26): Schlüssel -> (Deutsch, Englisch).
+TEXTE_INSTALLHINWEIS = {
+    "app.installhinweis.titel": ("Paula plant als App", "Paula plant as an app"),
+    "app.installhinweis.iphone": (
+        "Unten auf „Teilen“ tippen, dann „Zum Home-Bildschirm“ wählen. Die Schritte stehen auch in den Einstellungen.",
+        "Tap “Share” at the bottom, then choose “Add to Home Screen”. The steps are also in the settings."),
+    "app.installhinweis.android": ("Paula plant liegt dann auf dem Startbildschirm und öffnet sich ohne Adresszeile.",
+                                   "Paula plant then sits on the home screen and opens without an address bar."),
+    "app.installhinweis.verstanden": ("Verstanden", "Got it"),
+    "app.installhinweis.spaeter": ("Später", "Later"),
+    "app.installhinweis.installieren": ("Installieren", "Install"),
+}
+TEXTE_APP_INSTALLIEREN = {  # die Seite „App installieren“ der Einstellungen, unverändert und vom Hinweis nicht mitbenutzt
+    "app.installieren": ("App installieren", "Install app"),
+    "app.installieren.klein": ("Paula plant auf den Startbildschirm legen", "Put Paula plant on the home screen"),
+    "app.installieren.text": ("Paula plant liegt dann wie eine App auf dem Startbildschirm und öffnet sich ohne Adresszeile.",
+                              "Paula plant then sits on the home screen like an app and opens without an address bar."),
+    "app.installieren.jetzt": ("Jetzt installieren", "Install now"),
+    "app.installieren.iphone.text": ("Paula plant liegt dann wie eine App auf dem Home-Bildschirm.",
+                                     "Paula plant then sits on the Home Screen like an app."),
+    "app.installieren.iphone.1": ("In Safari unten auf „Teilen“ tippen.", "In Safari, tap “Share” at the bottom."),
+    "app.installieren.iphone.2": ("„Zum Home-Bildschirm“ wählen.", "Choose “Add to Home Screen”."),
+    "app.installieren.iphone.3": ("Die App dort öffnen und einmal den eigenen Namen wählen.",
+                                  "Open the app there and pick your name once."),
+    "app.installieren.sonst": ("Im Menü des Browsers gibt es dafür „App installieren“ oder „Zum Startbildschirm hinzufügen“.",
+                               "The browser menu offers “Install app” or “Add to home screen” for this."),
+}
+ZWEITE_NOTIZ = {
+    "app.notiz.2.satz": ("Paula plant sagt dir jetzt einmal, wie du die App auf den Startbildschirm legst.",
+                         "Paula plant now tells you once how to put the app on your home screen."),
+    "app.notiz.2.punkt.1": ("Der Hinweis kommt nur einmal auf diesem Gerät und nicht, wenn Paula plant schon als App geöffnet ist.",
+                            "The tip comes only once on this device, and not when Paula plant is already open as an app."),
+    "app.notiz.2.punkt.2": ("Die Schritte findest du jederzeit in den Einstellungen unter „App installieren“.",
+                            "You can always find the steps in the settings under “Install app”."),
+}
+STAND_ERSTE_NOTIZ = "5715b2adad57b6f8"  # der Stand der App, mit dem Notiz 1 ausgeliefert wurde (#24)
+
+
+def test_wortlaut_des_installieren_hinweises():
+    # AC-01: GIVEN beide Kataloge / WHEN die Texte gelesen werden / THEN haben sie dieselben Schlüssel, die sechs
+    # Schlüssel `app.installhinweis.…` haben den freigegebenen Wortlaut, die Texte der Seite „App installieren“
+    # (`app.installieren.…`) sind unverändert, und kein neuer sichtbarer Text steht im Code.
+    de, en = texte.KATALOGE["de"], texte.KATALOGE["en"]
+    assert set(de) == set(en)
+    for schluessel, (deutsch, englisch) in {**TEXTE_INSTALLHINWEIS, **TEXTE_APP_INSTALLIEREN}.items():
+        assert de.get(schluessel) == deutsch, schluessel
+        assert en.get(schluessel) == englisch, schluessel
+    assert sorted(s for s in de if s.startswith("app.installhinweis.")) == sorted(TEXTE_INSTALLHINWEIS)
+    assert sorted(s for s in de if s == "app.installieren" or s.startswith("app.installieren.")) == sorted(TEXTE_APP_INSTALLIEREN)
+    for deutsch, englisch in TEXTE_INSTALLHINWEIS.values():
+        assert not OHNE_UMLAUT.search(deutsch), deutsch
+        assert "{" not in deutsch + englisch and "\n" not in deutsch + englisch
+    # Die Web-App bekommt die Texte ausgeliefert und holt sie aus dem Katalog; im Code, im Gerüst und in der
+    # Gestaltung steht kein Wortlaut.
+    for sprache in ("de", "en"):
+        for schluessel in TEXTE_INSTALLHINWEIS:
+            assert schluessel in texte.fuer_app(sprache), (sprache, schluessel)
+    assert "installhinweis." in (WEB / "app.js").read_text(encoding="utf-8")
+    for datei in ("app.js", "index.html", "sw.js", "app.css"):
+        inhalt = (WEB / datei).read_text(encoding="utf-8")
+        for schluessel in ("app.installhinweis.titel", "app.installhinweis.iphone", "app.installhinweis.android"):
+            for wortlaut in TEXTE_INSTALLHINWEIS[schluessel]:  # die Knopftexte sind zu kurz für eine Suche im Code
+                assert wortlaut not in inhalt, (datei, wortlaut)
+    # Der Hinweis steht im Gerüst der Seite, ohne sichtbaren Text und ohne style="…".
+    geruest = (WEB / "index.html").read_text(encoding="utf-8")
+    assert re.search(r'<div class="neu" id="tipp" role="status" hidden>', geruest)
+    assert "style=" not in geruest
+
+
+def test_wortlaut_der_notiz_zum_installieren_hinweis():
+    # AC-02: GIVEN die Kataloge und tests/notizen_stand.json / WHEN sie geprüft werden / THEN hat Notiz 2 in beiden
+    # Sprachen den freigegebenen Wortlaut (ein Satz, zwei Punkte, einzeilig, ohne { und }), die Notiznummern laufen
+    # lückenlos ab 1, und der Stand von Notiz 1 steht unverändert mit dem Wert 1 vor dem Stand dieser Auslieferung
+    # mit dem Wert 2. (Dass der letzte Schlüssel der Stand der App ist, prüft test_jede_app_version_hat_eine_notiz.)
+    de, en = texte.KATALOGE["de"], texte.KATALOGE["en"]
+    for schluessel, (deutsch, englisch) in ZWEITE_NOTIZ.items():
+        assert de.get(schluessel) == deutsch, schluessel
+        assert en.get(schluessel) == englisch, schluessel
+        for wortlaut in (deutsch, englisch):
+            assert "{" not in wortlaut and "}" not in wortlaut and "\n" not in wortlaut, schluessel
+    for katalog in (de, en):
+        assert sorted(s for s in katalog if s.startswith("app.notiz.2.")) == sorted(ZWEITE_NOTIZ)
+        nummern = sorted({int(m.group(1)) for m in (re.match(r"app\.notiz\.(\d+)\.", s) for s in katalog) if m})
+        assert nummern[:2] == [1, 2] and nummern == list(range(1, len(nummern) + 1)), nummern
+    for schluessel in ERSTE_NOTIZ:  # Notiz 1 bleibt, wie sie ausgeliefert wurde
+        assert (de.get(schluessel), en.get(schluessel)) == ERSTE_NOTIZ[schluessel], schluessel
+    for sprache in ("de", "en"):
+        assert "app.notiz.2.satz" in texte.fuer_app(sprache), sprache
+    # Der neue Stand ist angehängt, nicht an die Stelle des Standes von Notiz 1 gesetzt.
+    eintraege = json.loads((Path(__file__).parent / "notizen_stand.json").read_text(encoding="utf-8"))
+    staende = list(eintraege.items())
+    assert staende[0] == (STAND_ERSTE_NOTIZ, 1), staende
+    assert len(staende) >= 2 and staende[1][1] == 2 and staende[1][0] != STAND_ERSTE_NOTIZ, staende
