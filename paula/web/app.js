@@ -131,6 +131,8 @@ let offen = null; // geöffneter Dialog: {art: 'lesen'|'bearbeiten'|'filter'|'we
 let zieht = null; // Nummer der Karte, die gerade gezogen wird
 let zeichnenOffen = false; // während des Ziehens eingetroffene Änderungen werden danach gezeichnet
 let ersteZeichnung = true;
+let gedrueckt = false; // ein Finger oder die Maustaste liegt gerade auf dem Plan
+let mindestStand = 0; // Stand nach der letzten eigenen Änderung; ältere Antworten des Dienstes gelten nicht mehr
 
 // ---- Texte und Formate ---------------------------------------------------------------------------------------
 const fuellen = (text, angaben = {}) => text.replace(/\{(\w+)\}/g, (_, n) => angaben[n] ?? '');
@@ -204,6 +206,7 @@ async function api(methode, pfad = '', daten, still = false) {
     if (!still) melden(inhalt.meldung || t('fehler.netz'));
     throw Object.assign(new Error(inhalt.fehler || 'fehler'), { status: antwort.status, meldung: inhalt.meldung });
   }
+  if (methode !== 'GET' && Number.isInteger(inhalt.stand)) mindestStand = Math.max(mindestStand, inhalt.stand);
   return inhalt;
 }
 
@@ -211,6 +214,8 @@ async function api(methode, pfad = '', daten, still = false) {
 async function laden({ ganz = false, still = false } = {}) {
   const neu = await api('GET', plan && !ganz ? '?seit=' + plan.stand : '', undefined, still);
   if (!neu) return false;
+  // Eine Antwort, die vor der letzten eigenen Änderung losgeschickt wurde, würde sie kurz zurücknehmen.
+  if (plan && neu.stand < Math.max(mindestStand, plan.stand)) return false;
   plan = neu;
   planMerken();
   ueberlagern();
@@ -287,13 +292,14 @@ function karte(e, breit) {
     .map(f => `<span>${esc(f.bezeichnung)} ${esc(e.zusatz[f.id])}</span>`).join('');
   const fuss = wer + (e.unterpunkte.length ? `<span class="cnt">${svg(KASTEN)}${fertig}/${e.unterpunkte.length}</span>` : '') + zusatz;
   const zeit = e.tag === null
-    ? (e.frist ? `<div class="tm${zuSpaet(e) ? ' late' : ' soft'}">${te('frist.bis', { datum: dZahl(e.frist) })}</div>` : '')
-    : (!breit && fest(e) ? `<div class="tm">${e.zeit.beginn} · ${esc(dauer(e.zeit.dauer))}</div>` : '');
-  return `<div class="card${e.erledigt ? ' done' : ''}" data-id="${e.id}"${breit || schmal() ? '' : ' draggable="true"'} tabindex="0" role="button" aria-label="${te('karte.oeffnen', { titel: e.titel })}">
-    <button class="chk" aria-pressed="${e.erledigt}" aria-label="${te('erledigt')}">${HAKEN}</button>
-    <div class="cb">${e.erledigt ? '' : zeit}<div class="ct"><span class="em">${esc(emoji(e))}</span> ${esc(e.titel)}</div>
-      ${e.erledigt ? '' : `${breit && e.ort ? `<div class="cd">${esc(e.ort)}</div>` : ''}${breit && e.notiz ? `<div class="cd">${esc(e.notiz)}</div>` : ''}${fuss ? `<div class="cf">${fuss}</div>` : ''}`}
-    </div></div>`;
+    ? (e.frist ? `<span class="tm${zuSpaet(e) ? ' late' : ' soft'}">${te('frist.bis', { datum: dZahl(e.frist) })}</span>` : '')
+    : (!breit && fest(e) ? `<span class="tm">${e.zeit.beginn} · ${esc(dauer(e.zeit.dauer))}</span>` : '');
+  // Haken und Inhalt sind zwei Knöpfe nebeneinander; der Inhalt heißt für Screenreader so, wie er dasteht.
+  return `<div class="card${e.erledigt ? ' done' : ''}" data-id="${e.id}"${breit || schmal() ? '' : ' draggable="true"'}>
+    <button class="chk" type="button" aria-pressed="${e.erledigt}" aria-label="${te('erledigt.titel', { titel: e.titel })}">${HAKEN}</button>
+    <button class="cb" type="button">${e.erledigt ? '' : zeit}<span class="ct"><span class="em">${esc(emoji(e))}</span> ${esc(e.titel)}</span>
+      ${e.erledigt ? '' : `${breit && e.ort ? `<span class="cd">${esc(e.ort)}</span>` : ''}${breit && e.notiz ? `<span class="cd">${esc(e.notiz)}</span>` : ''}${fuss ? `<span class="cf">${fuss}</span>` : ''}`}
+    </button></div>`;
 }
 
 function inhalt(tag, breit) {
@@ -320,7 +326,8 @@ function zeitraumText(a = plan.event.erster_tag, b = plan.event.letzter_tag) {
 
 function zeichnen() {
   if (!plan) return;
-  if (zieht) { zeichnenOffen = true; return; } // Neuzeichnen würde das Ziehen abbrechen
+  // Neuzeichnen würde das Ziehen abbrechen; und ein Tipp, unter dem die Karte ausgetauscht wird, ginge verloren.
+  if (zieht || gedrueckt) { zeichnenOffen = true; return; }
   const app = $('#app'), b = $('#board'), pg = $('#pager'), jetzt = heute();
   // Angefangene Schnelleingaben überstehen das Neuzeichnen.
   const tippt = document.activeElement?.closest?.('.quick');
@@ -350,9 +357,9 @@ function zeichnen() {
     + (st.ohneErledigtes ? `<button data-aus="ohneErledigtes">${te('filter.erledigtes.an')} ✕</button>` : '');
 
   const zeigen = `aria-label="${te('vergangene.zeigen')}"`;
-  $('#strip').innerHTML = `<button class="arr" data-schritt="-1" aria-label="${te('tag.zurueck')}">‹</button><div class="days">${streifen ? `<button class="older" data-aelter ${zeigen}>‹</button>` : ''}${ds.map(d => `<button data-tag="${kid(d)}" aria-pressed="${kid(d) === st.tag}" class="${d === jetzt ? 'today' : ''}"${d ? ` aria-label="${esc(dLang(d))}"` : ''}>${d === null
-    ? `<span class="wd">${te('bald.kurz1')}</span><span class="vr">${te('bald.kurz2')}</span>`
-    : `<span class="wd">${esc(tagAngaben(d).wt)}</span><span class="dn">${datum(d).getDate()}</span>`}${plan.eintraege.some(e => e.tag === d && !e.erledigt && e.zustaendig.includes(st.ich)) ? `<i class="pip" title="${te('tag.meins')}"></i>` : ''}</button>`).join('')}</div><button class="arr" data-schritt="1" aria-label="${te('tag.weiter')}">›</button>`;
+  $('#strip').innerHTML = `<button class="arr" data-schritt="-1" aria-label="${te('tag.zurueck')}">‹</button><div class="days">${streifen ? `<button class="older" data-aelter ${zeigen}>‹</button>` : ''}${ds.map(d => `<button data-tag="${kid(d)}" aria-pressed="${kid(d) === st.tag}" class="${d === jetzt ? 'today' : ''}"${d ? ` title="${esc(dLang(d))}"` : ''}>${d === null
+    ? `<span class="wd">${te('bald.kurz1')}</span> <span class="vr">${te('bald.kurz2')}</span>`
+    : `<span class="wd">${esc(tagAngaben(d).wt)}</span> <span class="dn">${datum(d).getDate()}</span>`}${plan.eintraege.some(e => e.tag === d && !e.erledigt && e.zustaendig.includes(st.ich)) ? `<i class="pip" title="${te('tag.meins')}"></i>` : ''}</button>`).join('')}</div><button class="arr" data-schritt="1" aria-label="${te('tag.weiter')}">›</button>`;
 
   const links = b.scrollLeft;
   b.classList.toggle('has-stub', streifen);
@@ -419,9 +426,7 @@ async function schnellAnlegen(feld) {
 function aufTaste(e) {
   const q = e.target.closest('.quick');
   if (q) { if (e.key === 'Enter') schnellAnlegen(q); return; }
-  const k = e.target.closest('.card');
-  if (k && (e.key === 'Enter' || e.key === ' ') && !e.target.closest('.chk')) { e.preventDefault(); lesen(+k.dataset.id); }
-  else if (e.key === 'ArrowRight') schritt(1);
+  if (e.key === 'ArrowRight') schritt(1);
   else if (e.key === 'ArrowLeft') schritt(-1);
 }
 function aufKlick(e) {
@@ -495,8 +500,8 @@ function bearbeiten(id, tagNeu) {
     <div class="emgrid" id="emgrid" hidden><button type="button" class="none" data-em="">${te('emoji.keins')}</button>${EMOJIS.map(m => `<button type="button" data-em="${m}">${m}</button>`).join('')}</div></div>
    <div class="fld"><span class="lb">${te('feld.art')}</span><div class="opts">${plan.arten.map(a => `<label class="opt"><input type="radio" name="art" value="${a.id}"${e.art === a.id ? ' checked' : ''}><span>${esc(a.emoji)} ${esc(a.bezeichnung)}</span></label>`).join('')}</div></div>
    <div class="row">
-    <div class="fld"><label for="e-tag">${te('feld.tag')}</label><select class="in" id="e-tag">${alleTage().map(d => `<option value="${kid(d)}"${d === e.tag ? ' selected' : ''}>${d === null ? te('bald.wahl') : esc(`${tagAngaben(d).wochentag}, ${dZahl(d)}`)}</option>`).join('')}</select></div>
-    <div class="fld" id="fristF"><label for="e-frist">${te('feld.frist')} <i>· ${te('freiwillig')}</i></label><input class="in" type="date" id="e-frist" value="${e.frist ?? ''}" max="${plan.event.letzter_tag}"></div>
+    <div class="fld breit"><label for="e-tag">${te('feld.tag')}</label><select class="in" id="e-tag">${alleTage().map(d => `<option value="${kid(d)}"${d === e.tag ? ' selected' : ''}>${d === null ? te('bald.wahl') : esc(`${tagAngaben(d).wochentag}, ${dZahl(d)}`)}</option>`).join('')}</select></div>
+    <div class="fld" id="fristF"><label for="e-frist">${te('feld.frist')} <i>· ${te('freiwillig')}</i></label><div class="mit-x"><input class="in" type="date" id="e-frist" value="${e.frist ?? ''}" max="${plan.event.letzter_tag}"><button type="button" class="weg" id="e-frist-x" aria-label="${te('frist.leeren')}">×</button></div></div>
    </div>
    <div class="fld" id="zeitF"><span class="lb">${te('feld.zeit')}</span>
     <div class="opts"><label class="opt"><input type="radio" name="za" id="e-za-t" value="t"${uhr ? '' : ' checked'}><span>${te('zeit.tageszeit')}</span></label><label class="opt"><input type="radio" name="za" id="e-za-u" value="u"${uhr ? ' checked' : ''}><span>${te('zeit.uhrzeit')}</span></label></div>
@@ -532,6 +537,17 @@ function bearbeiten(id, tagNeu) {
     $('#fristF').hidden = !bald; $('#zeitF').hidden = bald; $('#zeitU').hidden = !u; $('#zeitT').hidden = u;
   };
   passend();
+  // iOS trägt beim Antippen eines leeren Datumsfelds sofort heute ein und graut spätere Tage nicht aus:
+  // deshalb ein Knopf zum Leeren, und ein zu spätes Datum rückt auf den letzten Tag des Events.
+  const fristX = () => { $('#e-frist-x').hidden = !$('#e-frist').value; };
+  fristX();
+  $('#e-frist-x').onclick = () => { $('#e-frist').value = ''; fristX(); };
+  $('#e-frist').oninput = fristX;
+  $('#e-frist').onchange = () => {
+    const f = $('#e-frist'), letzter = plan.event.letzter_tag;
+    if (f.value > letzter) { f.value = letzter; melden(t('frist.hoechstens', { datum: dLang(letzter) })); }
+    fristX();
+  };
   $('#e-tag').onchange = passend; $('#e-za-u').onchange = passend; $('#e-za-t').onchange = passend;
   $('#e-alle').onchange = ev => { if (ev.target.checked) dlg.querySelectorAll('[name=wer]').forEach(c => { c.checked = false; }); };
   dlg.querySelectorAll('[name=wer]').forEach(c => { c.onchange = () => { $('#e-alle').checked = false; }; });
@@ -958,7 +974,16 @@ $('#strip').onclick = e => {
   else if (k) gehe(k.dataset.tag, true);
   else if (s) schritt(+s.dataset.schritt);
 };
-for (const id of ['#board', '#pager']) { $(id).addEventListener('click', aufKlick); $(id).addEventListener('keydown', aufTaste); }
+for (const id of ['#board', '#pager']) {
+  $(id).addEventListener('click', aufKlick); $(id).addEventListener('keydown', aufTaste);
+  $(id).addEventListener('pointerdown', () => { gedrueckt = true; });
+}
+// Erst nach dem Tipp (und seinem Klick) wird nachgeholt, was inzwischen zu zeichnen war.
+const losgelassen = () => {
+  if (!gedrueckt) return;
+  setTimeout(() => { gedrueckt = false; if (zeichnenOffen && !zieht) { zeichnenOffen = false; zeichnen(); } }, 0);
+};
+for (const name of ['pointerup', 'pointercancel', 'dragend']) addEventListener(name, losgelassen);
 let rollt;
 $('#pager').addEventListener('scroll', () => {
   clearTimeout(rollt);

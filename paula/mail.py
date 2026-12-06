@@ -72,6 +72,8 @@ def senden(einstellungen: Einstellungen, an: str, betreff: str, text: str) -> No
     nachricht = EmailMessage()
     nachricht["From"] = formataddr((texte.text(texte.VORGABE, "app.name"), einstellungen.absender))
     nachricht["To"] = an
+    if einstellungen.antwort_an:
+        nachricht["Reply-To"] = einstellungen.antwort_an
     nachricht["Subject"] = betreff
     nachricht["Date"] = formatdate(localtime=True)
     nachricht["Message-ID"] = make_msgid(domain=einstellungen.absender.rpartition("@")[2] or None)

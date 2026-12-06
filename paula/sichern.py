@@ -5,6 +5,8 @@ geprüft mit `integrity_check`. Je Tag eine Datei `paula-<datum>.sqlite`; die ne
 """
 from __future__ import annotations
 
+import urllib.request
+
 import sqlite3
 from datetime import date
 from pathlib import Path
@@ -38,3 +40,16 @@ def sichern(quelle: str, ordner: str, heute: date | None = None, behalten: int =
     for alt in sorted(ziel_ordner.glob("paula-*.sqlite"))[:-behalten]:
         alt.unlink()
     return ziel
+
+
+def melden(adresse: str) -> None:
+    """Der Überwachung sagen, dass die Sicherung gelungen ist (PAULA_SICHERUNG_MELDEN); ohne Adresse geschieht nichts.
+
+    Nur der Erfolg wird gemeldet: Bleibt der Aufruf aus, schlägt die Überwachung Alarm.
+    """
+    if not adresse:
+        return
+    if not adresse.startswith("https://"):
+        raise SystemExit(texte.text(texte.VORGABE, "betrieb.melden_adresse"))
+    with urllib.request.urlopen(adresse, timeout=20) as antwort:
+        antwort.read()
