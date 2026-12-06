@@ -1,0 +1,28 @@
+........................................................................ [ 20%]
+........................................................................ [ 41%]
+..F..................................................................... [ 62%]
+........................................................................ [ 83%]
+.......................................................                  [100%]
+=================================== FAILURES ===================================
+________________ test_unterpunkte_und_haken_in_der_leseansicht _________________
+
+buehne = {'event': {'id': 1, 'schluessel': 'SXd16_F8jRdW9AS67UeUHw', 'titel': 'Weihnachtstage', 'erster_tag': '2026-12-23', ......personen': {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4}, 'heute': '2026-12-24', 'felder': {'kosten': 1, 'bringt': 2}, ...}
+
+    async def test_unterpunkte_und_haken_in_der_leseansicht(buehne):
+        seite = await buehne["oeffnen"](DESKTOP)
+        karte = spalte(seite, buehne["heute"]).locator(".card", has_text="Kartoffelsalat vorbereiten")
+        await karte.locator(".cb").press("Enter")  # Karten lassen sich mit der Tastatur öffnen (über ihren Knopf .cb, AC-12)
+        dialog = seite.locator("#dlg")
+        await expect(dialog.locator(".subs label")).to_have_text(["Kartoffeln kochen", "Brühe ansetzen", "Gurken schneiden", "Abschmecken"])
+        await dialog.get_by_label("Gurken schneiden").check()
+        await expect(karte.locator(".cnt")).to_have_text("3/4")
+>       assert [u["erledigt"] for u in eintrag(buehne, "Kartoffelsalat vorbereiten")["unterpunkte"]] == [True, True, True, False]
+E       assert [True, True, False, False] == [True, True, True, False]
+E         
+E         At index 2 diff: False != True
+E         Use -v to get more diff
+
+tests/test_oberflaeche.py:279: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_oberflaeche.py::test_unterpunkte_und_haken_in_der_leseansicht
+1 failed, 342 passed in 444.30s (0:07:24)
