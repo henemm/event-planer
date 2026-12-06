@@ -835,3 +835,46 @@ def test_wortlaut_der_notiz_zum_installieren_hinweis():
     staende = list(eintraege.items())
     assert staende[0] == (STAND_ERSTE_NOTIZ, 1), staende
     assert len(staende) >= 2 and staende[1][1] == 2 and staende[1][0] != STAND_ERSTE_NOTIZ, staende
+
+
+# ---- Haken ohne Netz robuster (Issue #28) ----------------------------------------------------------------------------
+
+# Wortlaut aus der Mini-Spec docs/specs/fast/haken-ohne-netz.md: Schlüssel -> (Deutsch, Englisch).
+DRITTE_NOTIZ = {
+    "app.notiz.3.satz": ("Als App abgelegt, bittet Paula dein Gerät jetzt, ihre Daten nicht wegzuräumen.",
+                         "When installed as an app, Paula now asks your device not to clear its data."),
+    "app.notiz.3.punkt.1": ("So bleiben dein Plan und vorgemerkte Haken auch ohne Netz erhalten.",
+                            "That keeps your plan and pending ticks safe while you are offline."),
+}
+STAND_ZWEITE_NOTIZ = "704385525365e45c"  # der Stand der App, mit dem Notiz 2 ausgeliefert wurde (#26)
+
+
+def test_wortlaut_der_notiz_zum_dauerhaften_speicher():
+    # GIVEN die Kataloge und tests/notizen_stand.json / WHEN sie geprüft werden / THEN hat Notiz 3 in beiden Sprachen
+    # den Wortlaut der Mini-Spec (ein Satz, ein Punkt, einzeilig, ohne { und }), die Notiznummern laufen lückenlos ab
+    # 1, Notiz 1 und 2 sind unverändert, und ihre Stände stehen vor dem Stand dieser Auslieferung mit dem Wert 3.
+    de, en = texte.KATALOGE["de"], texte.KATALOGE["en"]
+    for schluessel, (deutsch, englisch) in DRITTE_NOTIZ.items():
+        assert de.get(schluessel) == deutsch, schluessel
+        assert en.get(schluessel) == englisch, schluessel
+        assert not OHNE_UMLAUT.search(deutsch), deutsch
+        for wortlaut in (deutsch, englisch):
+            assert "{" not in wortlaut and "}" not in wortlaut and "\n" not in wortlaut, schluessel
+    for katalog in (de, en):
+        assert sorted(s for s in katalog if s.startswith("app.notiz.3.")) == sorted(DRITTE_NOTIZ)
+        nummern = sorted({int(m.group(1)) for m in (re.match(r"app\.notiz\.(\d+)\.", s) for s in katalog) if m})
+        assert nummern[:3] == [1, 2, 3] and nummern == list(range(1, len(nummern) + 1)), nummern
+    for schluessel, wortlaut in {**ERSTE_NOTIZ, **ZWEITE_NOTIZ}.items():  # bleiben, wie sie ausgeliefert wurden
+        assert (de.get(schluessel), en.get(schluessel)) == wortlaut, schluessel
+    for sprache in ("de", "en"):
+        assert "app.notiz.3.satz" in texte.fuer_app(sprache), sprache
+    # Die Notiz steht nur im Katalog, nicht im Code der App.
+    for datei in ("app.js", "index.html", "sw.js"):
+        inhalt = (WEB / datei).read_text(encoding="utf-8")
+        for wortlaut in DRITTE_NOTIZ["app.notiz.3.satz"]:
+            assert wortlaut not in inhalt, (datei, wortlaut)
+    # Der neue Stand ist angehängt; die Stände von Notiz 1 und 2 bleiben davor stehen.
+    eintraege = json.loads((Path(__file__).parent / "notizen_stand.json").read_text(encoding="utf-8"))
+    staende = list(eintraege.items())
+    assert staende[:2] == [(STAND_ERSTE_NOTIZ, 1), (STAND_ZWEITE_NOTIZ, 2)], staende
+    assert len(staende) >= 3 and staende[2][1] == 3 and staende[2][0] not in (STAND_ERSTE_NOTIZ, STAND_ZWEITE_NOTIZ), staende

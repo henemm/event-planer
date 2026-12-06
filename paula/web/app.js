@@ -65,6 +65,9 @@ try {
 // trägt sie dann beim Dienst nach; gelingt das nicht, bleiben sie vorgemerkt, bis das Netz zurück ist.
 const MERK_PLAN = 'paula.plan.' + SCHLUESSEL, MERK_OFFEN = 'paula.offen.' + SCHLUESSEL;
 let ohneNetz = false;
+// Die abgelegte App bittet den Browser einmal je Start, ihre Daten nicht zu verdrängen; Antwort und Fehler sind egal.
+// Im Browser-Tab nicht: Firefox fragt dort mit einem Dialog nach.
+try { if (alsApp) navigator.storage?.persist?.()?.catch?.(() => {}); } catch { /* der Browser will nicht: wie bisher */ }
 function planMerken() {
   try { localStorage.setItem(MERK_PLAN, JSON.stringify(plan)); } catch { /* voller Speicher: dann ohne Vorrat */ }
 }

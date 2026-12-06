@@ -167,6 +167,8 @@ TEXTE = {
     "app.notiz.2.satz": "Paula plant sagt dir jetzt einmal, wie du die App auf den Startbildschirm legst.",
     "app.notiz.2.punkt.1": "Der Hinweis kommt nur einmal auf diesem Gerät und nicht, wenn Paula plant schon als App geöffnet ist.",
     "app.notiz.2.punkt.2": "Die Schritte findest du jederzeit in den Einstellungen unter „App installieren“.",
+    "app.notiz.3.satz": "Als App abgelegt, bittet Paula dein Gerät jetzt, ihre Daten nicht wegzuräumen.",
+    "app.notiz.3.punkt.1": "So bleiben dein Plan und vorgemerkte Haken auch ohne Netz erhalten.",
     "app.installhinweis.titel": "Paula plant als App",
     "app.installhinweis.iphone": "Unten auf „Teilen“ tippen, dann „Zum Home-Bildschirm“ wählen. Die Schritte stehen auch in den Einstellungen.",
     "app.installhinweis.android": "Paula plant liegt dann auf dem Startbildschirm und öffnet sich ohne Adresszeile.",
