@@ -5,6 +5,7 @@ Konnektor rufen dieselben Methoden auf („zwei gleichwertige Türen“).
 """
 from __future__ import annotations
 
+import json
 import re
 import secrets
 import sqlite3
@@ -86,7 +87,23 @@ SCHEMA = (
         geraet_id INTEGER NOT NULL REFERENCES geraete(id) ON DELETE CASCADE,
         marke TEXT NOT NULL, am TEXT NOT NULL, PRIMARY KEY (geraet_id, marke));
     """,
+    # Stufe 5 (Personen-Kreise und Änderungsverlauf): feste Farbe (0 bis 7) und freiwilliges Emoji je Person; bisherige
+    # Personen bekommen ihre Farbe nach der Reihenfolge ihrer Anlage im Event. Dazu je Eintrag, wer ihn wann und über
+    # welchen Weg (App oder Claude) wie geändert hat; der Name steht als Text dabei, damit er die Person überdauert.
+    """
+    ALTER TABLE personen ADD COLUMN farbe INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE personen ADD COLUMN emoji TEXT NOT NULL DEFAULT '';
+    UPDATE personen SET farbe = (SELECT COUNT(*) FROM personen q WHERE q.event_id = personen.event_id AND q.id < personen.id) % 8;
+    CREATE TABLE aenderungen (
+        id INTEGER PRIMARY KEY, eintrag_id INTEGER NOT NULL REFERENCES eintraege(id) ON DELETE CASCADE,
+        person_id INTEGER REFERENCES personen(id) ON DELETE SET NULL, name TEXT, quelle TEXT NOT NULL,
+        am TEXT NOT NULL, art TEXT NOT NULL, angaben TEXT NOT NULL DEFAULT '[]');
+    CREATE INDEX aenderungen_eintrag ON aenderungen(eintrag_id, id);
+    """,
 )
+
+FARBEN = 8  # Anzahl der Farben für Personen-Kreise (Klassen .f0 bis .f7 in app.css)
+VERLAUF_HOECHSTENS = 50  # so viele Änderungen behält ein Eintrag höchstens, „angelegt“ eingeschlossen
 
 _EINTRAG_FELDER = {
     "titel", "tag", "zeit", "frist", "zustaendig", "alle", "art", "emoji",
@@ -247,7 +264,7 @@ class Planer:
             if _von:
                 # Wer anlegt, ist sofort dabei: gleicher Name, gleiche Einstellungen, dieselbe Verbindung zu Claude.
                 ich = db.execute("SELECT * FROM personen WHERE event_id = ? AND id = ?", _von).fetchone()
-                anleger = self._person_einfuegen(db, event_id, ich["name"], ich["sprache"], ich["verbindung_id"])
+                anleger = self._person_einfuegen(db, event_id, ich["name"], ich["sprache"], ich["verbindung_id"], ich["emoji"])
                 db.execute("UPDATE personen SET erinnerung_eintrag = ?, erinnerung_frist = ? WHERE id = ?",
                            (ich["erinnerung_eintrag"], ich["erinnerung_frist"], anleger))
                 db.execute("UPDATE events SET anleger = ? WHERE id = ?", (anleger, event_id))
@@ -415,16 +432,25 @@ class Planer:
             if z["id"] != ausser and z["name"].casefold() == name.casefold():
                 raise Fehler("name_vergeben")
 
-    def _person_einfuegen(self, db, event_id: int, name, sprache: str, verbindung_id: int | None = None) -> int:
-        """Neue Person im Event; ohne `verbindung_id` bekommt sie eine eigene Verbindung zu Claude."""
+    def _person_einfuegen(self, db, event_id: int, name, sprache: str, verbindung_id: int | None = None,
+                          emoji: str = "") -> int:
+        """Neue Person im Event; ohne `verbindung_id` bekommt sie eine eigene Verbindung zu Claude.
+
+        Die Farbe ist die im Event am seltensten vergebene (bei Gleichstand die kleinste Nummer) und bleibt danach fest.
+        """
         name = regeln.text_lesen(name, 60, "name", pflicht=True)
         self._name_frei(db, event_id, name)
+        anzahl = [0] * FARBEN
+        for z in db.execute("SELECT farbe FROM personen WHERE event_id = ?", (event_id,)):
+            anzahl[z["farbe"] % FARBEN] += 1
+        farbe = anzahl.index(min(anzahl))
         if verbindung_id is None:
             verbindung_id = db.execute("INSERT INTO verbindungen (schluessel, kalender) VALUES (?,?)",
                                        (secrets.token_urlsafe(24), secrets.token_urlsafe(24))).lastrowid
         return db.execute(
-            "INSERT INTO personen (event_id, name, sprache, verbindung, kalender, verbindung_id) VALUES (?,?,?,?,?,?)",
-            (event_id, name, sprache, secrets.token_urlsafe(8), secrets.token_urlsafe(24), verbindung_id),
+            "INSERT INTO personen (event_id, name, sprache, verbindung, kalender, verbindung_id, farbe, emoji)"
+            " VALUES (?,?,?,?,?,?,?,?)",
+            (event_id, name, sprache, secrets.token_urlsafe(8), secrets.token_urlsafe(24), verbindung_id, farbe, emoji),
         ).lastrowid
 
     @staticmethod
@@ -432,6 +458,7 @@ class Planer:
         return {
             "id": z["id"], "name": z["name"], "sprache": z["sprache"],
             "erinnerung_eintrag": bool(z["erinnerung_eintrag"]), "erinnerung_frist": bool(z["erinnerung_frist"]),
+            "farbe": z["farbe"], "emoji": z["emoji"],
         }
 
     def personen(self, event_id: int) -> list[dict]:
@@ -441,18 +468,21 @@ class Planer:
         return self._person_aus(self._eins("SELECT * FROM personen WHERE event_id = ? AND id = ?", event_id, person_id))
 
     def person_anlegen(self, event_id: int, daten: dict) -> dict:
-        daten = _nur(daten, {"name", "sprache"})
+        daten = _nur(daten, {"name", "sprache", "emoji"})
         sprache = daten.get("sprache", self._event(event_id)["sprache"])
         if sprache not in regeln.SPRACHEN:
             raise Fehler("sprache")
+        emoji = regeln.emoji_lesen(daten.get("emoji"))
         with self._Schreiben(self, event_id) as db:
-            person_id = self._person_einfuegen(db, event_id, daten.get("name"), sprache)
+            person_id = self._person_einfuegen(db, event_id, daten.get("name"), sprache, emoji=emoji)
         return self.person_lesen(event_id, person_id)
 
     def person_aendern(self, event_id: int, person_id: int, daten: dict) -> dict:
-        daten = _nur(daten, {"name", "sprache", "erinnerung_eintrag", "erinnerung_frist"})
-        self.person_lesen(event_id, person_id)
+        daten = _nur(daten, {"name", "sprache", "erinnerung_eintrag", "erinnerung_frist", "emoji"})
+        bisher = self.person_lesen(event_id, person_id)
         with self._Schreiben(self, event_id) as db:
+            if "emoji" in daten and daten["emoji"] != bisher["emoji"]:  # geprüft wird nur, was neu gesetzt wird
+                db.execute("UPDATE personen SET emoji = ? WHERE id = ?", (regeln.emoji_lesen(daten["emoji"]), person_id))
             if "name" in daten:
                 name = regeln.text_lesen(daten["name"], 60, "name", pflicht=True)
                 self._name_frei(db, event_id, name, ausser=person_id)
@@ -638,6 +668,9 @@ class Planer:
             punkte.setdefault(z["eintrag_id"], []).append({"id": z["id"], "text": z["text"], "erledigt": bool(z["erledigt"])})
         for z in self.db.execute(f"SELECT * FROM feldwerte WHERE eintrag_id IN ({marken})", nummern):
             werte.setdefault(z["eintrag_id"], {})[str(z["feld_id"])] = z["wert"]
+        zuletzt = {z["eintrag_id"]: self._aenderung_aus(z) for z in self.db.execute(
+            "SELECT * FROM aenderungen WHERE id IN (SELECT MAX(id) FROM aenderungen"
+            f" WHERE eintrag_id IN ({marken}) GROUP BY eintrag_id)", nummern)}
         ergebnis = []
         for z in zeilen:
             if z["tag"] is None:
@@ -652,6 +685,7 @@ class Planer:
                 "emoji": z["emoji"], "erledigt": bool(z["erledigt"]), "erledigt_am": z["erledigt_am"],
                 "ort": z["ort"], "notiz": z["notiz"], "unterpunkte": punkte.get(z["id"], []),
                 "zusatz": werte.get(z["id"], {}), "geaendert": z["geaendert"],
+                "erstellt": z["erstellt"], "zuletzt": zuletzt.get(z["id"]),
             })
         ergebnis.sort(key=lambda e: (e["tag"] or "", regeln.ordnung(e)))
         return ergebnis
@@ -780,18 +814,112 @@ class Planer:
                 db.execute("UPDATE unterpunkte SET text = ?, erledigt = ?, position = ? WHERE id = ?", (p["text"], int(p["erledigt"]), position, p["id"]))
         return eintrag_id
 
-    def eintrag_anlegen(self, event_id: int, daten: dict) -> dict:
+    # ---- Änderungsverlauf ---------------------------------------------------------------------------------------
+    # Wer handelt, sagt `durch`: (Nummer der Person oder None, "app" oder "claude"); ohne Angabe gilt die App ohne
+    # Namen. Eine Zeile entsteht nur, wenn sich etwas unterscheidet. Nicht protokolliert werden stille Änderungen:
+    # Eintrag löschen (sein Verlauf fällt mit weg), Person entfernen, Zusatzfeld oder Art löschen.
+
+    @staticmethod
+    def _aenderung_aus(z, angaben: bool = False) -> dict:
+        zeile = {"art": z["art"], "person": z["person_id"], "name": z["name"], "quelle": z["quelle"], "am": z["am"]}
+        if angaben:
+            zeile["angaben"] = json.loads(z["angaben"])
+        return zeile
+
+    def _unterschiede(self, alt: dict, neu: dict) -> list[dict]:
+        """Was sich zwischen zwei Fassungen eines Eintrags (Form von `eintrag_lesen`) geändert hat, Feld für Feld.
+
+        Liest nur Namen von Personen, Arten und Zusatzfeldern nach; schreibt nichts. Was beim Verschieben von selbst
+        entfällt (die Frist, wenn der Eintrag jetzt einen Tag hat; die Zeit, wenn sie jetzt leer ist oder von leer zu
+        „irgendwann“ wird), wird nicht gemeldet. Die Notiz erscheint ohne Wortlaut.
+        """
+        angaben = []
+        for feld in ("titel", "tag"):
+            if alt[feld] != neu[feld]:
+                angaben.append({"feld": feld, "alt": alt[feld], "neu": neu[feld]})
+        irgendwann = {"art": "tageszeit", "wert": "irgendwann"}
+        if alt["zeit"] != neu["zeit"] and neu["zeit"] is not None and not (alt["zeit"] is None and neu["zeit"] == irgendwann):
+            angaben.append({"feld": "zeit", "alt": alt["zeit"], "neu": neu["zeit"]})
+        if alt["frist"] != neu["frist"] and neu["tag"] is None:
+            angaben.append({"feld": "frist", "alt": alt["frist"], "neu": neu["frist"]})
+        if (alt["alle"], alt["zustaendig"]) != (neu["alle"], neu["zustaendig"]):
+            namen = {z["id"]: z["name"] for z in self.db.execute(
+                f"SELECT id, name FROM personen WHERE id IN ({','.join('?' * len(alt['zustaendig'] + neu['zustaendig']))})",
+                [*alt["zustaendig"], *neu["zustaendig"]])}
+
+            def wer(e):
+                return {"alle": e["alle"], "namen": [namen[p] for p in e["zustaendig"] if p in namen]}
+            angaben.append({"feld": "zustaendig", "alt": wer(alt), "neu": wer(neu)})
+        if alt["art"] != neu["art"]:
+            def art(nummer):
+                z = self.db.execute("SELECT bezeichnung FROM arten WHERE id = ?", (nummer,)).fetchone()
+                return z["bezeichnung"] if z else None
+            angaben.append({"feld": "art", "alt": art(alt["art"]), "neu": art(neu["art"])})
+        for feld in ("emoji", "ort"):
+            if alt[feld] != neu[feld]:
+                angaben.append({"feld": feld, "alt": alt[feld], "neu": neu[feld]})
+        if alt["notiz"] != neu["notiz"]:
+            angaben.append({"feld": "notiz"})
+        if alt["erledigt"] != neu["erledigt"]:
+            angaben.append({"feld": "erledigt", "neu": neu["erledigt"]})
+        vorher = {p["id"]: p for p in alt["unterpunkte"]}
+        nachher = {p["id"]: p for p in neu["unterpunkte"]}
+        for p in neu["unterpunkte"]:
+            v = vorher.get(p["id"])
+            if v is not None and v["text"] == p["text"] and v["erledigt"] != p["erledigt"]:
+                angaben.append({"feld": "unterpunkt", "text": p["text"], "neu": p["erledigt"]})
+        dazu = [p["text"] for p in neu["unterpunkte"] if p["id"] not in vorher or vorher[p["id"]]["text"] != p["text"]]
+        weg = [p["text"] for p in alt["unterpunkte"] if p["id"] not in nachher or nachher[p["id"]]["text"] != p["text"]]
+        if dazu or weg:
+            angaben.append({"feld": "unterpunkte", "dazu": dazu, "weg": weg})
+        if alt["zusatz"] != neu["zusatz"]:
+            for z in self.db.execute("SELECT id, bezeichnung FROM felder WHERE event_id ="
+                                     " (SELECT event_id FROM eintraege WHERE id = ?) ORDER BY position, id", (neu["id"],)):
+                k = str(z["id"])
+                if alt["zusatz"].get(k, "") != neu["zusatz"].get(k, ""):
+                    angaben.append({"feld": "zusatz", "name": z["bezeichnung"],
+                                    "alt": alt["zusatz"].get(k, ""), "neu": neu["zusatz"].get(k, "")})
+        return angaben
+
+    def _verlauf_schreiben(self, db, event_id: int, eintrag_id: int, durch, art: str, angaben: list) -> None:
+        """Eine Zeile im Verlauf, danach aufräumen: „angelegt“ bleibt, dazu die neuesten Änderungen bis zur Grenze."""
+        person_id, quelle = durch or (None, "app")
+        name = None
+        if person_id is not None:
+            z = db.execute("SELECT name FROM personen WHERE event_id = ? AND id = ?", (event_id, person_id)).fetchone()
+            person_id, name = (person_id, z["name"]) if z else (None, None)
+        db.execute("INSERT INTO aenderungen (eintrag_id, person_id, name, quelle, am, art, angaben) VALUES (?,?,?,?,?,?,?)",
+                   (eintrag_id, person_id, name, quelle, _jetzt(), art, json.dumps(angaben, ensure_ascii=False)))
+        angelegt = db.execute("SELECT COUNT(*) FROM aenderungen WHERE eintrag_id = ? AND art = 'angelegt'", (eintrag_id,)).fetchone()[0]
+        db.execute("DELETE FROM aenderungen WHERE eintrag_id = ? AND art <> 'angelegt' AND id NOT IN (SELECT id FROM aenderungen"
+                   " WHERE eintrag_id = ? AND art <> 'angelegt' ORDER BY id DESC LIMIT ?)",
+                   (eintrag_id, eintrag_id, VERLAUF_HOECHSTENS - angelegt))
+
+    def _verlauf_nach(self, db, event_id: int, eintrag_id: int, bisher: dict, durch) -> None:
+        angaben = self._unterschiede(bisher, self.eintrag_lesen(event_id, eintrag_id))
+        if angaben:
+            self._verlauf_schreiben(db, event_id, eintrag_id, durch, "geaendert", angaben)
+
+    def verlauf(self, event_id: int, eintrag_id: int) -> dict:
+        """Wann der Eintrag angelegt wurde und seine Änderungen, neueste zuerst."""
+        z = self._eins("SELECT erstellt FROM eintraege WHERE event_id = ? AND id = ?", event_id, eintrag_id)
+        return {"erstellt": z["erstellt"], "aenderungen": [self._aenderung_aus(a, True) for a in self.db.execute(
+            "SELECT * FROM aenderungen WHERE eintrag_id = ? ORDER BY id DESC", (eintrag_id,))]}
+
+    def eintrag_anlegen(self, event_id: int, daten: dict, durch=None) -> dict:
         with self._Schreiben(self, event_id) as db:
             e = self._eintrag_pruefen(event_id, daten, None)
             eintrag_id = self._eintrag_schreiben(db, event_id, None, e, None)
+            self._verlauf_schreiben(db, event_id, eintrag_id, durch, "angelegt", [])
         return self.eintrag_lesen(event_id, eintrag_id)
 
-    def eintrag_aendern(self, event_id: int, eintrag_id: int, daten: dict) -> dict:
+    def eintrag_aendern(self, event_id: int, eintrag_id: int, daten: dict, durch=None) -> dict:
         """Ändert nur die genannten Felder; so sind Abhaken ({"erledigt": true}) und Verschieben ({"tag": …}) je ein Aufruf."""
         with self._Schreiben(self, event_id) as db:
             bisher = self.eintrag_lesen(event_id, eintrag_id)
             e = self._eintrag_pruefen(event_id, daten, bisher)
             self._eintrag_schreiben(db, event_id, eintrag_id, e, bisher)
+            self._verlauf_nach(db, event_id, eintrag_id, bisher, durch)
         return self.eintrag_lesen(event_id, eintrag_id)
 
     def eintrag_loeschen(self, event_id: int, eintrag_id: int) -> None:
@@ -799,8 +927,10 @@ class Planer:
         with self._Schreiben(self, event_id) as db:
             db.execute("DELETE FROM eintraege WHERE id = ?", (eintrag_id,))
 
-    def schnelleingabe(self, event_id: int, daten: dict, wer: int | None = None) -> dict:
-        """Titel tippen und bestätigen: Art Aufgabe, zuständig die eigene Person, „15:00 Kaffee“ übernimmt die Uhrzeit."""
+    def schnelleingabe(self, event_id: int, daten: dict, wer: int | None = None, durch=None) -> dict:
+        """Titel tippen und bestätigen: Art Aufgabe, zuständig die eigene Person, „15:00 Kaffee“ übernimmt die Uhrzeit.
+
+        `wer` ist die zuständige Person, `durch` die handelnde (für den Verlauf)."""
         daten = _nur(daten, {"tag", "text"})
         titel, zeit = regeln.schnelleingabe(daten.get("text") if isinstance(daten.get("text"), str) else "")
         eintrag = {"titel": titel, "tag": daten.get("tag"), "art": self._event(event_id)["schnell_art"]}
@@ -808,14 +938,16 @@ class Planer:
             eintrag["zeit"] = zeit
         if wer is not None:
             eintrag["zustaendig"] = [wer]
-        return self.eintrag_anlegen(event_id, eintrag)
+        return self.eintrag_anlegen(event_id, eintrag, durch=durch)
 
-    def unterpunkt_setzen(self, event_id: int, eintrag_id: int, punkt_id: int, daten: dict) -> dict:
+    def unterpunkt_setzen(self, event_id: int, eintrag_id: int, punkt_id: int, daten: dict, durch=None) -> dict:
         """Einen Unterpunkt abhaken oder wieder öffnen."""
         daten = _nur(daten, {"erledigt"})
         self.eintrag_lesen(event_id, eintrag_id)
         self._eins("SELECT 1 FROM unterpunkte WHERE eintrag_id = ? AND id = ?", eintrag_id, punkt_id)
         with self._Schreiben(self, event_id) as db:
+            bisher = self.eintrag_lesen(event_id, eintrag_id)
             db.execute("UPDATE unterpunkte SET erledigt = ? WHERE id = ?", (_wahr(daten.get("erledigt")), punkt_id))
             db.execute("UPDATE eintraege SET geaendert = ? WHERE id = ?", (_jetzt(), eintrag_id))
+            self._verlauf_nach(db, event_id, eintrag_id, bisher, durch)
         return self.eintrag_lesen(event_id, eintrag_id)

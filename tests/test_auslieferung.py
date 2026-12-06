@@ -77,7 +77,14 @@ def test_seiten_laden_nichts_fremdes_und_kennen_ihre_texte():
     # Die Texte dieser Runde stehen in beiden Katalogen (Pfeilknöpfe, Frist, Event löschen, eigenes Emoji, Betrieb).
     for schluessel in ("app.zeitraum.zurueck", "app.zeitraum.heute", "app.zeitraum.weiter", "app.frist.leeren",
                        "app.frist.hoechstens", "app.events.loeschen.text", "app.emoji.eigen", "app.emoji.eigen.hinweis",
-                       "fehler.emoji", "betrieb.melden_adresse", "betrieb.schluessel.datei", "betrieb.schluessel.fehlt"):
+                       "fehler.emoji", "betrieb.melden_adresse", "betrieb.schluessel.datei", "betrieb.schluessel.fehlt",
+                       # Personen-Kreise und Änderungsverlauf (#10, #11): neue te('…')-Schlüssel der App
+                       "app.personen.hinweis", "app.personen.emoji", "app.personen.emoji.keins", "app.verlauf.angelegt.am",
+                       "app.verlauf.zuletzt", "app.verlauf.zuletzt.ohne", "app.verlauf.angelegt.von", "app.verlauf.angelegt.ohne",
+                       "app.verlauf.claude", "app.verlauf.heute", "app.verlauf.gestern", "app.verlauf.sonst", "app.verlauf.jemand",
+                       "app.verlauf.leer", "app.verlauf.niemand", "app.verlauf.angelegt", "app.verlauf.titel", "app.verlauf.zusatz",
+                       "app.verlauf.notiz", "app.verlauf.erledigt.ja", "app.verlauf.erledigt.nein", "app.verlauf.unterpunkt.ja",
+                       "app.verlauf.unterpunkt.nein", "app.verlauf.unterpunkte.dazu", "app.verlauf.unterpunkte.weg"):
         for sprache in ("de", "en"):
             assert texte.KATALOGE[sprache].get(schluessel), (sprache, schluessel)
 

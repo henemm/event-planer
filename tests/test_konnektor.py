@@ -666,3 +666,22 @@ async def test_letzte_aenderung_und_verlauf_auf_englisch(ida, planer, fest, monk
     assert "entry_history" in werkzeuge and "eintrag_verlauf" not in werkzeuge
     assert werkzeuge["entry_history"]["description"] == texte.text("en", "konnektor.werkzeug.eintrag_verlauf.text")
     assert werkzeuge["entry_history"]["description"] != texte.text("de", "konnektor.werkzeug.eintrag_verlauf.text")
+
+
+async def test_eintrag_lesen_nennt_bei_nur_angelegten_eintraegen_wer_angelegt_hat(ida, planer, fest, monkeypatch):
+    # AC-35: GIVEN ein Eintrag, der seit der Anlage nicht geändert wurde / WHEN `eintrag_lesen` gerufen wird
+    # THEN steht „Angelegt von …“ (wie in der App), nicht „Zuletzt geändert“; ohne Person „Angelegt am …“.
+    monkeypatch.setattr("paula.speicher._jetzt", lambda: "2026-12-06T10:00:00Z")
+    text = await ida.ruf("eintrag_anlegen", titel="Kerzen", tag=T2)
+    letzte = text.splitlines()[-1]
+    assert letzte == "Angelegt von Ida, über Claude, 2026-12-06 10:00 (Weltzeit)" and "Zuletzt geändert" not in text
+    nummer = fest["eintrag"]("Kerzen")["id"]
+    planer.eintrag_anlegen(fest["nr"], {"titel": "Laterne", "tag": T2}, durch=(fest["personen"]["Karl"], "app"))
+    laterne = fest["eintrag"]("Laterne")["id"]
+    assert (await ida.ruf("eintrag_lesen", nummer=laterne)).splitlines()[-1] == "Angelegt von Karl, 2026-12-06 10:00 (Weltzeit)"
+    ohne = planer.eintrag_anlegen(fest["nr"], {"titel": "Sterne", "tag": T2})["id"]
+    assert (await ida.ruf("eintrag_lesen", nummer=ohne)).splitlines()[-1] == "Angelegt am 2026-12-06"
+    # Englisch gleichwertig.
+    planer.person_aendern(fest["nr"], fest["personen"]["Ida"], {"sprache": "en"})
+    assert (await ida.ruf("read_entry", number=nummer)).splitlines()[-1] == "Created by Ida, via Claude, 2026-12-06 10:00 UTC"
+    assert (await ida.ruf("read_entry", number=ohne)).splitlines()[-1] == "Created on 2026-12-06"

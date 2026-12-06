@@ -351,17 +351,27 @@ async def geraet_abmelden(anfrage):
     return web.json_response({"ok": True})
 
 
-def _sammlung(name: str, anlegen: str, aendern: str, loeschen: str):
-    """Anlegen, Ändern und Löschen für Personen, Arten, Zusatzfelder und Einträge folgen demselben Muster."""
+def _durch(anfrage: web.Request) -> tuple:
+    """Wer in der App handelt (für den Verlauf eines Eintrags); ohne Kopf bleibt die Änderung ohne Namen."""
+    return anfrage[WER], "app"
+
+
+def _sammlung(name: str, anlegen: str, aendern: str, loeschen: str, durch: bool = False):
+    """Anlegen, Ändern und Löschen für Personen, Arten, Zusatzfelder und Einträge folgen demselben Muster.
+
+    Mit `durch` erfahren Anlegen und Ändern, wer handelt (nur Einträge haben einen Verlauf)."""
+
+    def mehr(anfrage):
+        return {"durch": _durch(anfrage)} if durch else {}
 
     async def neu(anfrage):
         planer, event_id = _event(anfrage)
-        ding = getattr(planer, anlegen)(event_id, await _daten(anfrage))
+        ding = getattr(planer, anlegen)(event_id, await _daten(anfrage), **mehr(anfrage))
         return _antwort(planer, event_id, 201, **{name: ding})
 
     async def anders(anfrage):
         planer, event_id = _event(anfrage)
-        ding = getattr(planer, aendern)(event_id, _nummer(anfrage, "id"), await _daten(anfrage))
+        ding = getattr(planer, aendern)(event_id, _nummer(anfrage, "id"), await _daten(anfrage), **mehr(anfrage))
         return _antwort(planer, event_id, **{name: ding})
 
     async def weg(anfrage):
@@ -374,14 +384,21 @@ def _sammlung(name: str, anlegen: str, aendern: str, loeschen: str):
 
 async def schnelleingabe(anfrage):
     planer, event_id = _event(anfrage)
-    eintrag = planer.schnelleingabe(event_id, await _daten(anfrage), anfrage[WER])
+    eintrag = planer.schnelleingabe(event_id, await _daten(anfrage), anfrage[WER], durch=_durch(anfrage))
     return _antwort(planer, event_id, 201, eintrag=eintrag)
 
 
 async def unterpunkt_setzen(anfrage):
     planer, event_id = _event(anfrage)
-    eintrag = planer.unterpunkt_setzen(event_id, _nummer(anfrage, "id"), _nummer(anfrage, "punkt"), await _daten(anfrage))
+    eintrag = planer.unterpunkt_setzen(event_id, _nummer(anfrage, "id"), _nummer(anfrage, "punkt"), await _daten(anfrage),
+                                       durch=_durch(anfrage))
     return _antwort(planer, event_id, eintrag=eintrag)
+
+
+async def verlauf(anfrage):
+    """Der Verlauf eines Eintrags; die App holt ihn erst, wenn er aufgeklappt wird. Lesen ändert nichts."""
+    planer, event_id = _event(anfrage)
+    return web.json_response(planer.verlauf(event_id, _nummer(anfrage, "id")))
 
 
 async def mcp(anfrage):
@@ -476,18 +493,19 @@ def app_bauen(einstellungen: Einstellungen, planer: Planer | None = None) -> web
     r.add_get(e + "/personen/{id}/adressen", adressen)
     r.add_put(e + "/geraet", geraet_anmelden)
     r.add_delete(e + "/geraet", geraet_abmelden)
-    for pfad, name, anlegen, aendern, loeschen in (
-        ("personen", "person", "person_anlegen", "person_aendern", "person_entfernen"),
-        ("arten", "art", "art_anlegen", "art_aendern", "art_loeschen"),
-        ("felder", "feld", "feld_anlegen", "feld_aendern", "feld_loeschen"),
-        ("eintraege", "eintrag", "eintrag_anlegen", "eintrag_aendern", "eintrag_loeschen"),
+    for pfad, name, anlegen, aendern, loeschen, durch in (
+        ("personen", "person", "person_anlegen", "person_aendern", "person_entfernen", False),
+        ("arten", "art", "art_anlegen", "art_aendern", "art_loeschen", False),
+        ("felder", "feld", "feld_anlegen", "feld_aendern", "feld_loeschen", False),
+        ("eintraege", "eintrag", "eintrag_anlegen", "eintrag_aendern", "eintrag_loeschen", True),
     ):
-        neu, anders, weg = _sammlung(name, anlegen, aendern, loeschen)
+        neu, anders, weg = _sammlung(name, anlegen, aendern, loeschen, durch)
         r.add_post(f"{e}/{pfad}", neu)
         r.add_patch(f"{e}/{pfad}/{{id}}", anders)
         r.add_delete(f"{e}/{pfad}/{{id}}", weg)
     r.add_post(e + "/eintraege/schnell", schnelleingabe)
     r.add_patch(e + "/eintraege/{id}/unterpunkte/{punkt}", unterpunkt_setzen)
+    r.add_get(e + "/eintraege/{id}/verlauf", verlauf)
     r.add_post("/mcp/{schluessel}", mcp)
     r.add_get("/kalender/{schluessel}/{welcher:alles|meins}.ics", kalender_abo)
     return app

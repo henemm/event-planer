@@ -42,6 +42,7 @@ _EINTRAG = ["titel", "tag", "uhrzeit", "dauer", "tageszeit", "frist", "zustaendi
 WERKZEUGE = (
     ("plan", ["welcher_tag", "nur_meins", "nur_offen"], [], "lesen"),
     ("eintrag_lesen", ["nummer"], ["nummer"], "lesen"),
+    ("eintrag_verlauf", ["nummer"], ["nummer"], "lesen"),
     ("eintrag_anlegen", _EINTRAG, ["titel"], "aendern"),
     ("schnelleingabe", ["text", "tag"], ["text"], "aendern"),
     ("eintrag_aendern", ["nummer", *_EINTRAG, "erledigt"], ["nummer"], "aendern"),
@@ -49,8 +50,8 @@ WERKZEUGE = (
     ("unterpunkt_abhaken", ["nummer", "unterpunkt", "erledigt"], ["nummer", "unterpunkt"], "aendern"),
     ("eintrag_loeschen", ["nummer"], ["nummer"], "loeschen"),
     ("uebersicht", [], [], "lesen"),
-    ("person_anlegen", ["name", "sprache"], ["name"], "aendern"),
-    ("person_aendern", ["person", "name", "sprache"], ["person"], "aendern"),
+    ("person_anlegen", ["name", "sprache", "emoji"], ["name"], "aendern"),
+    ("person_aendern", ["person", "name", "sprache", "emoji"], ["person"], "aendern"),
     ("person_entfernen", ["person"], ["person"], "loeschen"),
     ("art_anlegen", ["bezeichnung", "emoji", "im_kalender", "schnelleingabe"], ["bezeichnung"], "aendern"),
     ("art_aendern", ["art", "bezeichnung", "emoji", "im_kalender", "schnelleingabe"], ["art"], "aendern"),
@@ -58,7 +59,7 @@ WERKZEUGE = (
     ("feld_anlegen", ["bezeichnung", "auf_karte"], ["bezeichnung"], "aendern"),
     ("feld_aendern", ["feld", "bezeichnung", "auf_karte"], ["feld"], "aendern"),
     ("feld_loeschen", ["feld"], ["feld"], "loeschen"),
-    ("einstellungen", ["name", "sprache", "erinnerung_eintrag", "erinnerung_frist"], [], "aendern"),
+    ("einstellungen", ["name", "sprache", "erinnerung_eintrag", "erinnerung_frist", "emoji"], [], "aendern"),
     ("meine_events", [], [], "lesen"),
     ("mein_event_anlegen", ["titel", "erster_tag", "letzter_tag", "personen", "email"], ["titel", "erster_tag", "letzter_tag"], "aendern"),
     ("mein_event_aendern", ["titel", "erster_tag", "letzter_tag", "email"], [], "aendern"),
@@ -251,6 +252,75 @@ def _eintrag_text(z: Zugang, e: dict) -> str:
     if e["unterpunkte"]:
         zeilen.append(z.t("aus.feld.unterpunkte"))
         zeilen += [f"  {n}. {_marke(p['erledigt'])} {p['text']}" for n, p in enumerate(e["unterpunkte"], 1)]
+    zeilen.append(_zuletzt_text(z, e))
+    return "\n".join(zeilen)
+
+
+# ---- Verlauf: wer hat wann und wie geändert (Zeiten in Weltzeit, ein Event kennt keine Zeitzone) -------------------
+
+def _v(z: Zugang, schluessel: str, **angaben) -> str:
+    """Dieselben Texte wie im Verlauf der App (`app.verlauf.…`)."""
+    return texte.text(z.sprache, "app.verlauf." + schluessel, **angaben)
+
+
+def _weltzeit(am: str) -> str:
+    return f"{am[:10]} {am[11:16]}"
+
+
+def _zuletzt_text(z: Zugang, e: dict) -> str:
+    """Letzte Zeile eines Eintrags: wer ihn zuletzt geändert hat, oder bei Einträgen ohne Verlauf, wann er angelegt wurde."""
+    letzte = e["zuletzt"]
+    if letzte is None:
+        return _v(z, "angelegt.am", datum=e["erstellt"][:10])
+    claude = letzte["quelle"] == "claude"
+    if letzte["art"] == "angelegt":  # seit der Anlage unverändert: wie in der App „Angelegt von …“
+        if not letzte["name"]:
+            return _v(z, "angelegt.am", datum=e["erstellt"][:10])
+        return z.t("aus.eintrag_angelegt.claude" if claude else "aus.eintrag_angelegt", name=letzte["name"], am=_weltzeit(letzte["am"]))
+    name = letzte["name"] or _v(z, "jemand")
+    return z.t("aus.zuletzt.claude" if claude else "aus.zuletzt", name=name, am=_weltzeit(letzte["am"]))
+
+
+def _wert_text(z: Zugang, feld: str, wert) -> str:
+    """Ein alter oder neuer Wert im Verlauf in Worten; leer wird zum Strich."""
+    if feld == "tag":
+        return z.t("aus.bald") if wert is None else _tag_text(z, wert)
+    if feld == "zeit" and wert:
+        if wert["art"] == "uhrzeit":
+            ende = regeln.minuten(wert["beginn"]) + wert["dauer"]
+            return f"{wert['beginn']}–{ende // 60 % 24:02d}:{ende % 60:02d}"
+        return texte.text(z.sprache, "tageszeit." + wert["wert"])
+    if feld == "zustaendig":
+        return z.t("aus.alle") if wert["alle"] else ", ".join(wert["namen"]) or _v(z, "niemand")
+    return wert or _v(z, "leer")
+
+
+def _angabe_text(z: Zugang, a: dict) -> list[str]:
+    feld = a["feld"]
+    if feld == "notiz":
+        return [_v(z, "notiz")]
+    if feld == "erledigt":
+        return [_v(z, "erledigt.ja" if a["neu"] else "erledigt.nein")]
+    if feld == "unterpunkt":
+        return [_v(z, "unterpunkt.ja" if a["neu"] else "unterpunkt.nein", text=a["text"])]
+    if feld == "unterpunkte":
+        return [_v(z, "unterpunkte." + art, liste=", ".join(a[art])) for art in ("dazu", "weg") if a[art]]
+    if feld == "titel":
+        return [_v(z, "titel", alt=a["alt"], neu=a["neu"])]
+    if feld == "zusatz":
+        return [_v(z, "zusatz", name=a["name"], alt=a["alt"] or _v(z, "leer"), neu=a["neu"] or _v(z, "leer"))]
+    return [_v(z, feld, alt=_wert_text(z, feld, a["alt"]), neu=_wert_text(z, feld, a["neu"]))]
+
+
+def _eintrag_verlauf(z, a):
+    e = z.planer.eintrag_lesen(z.event_id, _nummer(a["nummer"]))
+    verlauf = z.planer.verlauf(z.event_id, e["id"])
+    zeilen = [z.t("aus.verlauf.kopf", nummer=e["id"], titel=e["titel"])]
+    for zeile in verlauf["aenderungen"]:
+        was = [_v(z, "angelegt")] if zeile["art"] == "angelegt" else [t for angabe in zeile["angaben"] for t in _angabe_text(z, angabe)]
+        zeilen.append(z.t("aus.verlauf.zeile.claude" if zeile["quelle"] == "claude" else "aus.verlauf.zeile",
+                          name=zeile["name"] or _v(z, "jemand"), am=_weltzeit(zeile["am"]), was="; ".join(was)))
+    zeilen.append(_v(z, "angelegt.am", datum=verlauf["erstellt"][:10]))
     return "\n".join(zeilen)
 
 
@@ -365,29 +435,34 @@ def _kopf(z: Zugang, event: dict) -> str:
     return z.t("aus.kopf", titel=event["titel"], von=event["erster_tag"], bis=event["letzter_tag"], name=name)
 
 
+def _durch(z: Zugang) -> tuple:
+    """Für den Verlauf: Es handelt die Person der Verbindung, über Claude."""
+    return z.person_id, "claude"
+
+
 def _eintrag_lesen(z, a):
     return _eintrag_text(z, z.planer.eintrag_lesen(z.event_id, _nummer(a["nummer"])))
 
 
 def _eintrag_anlegen(z, a):
-    return z.t("aus.angelegt") + "\n" + _eintrag_text(z, z.planer.eintrag_anlegen(z.event_id, _eintrag_daten(z, a)))
+    return z.t("aus.angelegt") + "\n" + _eintrag_text(z, z.planer.eintrag_anlegen(z.event_id, _eintrag_daten(z, a), durch=_durch(z)))
 
 
 def _schnelleingabe(z, a):
-    eintrag = z.planer.schnelleingabe(z.event_id, {"tag": _tag(a.get("tag")), "text": a["text"]}, z.person_id)
+    eintrag = z.planer.schnelleingabe(z.event_id, {"tag": _tag(a.get("tag")), "text": a["text"]}, z.person_id, durch=_durch(z))
     return z.t("aus.angelegt") + "\n" + _eintrag_text(z, eintrag)
 
 
 def _eintrag_aendern(z, a):
     nummer = _nummer(a.pop("nummer"))
     bisher = z.planer.eintrag_lesen(z.event_id, nummer)
-    eintrag = z.planer.eintrag_aendern(z.event_id, nummer, _eintrag_daten(z, a, bisher))
+    eintrag = z.planer.eintrag_aendern(z.event_id, nummer, _eintrag_daten(z, a, bisher), durch=_durch(z))
     return z.t("aus.geaendert") + "\n" + _eintrag_text(z, eintrag)
 
 
 def _eintrag_abhaken(z, a):
     erledigt = a.get("erledigt", True)
-    eintrag = z.planer.eintrag_aendern(z.event_id, _nummer(a["nummer"]), {"erledigt": erledigt})
+    eintrag = z.planer.eintrag_aendern(z.event_id, _nummer(a["nummer"]), {"erledigt": erledigt}, durch=_durch(z))
     return z.t("aus.abgehakt" if eintrag["erledigt"] else "aus.wieder_offen") + "\n" + _eintrag_text(z, eintrag)
 
 
@@ -398,7 +473,7 @@ def _unterpunkt_abhaken(z, a):
         punkt = punkte[welcher - 1]
     else:
         punkt = _finden(punkte, "text", welcher, "unbekannt")
-    eintrag = z.planer.unterpunkt_setzen(z.event_id, nummer, punkt["id"], {"erledigt": a.get("erledigt", True)})
+    eintrag = z.planer.unterpunkt_setzen(z.event_id, nummer, punkt["id"], {"erledigt": a.get("erledigt", True)}, durch=_durch(z))
     return z.t("aus.geaendert") + "\n" + _eintrag_text(z, eintrag)
 
 
@@ -411,7 +486,7 @@ def _eintrag_loeschen(z, a):
 def _uebersicht(z, a):
     s = z.planer.stand(z.event_id)
     schnell = _eins(s["arten"], s["event"]["schnell_art"])
-    zeilen = [_kopf(z, s["event"]), "", z.t("aus.personen", wert=", ".join(p["name"] for p in s["personen"]) or z.t("aus.keine")), "", z.t("aus.arten")]
+    zeilen = [_kopf(z, s["event"]), "", z.t("aus.personen", wert=", ".join(f"{p['emoji']} {p['name']}".strip() for p in s["personen"]) or z.t("aus.keine")), "", z.t("aus.arten")]
     zeilen += [f"- {art['emoji']} {art['bezeichnung']}".replace("  ", " ") + " ("
                + z.t("aus.im_kalender" if art["im_kalender"] else "aus.nicht_im_kalender") + ")" for art in s["arten"]]
     zeilen.append(z.t("aus.schnell", wert=schnell["bezeichnung"] if schnell else z.t("aus.keine")))

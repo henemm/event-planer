@@ -272,8 +272,50 @@ const BILD = {
   neu: '<circle cx="12" cy="12" r="8.500"/><path d="M12 8v8M8 12h8"/>',
   loeschen: '<path d="M4.500 7h15M10 7V4.500h4V7M6.500 7l1 13h9l1-13M10.500 11v5.500M13.500 11v5.500"/>',
 };
-const anfang = name => esc([...name][0]?.toUpperCase() ?? '');
-const kreis = id => { const p = person(id); return p ? `<span class="av${id === st.ich ? ' me-av' : ''}" title="${esc(p.name)}">${anfang(p.name)}</span>` : ''; };
+// ---- Personen-Kreise ------------------------------------------------------------------------------------------
+// Jede Person hat eine feste Farbe (vom Dienst; nur über die Klassen f0 bis f7, wegen der strengen CSP) und ein Kürzel, das die App aus den Namen
+// des Events rechnet: ein Zeichen, wenn kein anderer Name im Event so beginnt; sonst das erste Zeichen und das erste
+// spätere Zeichen des Namens, dessen Paar in der Gruppe noch frei ist, zuletzt aus der Ausweichreihe (2–9, a–z).
+// Wer früher dazukam, ist früher dran (Reihenfolge des Plans). Ein eigenes Emoji steht statt des Kürzels im Kreis.
+const AUSWEICH = [...'23456789abcdefghijklmnopqrstuvwxyz'];
+const gross = c => { const g = c.toUpperCase(); return [...g].length === 1 ? g : c; };
+function kuerzelRechnen(personen) {
+  const karte = new Map(), gruppen = new Map();
+  for (const p of personen) {
+    const k = ([...p.name][0] ?? '').toLowerCase();
+    gruppen.set(k, [...(gruppen.get(k) ?? []), p]);
+  }
+  for (const gruppe of gruppen.values()) {
+    const vergeben = new Set();
+    for (const p of gruppe) {
+      const [erstes = '', ...rest] = [...p.name];
+      if (gruppe.length === 1) { karte.set(p.id, gross(erstes)); continue; }
+      const frei = c => !vergeben.has(c.toLowerCase());
+      const zweites = rest.filter(c => /[\p{L}\p{N}]/u.test(c)).find(frei) ?? AUSWEICH.find(frei) ?? 'z';
+      vergeben.add(zweites.toLowerCase());
+      karte.set(p.id, gross(erstes) + zweites.toLowerCase());
+    }
+  }
+  return karte;
+}
+let kuerzelStand = '', kuerzelKarte = new Map();
+/** Kürzel einer Person; neu gerechnet, sobald sich die Personen des Plans ändern. */
+function kuerzel(id) {
+  const stand = JSON.stringify(plan.personen.map(p => [p.id, p.name]));
+  if (stand !== kuerzelStand) { kuerzelStand = stand; kuerzelKarte = kuerzelRechnen(plan.personen); }
+  return kuerzelKarte.get(id) ?? '';
+}
+/** Kreis einer Person. Allein stehend trägt er ihren Namen für Vorleseprogramme; `stumm`, wo der Name daneben steht. */
+function kreis(id, { stumm = false, gross: gr = false } = {}) {
+  const p = person(id);
+  if (!p) return '';
+  const k = kuerzel(id), klassen = ['av', 'f' + ((p.farbe ?? 0) % 8)];
+  if (p.emoji) klassen.push('bild'); else if ([...k].length > 1) klassen.push('zw');
+  if (gr) klassen.push('gross');
+  if (id === st.ich) klassen.push('me-av');
+  const name = stumm ? 'aria-hidden="true"' : `role="img" aria-label="${esc(p.name)}" title="${esc(p.name)}"`;
+  return `<span class="${klassen.join(' ')}" ${name}>${esc(p.emoji || k)}</span>`;
+}
 
 function ring(tag) {
   const alle = plan.eintraege.filter(e => e.tag === tag), fertig = alle.filter(e => e.erledigt).length, n = alle.length;
@@ -289,7 +331,7 @@ function hinweise(tag) {
 
 function karte(e, breit) {
   const fertig = e.unterpunkte.filter(u => u.erledigt).length;
-  const wer = e.alle ? `<span class="all">${te('alle')}</span>` : e.zustaendig.length ? `<span class="who">${e.zustaendig.map(kreis).join('')}</span>` : '';
+  const wer = e.alle ? `<span class="all">${te('alle')}</span>` : e.zustaendig.length ? `<span class="who">${e.zustaendig.map(p => kreis(p)).join('')}</span>` : '';
   const zusatz = plan.felder.filter(f => e.zusatz[f.id] && (breit || f.auf_karte))
     .map(f => `<span>${esc(f.bezeichnung)} ${esc(e.zusatz[f.id])}</span>`).join('');
   const fuss = wer + (e.unterpunkte.length ? `<span class="cnt">${svg(KASTEN)}${fertig}/${e.unterpunkte.length}</span>` : '') + zusatz;
@@ -432,9 +474,19 @@ function blaettern(richtung) {
   b.scrollBy({ left: richtung * 0.8 * b.clientWidth, behavior: 'smooth' });
 }
 
-/** Nach neuen Daten den offenen Eintrag in der Leseansicht auffrischen (das Formular bleibt unberührt). */
+/** Was die Leseansicht zeigt: der Eintrag und die Kreise der Personen (Name, Emoji, Farbe, wer „ich“ ist). */
+const leseMarke = e => JSON.stringify([e, st.ich, plan.personen.map(p => [p.id, p.name, p.emoji, p.farbe])]);
+/** Nach neuen Daten den offenen Eintrag in der Leseansicht auffrischen (das Formular bleibt unberührt). Neu gebaut wird
+ *  nur, wenn sich der Eintrag geändert hat; ein aufgeklappter Verlauf ist danach wieder offen und wird nachgeladen. */
 function nachziehen() {
-  if (offen?.art === 'lesen') { const oben = dlg.scrollTop; lesen(offen.id); dlg.scrollTop = oben; }
+  if (offen?.art !== 'lesen') return;
+  const e = eintrag(offen.id);
+  if (e && leseMarke(e) === offen.marke) return;
+  const auf = !!dlg.querySelector('details.verlauf')?.open, oben = dlg.scrollTop;
+  lesen(offen.id);
+  dlg.scrollTop = oben;
+  const neu = dlg.querySelector('details.verlauf');
+  if (auf && neu) neu.open = true; // das Aufklappen lädt den Verlauf
 }
 
 // ---- Bedienung des Boards ------------------------------------------------------------------------------------
@@ -508,19 +560,21 @@ function lesen(id) {
   else wann = T['tageszeit.' + e.zeit.wert] ?? '';
   z.push(zeileLesen('zeit', `<b>${e.tag === null ? te('bald') : esc(dLang(e.tag))}</b><small${zuSpaet(e) ? ' class="tm late"' : ''}>${esc(wann)}</small>`));
   if (e.alle) z.push(zeileLesen('wer', `<b>${te('alle')}</b>`));
-  else if (e.zustaendig.length) z.push(zeileLesen('wer', `<span class="who">${e.zustaendig.map(p => `<span class="p">${kreis(p)}${esc(person(p)?.name ?? '')}</span>`).join('')}</span>`));
+  else if (e.zustaendig.length) z.push(zeileLesen('wer', `<span class="who">${e.zustaendig.map(p => `<span class="p">${kreis(p, { stumm: true })}${esc(person(p)?.name ?? '')}</span>`).join('')}</span>`));
   if (e.ort) z.push(zeileLesen('ort', esc(e.ort)));
   if (e.notiz) z.push(zeileLesen('notiz', esc(e.notiz).replace(/\n/g, '<br>')));
   if (e.unterpunkte.length) z.push(zeileLesen('punkte', `<div class="subs">${e.unterpunkte.map(u => `<label><input type="checkbox" data-punkt="${u.id}"${u.erledigt ? ' checked' : ''}><span>${esc(u.text)}</span></label>`).join('')}</div>`));
   for (const f of plan.felder) if (e.zusatz[f.id]) z.push(zeileLesen('feld', `<small>${esc(f.bezeichnung)}</small>${esc(e.zusatz[f.id])}`));
   const a = art(e), kopf = [a?.bezeichnung, e.erledigt ? t('erledigt.klein') : ''].filter(Boolean).join(' · ');
-  offen = { art: 'lesen', id };
+  offen = { art: 'lesen', id, marke: leseMarke(e) };
   zeigen(`<div class="vh${e.erledigt ? ' done' : ''}"><button class="chk" id="vDone" aria-pressed="${e.erledigt}" aria-label="${te('erledigt')}">${HAKEN}</button>
     <div><div class="vk">${esc(kopf)}</div><h2 class="vt">${esc(emoji(e))} ${esc(e.titel)}</h2></div>
     <button class="x" data-zu aria-label="${te('schliessen')}">×</button></div>
    <div class="db"><div class="vl">${z.join('')}</div>
     <div class="move"><span class="lb">${te('verschieben')}</span><div class="opts">${alleTage().map(d => `<button class="pill" data-nach="${kid(d)}" aria-pressed="${d === e.tag}">${d === null ? te('bald') : esc(dKurz(d))}</button>`).join('')}</div></div>
-    <div class="foot"><button class="btn quiet" type="button" id="vEdit">${te('bearbeiten')}</button><span class="spacer"></span><button class="btn" type="button" data-zu>${te('fertig')}</button></div></div>`, true);
+    <div class="foot"><button class="btn quiet" type="button" id="vEdit">${te('bearbeiten')}</button><span class="spacer"></span><button class="btn" type="button" data-zu>${te('fertig')}</button></div>${verlaufZeile(e)}</div>`, true);
+  const verlauf = dlg.querySelector('details.verlauf');
+  if (verlauf) verlauf.ontoggle = () => { if (verlauf.open) verlaufLaden(id, verlauf); };
   $('#vDone').onclick = () => abhaken(id);
   $('#vEdit').onclick = () => bearbeiten(id);
   dlg.querySelectorAll('[data-punkt]').forEach(c => { c.onchange = () => {
@@ -531,6 +585,61 @@ function lesen(id) {
     nachtragen();
   }; });
   dlg.querySelectorAll('[data-nach]').forEach(k => { k.onclick = () => aendern('PATCH', '/eintraege/' + id, { tag: vonKid(k.dataset.nach) }).catch(() => {}); });
+}
+
+// ---- Änderungsverlauf je Eintrag ---------------------------------------------------------------------------------
+// Der Plan nennt je Eintrag nur die letzte Änderung (`zuletzt`); die Liste holt die App erst beim Aufklappen.
+// Zeitpunkte kommen in Weltzeit und stehen hier nach der Uhr des Geräts da: heute, gestern oder mit Datum.
+const lokalerTag = d => `${d.getFullYear()}-${zwei(d.getMonth() + 1)}-${zwei(d.getDate())}`;
+function wannText(am) {
+  const d = new Date(am), tag = lokalerTag(d), uhr = `${zwei(d.getHours())}:${zwei(d.getMinutes())}`, gestern = new Date();
+  gestern.setDate(gestern.getDate() - 1);
+  if (tag === heute()) return t('verlauf.heute', { uhr });
+  if (tag === lokalerTag(gestern)) return t('verlauf.gestern', { uhr });
+  return t('verlauf.sonst', { datum: dZahl(tag), uhr });
+}
+function zuletztText(z) {
+  const wann = wannText(z.am), angelegt = z.art === 'angelegt';
+  const text = z.name
+    ? t(angelegt ? 'verlauf.angelegt.von' : 'verlauf.zuletzt', { name: z.name, wann })
+    : t(angelegt ? 'verlauf.angelegt.ohne' : 'verlauf.zuletzt.ohne', { wann });
+  return z.quelle === 'claude' ? `${text} · ${t('verlauf.claude')}` : text;
+}
+function verlaufZeile(e) {
+  if (e.zuletzt) return `<details class="verlauf"><summary><span>${esc(zuletztText(e.zuletzt))}</span><span class="pfeil" aria-hidden="true">›</span></summary></details>`;
+  // Eintrag aus der Zeit vor dem Verlauf: nur der Tag der Anlage, nichts zum Aufklappen.
+  return e.erstellt ? `<p class="verlauf">${te('verlauf.angelegt.am', { datum: dZahl(lokalerTag(new Date(e.erstellt))) })}</p>` : '';
+}
+function wertText(feld, w) {
+  if (feld === 'tag') return w === null ? t('bald') : dKurz(w);
+  if (feld === 'frist') return w ? dZahl(w) : t('verlauf.leer');
+  if (feld === 'zeit') return !w ? t('verlauf.leer') : fest({ zeit: w }) ? t('zeit.spanne', { von: w.beginn, bis: ende(w) }) : T['tageszeit.' + w.wert] ?? w.wert;
+  if (feld === 'zustaendig') return w.alle ? t('alle') : w.namen.length ? w.namen.join(', ') : t('verlauf.niemand');
+  return w || t('verlauf.leer');
+}
+function angabeTexte(a) {
+  if (a.feld === 'notiz') return [t('verlauf.notiz')];
+  if (a.feld === 'erledigt') return [t(a.neu ? 'verlauf.erledigt.ja' : 'verlauf.erledigt.nein')];
+  if (a.feld === 'unterpunkt') return [t(a.neu ? 'verlauf.unterpunkt.ja' : 'verlauf.unterpunkt.nein', { text: a.text })];
+  if (a.feld === 'unterpunkte') {
+    return [...(a.dazu.length ? [t('verlauf.unterpunkte.dazu', { liste: a.dazu.join(', ') })] : []),
+      ...(a.weg.length ? [t('verlauf.unterpunkte.weg', { liste: a.weg.join(', ') })] : [])];
+  }
+  if (a.feld === 'titel') return [t('verlauf.titel', { alt: a.alt, neu: a.neu })];
+  if (a.feld === 'zusatz') return [t('verlauf.zusatz', { name: a.name, alt: a.alt || t('verlauf.leer'), neu: a.neu || t('verlauf.leer') })];
+  return [t('verlauf.' + a.feld, { alt: wertText(a.feld, a.alt), neu: wertText(a.feld, a.neu) })];
+}
+function verlaufEintrag(z) {
+  const was = z.art === 'angelegt' ? [t('verlauf.angelegt')] : z.angaben.flatMap(angabeTexte);
+  const wie = [z.quelle === 'claude' ? t('verlauf.claude') : '', wannText(z.am)].filter(Boolean).join(' · ');
+  return `${person(z.person) ? kreis(z.person, { stumm: true }) : '<span class="avl"></span>'}<div><b>${esc(z.name ?? t('verlauf.jemand'))}</b> <small>${esc(wie)}</small>${was.map(w => `<span class="was">${esc(w)}</span>`).join('')}</div>`;
+}
+async function verlaufLaden(id, knoten) {
+  let v;
+  try { v = await api('GET', `/eintraege/${id}/verlauf`, undefined, true); } catch { return; }
+  if (!v || !knoten.isConnected || !knoten.open) return;
+  knoten.querySelector('.vliste')?.remove();
+  knoten.insertAdjacentHTML('beforeend', `<div class="vliste">${v.aenderungen.map(verlaufEintrag).join('')}</div>`);
 }
 
 function bearbeiten(id, tagNeu) {
@@ -558,7 +667,7 @@ function bearbeiten(id, tagNeu) {
    </div>
    <div class="fld"><span class="lb">${te('feld.zustaendig')}</span><div class="opts">
     <label class="opt"><input type="checkbox" id="e-alle"${e.alle ? ' checked' : ''}><span>${te('alle')}</span></label>
-    ${plan.personen.map(p => `<label class="opt"><input type="checkbox" name="wer" value="${p.id}"${!e.alle && e.zustaendig.includes(p.id) ? ' checked' : ''}><span>${esc(p.name)}</span></label>`).join('')}</div></div>
+    ${plan.personen.map(p => `<label class="opt mit-kreis"><input type="checkbox" name="wer" value="${p.id}"${!e.alle && e.zustaendig.includes(p.id) ? ' checked' : ''}><span>${esc(p.name)}</span>${kreis(p.id, { stumm: true })}</label>`).join('')}</div></div>
    <details class="more" id="e-mehr"${mehr ? ' open' : ''}><summary>${te(plan.felder.length ? 'mehr.felder' : 'mehr')}</summary><div class="stack">
     <div class="fld"><label for="e-ort">${te('feld.ort')}</label><input class="in" id="e-ort" value="${esc(e.ort)}" maxlength="200"></div>
     <div class="fld"><label for="e-notiz">${te('feld.notiz')}</label><textarea class="in" id="e-notiz" maxlength="4000">${esc(e.notiz)}</textarea></div>
@@ -831,8 +940,7 @@ function verwalten(seite, pfad, neuZeichnen, neuDaten) {
       try {
         await aendern('PATCH', `/${pfad}/${feld.dataset.id}`, { [feld.dataset.text]: feld.value });
         feld.value = feld.defaultValue = feld.value.trim();
-        const av = feld.parentElement.querySelector('.av');
-        if (av) av.textContent = [...feld.value][0]?.toUpperCase() ?? '';
+        if (seite === 'personen') personenKreise();
       } catch { feld.value = feld.defaultValue; }
     };
   });
@@ -861,17 +969,34 @@ function verwalten(seite, pfad, neuZeichnen, neuDaten) {
 function personen() {
   offen = { art: 'personen' };
   oeffnen(t('personen'), `<p class="hint">${te('personen.hinweis')}</p>
-   <div class="vl2">${plan.personen.map(p => `<div class="vz"><span class="av gross">${anfang(p.name)}</span>${textFeld(p.id, 'name', p.name, 60, 'personen.name')}${wegKnopf(p.id, p.name)}</div>`).join('')}</div>
+   <div class="vl2">${plan.personen.map(p => `<div class="vz"><button type="button" class="avk" data-kreis="${p.id}"></button>${textFeld(p.id, 'name', p.name, 60, 'personen.name')}${wegKnopf(p.id, p.name)}</div>`).join('')}</div>
    ${neuZeile('personen.neu', 'wer.neu.name', 60)}${zurueck()}`);
   verwalten('personen', 'personen', personen, name => ({ name }));
+  personenKreise();
 }
 
-/** Emoji-Auswahl unter einer Zeile auf- und zuklappen; `fertig` bekommt das gewählte Emoji. */
-function emojiWahl(knopf, fertig) {
+/** Die Kreise der Personen-Seite (nach jedem Umbenennen neu, weil sich Kürzel anderer Personen mit ändern können).
+ *  Ein Tipp auf den Kreis öffnet die Emoji-Wahl für diese Person. */
+function personenKreise() {
+  dlg.querySelectorAll('[data-kreis]').forEach(k => {
+    const id = +k.dataset.kreis, p = person(id);
+    if (!p) return;
+    k.innerHTML = kreis(id, { stumm: true, gross: true });
+    k.setAttribute('aria-label', t('personen.emoji', { name: p.name }));
+    k.onclick = () => emojiWahl(k, async zeichen => {
+      await aendern('PATCH', '/personen/' + id, { emoji: zeichen }).catch(() => {});
+      if (offen?.art === 'personen') personen();
+    }, t('personen.emoji.keins', { kuerzel: kuerzel(id) }), t('personen.emoji', { name: p.name }));
+  });
+}
+
+/** Emoji-Auswahl unter einer Zeile auf- und zuklappen; `fertig` bekommt das gewählte Emoji. Für Personen mit eigenem
+ *  Text für „Kein Emoji“ und einer Überschrift. */
+function emojiWahl(knopf, fertig, keinsText = t('arten.emoji.keins'), titel = '') {
   const zeile = knopf.closest('.vz'), alt = dlg.querySelector('.emgrid'), war = alt?.previousElementSibling === zeile;
   alt?.remove();
   if (war) return;
-  zeile.insertAdjacentHTML('afterend', `<div class="emgrid">${emojiFeld()}<button type="button" class="none" data-em="">${te('arten.emoji.keins')}</button>${EMOJIS.map(m => `<button type="button" data-em="${m}">${m}</button>`).join('')}</div>`);
+  zeile.insertAdjacentHTML('afterend', `<div class="emgrid">${titel ? `<p class="emtitel">${esc(titel)}</p>` : ''}${emojiFeld()}<button type="button" class="none" data-em="">${esc(keinsText)}</button>${EMOJIS.map(m => `<button type="button" data-em="${m}">${m}</button>`).join('')}</div>`);
   zeile.nextElementSibling.onclick = ev => { const k = ev.target.closest('[data-em]'); if (k) fertig(k.dataset.em); };
   emojiFeldBedienen(fertig);
 }
@@ -1014,7 +1139,7 @@ const SEITEN = { wer: () => wer(), kalender, claude, erinnerungen: () => erinner
 function wer() {
   offen = { art: 'wer' };
   oeffnen(t('wer'), `<p class="hint">${te('wer.hinweis')}</p>
-   <div class="people">${plan.personen.map(p => `<button data-ich="${p.id}"><span class="av">${anfang(p.name)}</span>${esc(p.name)}</button>`).join('')}</div>
+   <div class="people">${plan.personen.map(p => `<button data-ich="${p.id}">${kreis(p.id, { stumm: true })}${esc(p.name)}</button>`).join('')}</div>
    <form class="fld" id="neuF"><label for="neuName">${te('wer.neu')}</label><div class="row"><input class="in neu-name" id="neuName" placeholder="${te('wer.neu.name')}" maxlength="60"><button class="btn" id="neuBtn">${te('wer.eintragen')}</button></div></form>`, false, !!st.ich);
   const setzen = async id => {
     st.ich = id; merken();

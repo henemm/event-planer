@@ -2176,7 +2176,10 @@ async def test_kreise_tragen_ueberall_dieselbe_farbe_und_groesse(fest_am_see):
 # AC-14: der eigene Kreis trägt einen Ring in Textfarbe statt der gefüllten Akzentfläche; fremde Kreise tragen keinen.
 async def test_eigener_kreis_mit_ring_hell_und_dunkel(fest_am_see):
     f = fest_am_see("Steffi", "Jonas", "Mia")
-    f["neu"]("Kuchen backen", zustaendig=[f["wer"]["Steffi"], f["wer"]["Jonas"]])
+    kuchen = f["neu"]("Kuchen backen", zustaendig=[f["wer"]["Steffi"], f["wer"]["Jonas"]])
+    # Für den Verlauf: erst Steffi, dann Jonas ändern; neueste zuerst steht Jonas oben.
+    f["aendern"](kuchen, {"ort": "Küche"}, durch=(f["wer"]["Steffi"], "app"))
+    f["aendern"](kuchen, {"ort": "Garten"}, durch=(f["wer"]["Jonas"], "app"))
 
     def rgb(hexwert):
         return "rgb(%d, %d, %d)" % tuple(int(hexwert.strip().lstrip("#")[i:i + 2], 16) for i in (0, 2, 4))
@@ -2201,6 +2204,9 @@ async def test_eigener_kreis_mit_ring_hell_und_dunkel(fest_am_see):
         ring("Kopf", await stil(seite.locator("#meBtn .av")), 0)
         dialog = await leseansicht(seite, "Kuchen backen")
         ring("Leseansicht", await stil(dialog.locator(".vl .who .av")), 1)
+        await dialog.locator("details.verlauf summary").click(timeout=KURZ)
+        await expect(dialog.locator(".vliste .av")).to_have_count(2, timeout=KURZ)
+        ring("Verlauf", await stil(dialog.locator(".vliste .av")), 0)
         await dialog_zu(seite)
         await menue(seite, "Personen")
         ring("Personen-Seite", await stil(dialog.locator(".vz .av")), 1)
@@ -2233,7 +2239,7 @@ async def test_kreise_und_verlauf_mit_axe(fest_am_see, dunkel):
     kaffee = f["neu"]("Kaffee", zustaendig=list(wer.values()), durch=(wer["Omi"], "app"))
     fest_am_see.uhr(HEUTE_0905)
     f["aendern"](kaffee, {"titel": "Kaffee und Kuchen"}, durch=(wer["Opa"], "claude"))
-    f["aendern"](kaffee, {"erledigt": True}, durch=(wer["Olaf"], "app"))
+    f["aendern"](kaffee, {"ort": "Garten"}, durch=(wer["Olaf"], "app"))
     seite = await f["oeffnen"]("Omi", dunkel=dunkel)
     await expect(seite.locator("#board .card .who .av")).to_have_count(8)
     assert await axe_kreise(seite, "Plan") == []
@@ -2428,6 +2434,24 @@ async def test_aufgeklappter_verlauf_uebersteht_das_nachziehen(fest_am_see):
     await expect(dialog.locator("details.verlauf > summary")).to_contain_text("Zuletzt geändert von Opa, heute 09:05")
     await expect(offen.locator(".vliste")).to_contain_text("Titel: „Kaffee“ → „Kaffee und Kuchen“", timeout=KURZ)
     await expect(offen.locator(".vliste .av")).to_have_text(["Op", "Om"])
+    assert not seite.fehler
+
+
+# AC-07 mit AC-32: Wird eine Person umbenannt oder bekommt sie ein Emoji, zeichnet die offene Leseansicht ihre Kreise neu.
+async def test_offene_leseansicht_folgt_namen_und_emoji_der_personen(fest_am_see):
+    f = fest_am_see("Omi", "Opa", "Olaf")
+    planer, nr, wer = f["planer"], f["nr"], f["wer"]
+    f["neu"]("Kaffee kochen", zustaendig=[wer["Omi"], wer["Olaf"]])
+    seite = await f["oeffnen"]("Opa")
+    dialog = await leseansicht(seite, "Kaffee kochen")
+    await expect(dialog.locator(".vl .who .av")).to_have_text(["Om", "Ol"])
+    await dialog.locator(".vl").evaluate("k => { k.marke = 'alt'; }")
+    planer.person_aendern(nr, wer["Omi"], {"name": "Erna"})
+    planer.person_aendern(nr, wer["Olaf"], {"emoji": "🦊"})
+    await neu_geladen(seite)
+    await expect(dialog.locator(".vl .who")).to_contain_text("Erna", timeout=KURZ)
+    await expect(dialog.locator(".vl .who .av")).to_have_text(["E", "🦊"])
+    assert await dialog.locator(".vl").evaluate("k => k.marke") is None, "Die Leseansicht wurde nicht neu gezeichnet"
     assert not seite.fehler
 
 

@@ -25,6 +25,7 @@ Die Grundmechanik folgt Frieda Reist (Konnektor, Kalender-Abo, Web-App zum Insta
 - **Titel und Zeitraum eines Events ändern und das Event löschen darf nur, wer es angelegt hat,** dazu der Betreiber. Bei einem Event, das der Betreiber angelegt hat, ist das zunächst nur er; er kann die Rolle an eine Person des Events abgeben.
 - **E-Mail-Adresse beim Anlegen, freiwillig** (Entscheidung des Product Owners vom 5.12.2026): Wer ein Event anlegt, kann eine E-Mail-Adresse hinterlegen, um sich den Link später erneut schicken zu lassen (Seite „Link verloren?“, die auch erscheint, wenn man nur die Adresse des Planers aufruft). Niemand sonst sieht sie.
 - **Zwischen eigenen Events wechseln:** Die Web-App zeigt die Events, die das Gerät schon geöffnet hat.
+- **Personen erkennen (Issue #10):** Jede Person hat im Event eine feste Farbe und ein eindeutiges Kürzel („Om“, „Op“, „Ol“, wenn mehrere mit „O“ beginnen); auf Wunsch zeigt ihr Kreis ein eigenes Emoji, gewählt auf der Personen-Seite oder über Claude. Die Kreise sehen überall gleich aus; der eigene trägt einen Ring.
 - **Innerhalb eines Events dürfen alle alles:** Einträge anlegen, ändern, verschieben, abhaken, Personen, Arten und Zusatzfelder ergänzen. Einzige Ausnahme: Titel, Zeitraum und Löschen des Events (siehe oben).
 - **Anmeldung in der Web-App:** ein gemeinsamer Link je Event. Beim ersten Öffnen tippt man seinen Namen in der Personenliste an (oder trägt sich neu ein); das Gerät merkt ihn sich. Der Name lässt sich später wechseln.
 - **Anmeldung in der Claude-App:** Jede Person kann den Planer mit ihrem eigenen Claude verbinden. Dafür gibt es je Person eine eigene Verbindungsadresse, die die Web-App anzeigt; der Planer weiß dadurch, wer spricht („meine Aufgaben“). **Eine Verbindung für alles:** Man verbindet Claude einmal und hat darin alle eigenen Events; Claude weiß oder fragt, um welches es geht. Ein selbst angelegtes Event ist sofort mit drin; ein Event, zu dem man später dazukommt, lässt sich in dieselbe Verbindung aufnehmen. Bewusst in Kauf genommen: Weil in der Web-App jeder jeden Namen wählen kann, führt die Verbindungsadresse einer Person auch zu ihren anderen Events.
@@ -61,6 +62,8 @@ Jeder Eintrag hat dieselben festen Felder, dazu die Zusatzfelder des Events.
 | Zusatzfelder | einstellbar | je Event eigene Felder (z. B. „Kosten“, „Wer bringt mit“); je Feld ist festgelegt, ob es auf der Karte steht |
 
 Eine Uhrzeit hat immer eine Dauer (Vorgabe eine Stunde), weil der Kalendereintrag sie braucht.
+
+**Verlauf (Issue #11):** Paula merkt sich je Eintrag, wer ihn wann geändert hat und ob in der App oder über Claude. Im geöffneten Eintrag steht unten unauffällig „Zuletzt geändert von …“; ein Tipp zeigt die Änderungen (was vorher, was nachher; bei der Notiz nur, dass sie geändert wurde). Je Eintrag bleiben höchstens 50 Änderungen, die Anlage geht nie verloren. Nicht festgehalten werden Löschen (der Verlauf verschwindet mit dem Eintrag), das Entfernen einer Person (ihr Name bleibt im Verlauf stehen) und das Löschen einer Art oder eines Zusatzfelds. Im Kalender-Abo erscheint der Verlauf nicht.
 
 ## Arten
 
