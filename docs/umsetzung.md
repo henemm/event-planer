@@ -120,11 +120,11 @@ Nach Paket 2 hat der Product Owner die laufende Web-App mit erfundenen Beispield
 
 Die Live-Prüfung der laufenden Instanz (Browser und iOS-Safari) hat 15 Befunde an der Oberfläche und 9 Fehler in der Betriebsanleitung ergeben; dazu zwei Nachträge des Product Owners vom 5.12.2026. Spec: `docs/specs/bugfix/befunde-live-pruefung.md`.
 
-- **Oberfläche:** Zeitraum-Ansicht mit Tagesspalten von mindestens 240 px auf allen Breiten, seitlich rollend und einrastend; ab 640 px Pfeilknöpfe „‹“, „Heute“, „›“, nur wenn die Reihe überläuft. Datum- und Uhrzeitfelder ohne eigenes Aussehen von iOS, alle Eingabefelder mindestens 16 px (kein hängender Zoom), Schriftgrößen in rem. Tipp-Sperre: Während ein Finger auf dem Plan liegt, wird nicht neu gezeichnet; Notausstieg bei `pointercancel`, `contextmenu`, `blur`, `visibilitychange` und nach 3 s; ältere Antworten des Dienstes werden verworfen (`mindestStand`). Kontrast in hell und dunkel, die Karte als zwei Knöpfe (Haken und Inhalt), Tippflächen mindestens 44 px, Titel im Kopf am Handy zweizeilig, Frist mit „×“ und höchstens bis zum letzten Tag.
+- **Oberfläche:** Zeitraum-Ansicht mit Tagesspalten von mindestens 240 px auf allen Breiten, seitlich rollend und einrastend; ab 640 px Pfeilknöpfe „‹“, „Heute“, „›“, nur wenn die Reihe überläuft. Datum- und Uhrzeitfelder ohne eigenes Aussehen von iOS, alle Eingabefelder mindestens 16 px (kein hängender Zoom), Schriftgrößen in rem. Tipp-Sperre: Während ein Finger auf dem Plan liegt, wird nicht neu gezeichnet; Notausstieg bei `pointercancel`, `contextmenu`, `blur`, `visibilitychange` und nach 3 s; ältere Antworten des Dienstes werden verworfen (`mindestStand`). Kontrast in hell und dunkel, die Karte als zwei Knöpfe (Haken und Inhalt), Tippflächen mindestens 44 px, Titel im Kopf am Handy zweizeilig, Frist mit „×“ und höchstens bis zum letzten Tag; „×“ leert Attribut und Wert des Feldes, damit das Leeren und Speichern auch in Safari (WebKit) klappt.
 - **Nachtrag 10, „Event löschen“:** eigener Punkt unter „Dieses Event“ mit eigener Seite; gelöscht wird erst beim zweiten Tipp, wer das Event nicht angelegt hat, sieht nur den Hinweis. Der Dienst bleibt unverändert.
 - **Nachtrag 11, „Eigenes Emoji“:** Regel im Dienst `regeln.emoji_lesen`: leer oder genau ein Emoji (ein Graphem, auch zusammengesetzt: Variantenzeichen, Hautton, Verbindungszeichen, Flaggen, Tastenzeichen), ohne neue Bibliothek über die Bauform geprüft, höchstens 16 Zeichen; Fehler `emoji`. Gilt für Einträge und Arten in Web-Schnittstelle und Konnektor (`Planer`), geprüft nur, wenn `emoji` neu gesetzt wird: ein alter, nicht regelgerechter Wert bleibt bei anderen Änderungen erhalten. In der App das Feld „Eigenes Emoji“ und eine Auswahl von 48 Emojis.
 - **Betrieb:** `PAULA_ANTWORT_AN` setzt den Kopf `Reply-To` der Mails (ohne Angabe keiner). `python -m paula schluessel <datei>` (`paula/einrichten.py`, `ERZEUGER`, `schluessel_eintragen`) füllt die leeren Zeilen `PAULA_BETREIBER_SCHLUESSEL=` und `PAULA_PUSH_SCHLUESSEL=` der Einstellungsdatei über eine Nachbardatei (Rechte 600, `os.replace`), behält Rechte und Besitzer und nennt nur die Namen; fehlt Datei oder Zeile, bricht er ab, ohne etwas zu ändern. `PAULA_SICHERUNG_MELDEN` (nur `https://`) ruft die Sicherung nach Erfolg einmal auf (`sichern.melden`), bei Fehlschlag nicht. Der Server installiert nur die schlanke Liste `requirements-betrieb.txt` (aiohttp, cryptography und Abhängigkeiten); `requirements.txt` bindet sie ein und ergänzt die Testwerkzeuge. Die nginx-Bremsen stehen in `betrieb/nginx-paula-zone.conf` für `conf.d/`, die Seitendatei heißt wie die Adresse.
-- **Prüfwerkzeuge:** axe (`axe-playwright-python`, nur in den Tests) prüft Kontrast hell und dunkel und verschachtelte Bedienelemente; der Zieh-Test läuft zusätzlich in Firefox (Playwright), die Prüfung auf GitHub lädt dafür Firefox. Echtes iOS-Safari prüfen die Tests nicht; dafür die Abnahme im iOS-Simulator (siehe Spec).
+- **Prüfwerkzeuge:** axe (`axe-playwright-python`, nur in den Tests) prüft Kontrast hell und dunkel und verschachtelte Bedienelemente; der Zieh-Test läuft zusätzlich in Firefox, das Leeren und Speichern der Frist zusätzlich in WebKit, der Technik von Safari (Playwright); die Prüfung auf GitHub lädt dafür Firefox und WebKit. WebKit unter Linux ersetzt echtes iOS-Safari nicht; die Abnahme im iOS-Simulator und am iPhone bleibt (siehe Spec).
 
 ## Datenmodell (kurz)
 
@@ -168,7 +168,7 @@ Alles JSON. Fehler: `{"fehler": "<code>", "meldung": "<Text in der Sprache der P
 
 ```
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-.venv/bin/python -m playwright install chromium firefox   # einmalig: Browser für die Tests der Oberfläche
+.venv/bin/python -m playwright install chromium firefox webkit   # einmalig: Browser für die Tests der Oberfläche
 .venv/bin/python -m pytest -q          # alle Tests
 PAULA_BETREIBER_SCHLUESSEL=probe .venv/bin/python -m paula   # Dienst lokal auf Port 8717
 .venv/bin/python -m paula push-schluessel   # neuer Schlüssel für Mitteilungen (PAULA_PUSH_SCHLUESSEL)
@@ -177,7 +177,7 @@ PAULA_BETREIBER_SCHLUESSEL=probe .venv/bin/python -m paula   # Dienst lokal auf 
 PAULA_MAIL_DATEI=/tmp/mails.jsonl PAULA_BETREIBER_SCHLUESSEL=probe .venv/bin/python -m paula   # Mails nur in eine Datei
 ```
 
-Die Oberfläche prüft `tests/test_oberflaeche.py` im echten Browser (Playwright, Chromium) in Handy-, Tablet- und Desktop-Breite. In einer Claude-Sitzung ist der Browser schon da: statt `playwright install` die Tests mit `PAULA_CHROMIUM=/opt/pw-browsers/chromium` starten. Ohne installiertes Playwright werden diese Tests übersprungen.
+Die Oberfläche prüft `tests/test_oberflaeche.py` im echten Browser (Playwright, Chromium; einzelne Tests zusätzlich in Firefox und WebKit) in Handy-, Tablet- und Desktop-Breite. In einer Claude-Sitzung ist der Browser schon da: statt `playwright install` die Tests mit `PAULA_CHROMIUM=/opt/pw-browsers/chromium` starten. Ohne installiertes Playwright werden diese Tests übersprungen.
 
 Neue Bibliothek: in `requirements.in` eintragen, in frischer Umgebung installieren, `pip freeze` aufteilen: Dienst und seine Abhängigkeiten nach `requirements-betrieb.txt`, Testwerkzeuge nach `requirements.txt` (bindet die Betriebsliste mit `-r requirements-betrieb.txt` ein). Tests nutzen nur erfundene Daten (`tests/conftest.py`).
 
