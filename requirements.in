@@ -1,7 +1,11 @@
-# Bibliotheken des Dienstes (ohne Versionen). Die festen Versionen stehen in requirements.txt.
-# Neue Bibliothek: hier eintragen, requirements.txt neu erzeugen (siehe docs/umsetzung.md), beide Dateien committen.
+# Bibliotheken (ohne Versionen). Die festen Versionen stehen in requirements-betrieb.txt (Dienst) und requirements.txt
+# (Tests, bindet die Betriebsliste ein). Neue Bibliothek: hier eintragen, die passende Liste neu erzeugen (siehe
+# docs/umsetzung.md), alle Dateien committen.
+# Dienst (requirements-betrieb.txt)
 aiohttp
+cryptography
+# Tests (requirements.txt)
 pytest
 pytest-aiohttp
 playwright
-cryptography
+axe-playwright-python

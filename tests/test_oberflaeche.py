@@ -159,10 +159,10 @@ async def test_zeitraum_am_desktop(buehne):
     # Zusatzfeld, das für die Karte freigegeben ist
     await expect(spalte(seite, "2026-12-26").locator(".card", has_text="Brunch").locator(".cf")).to_contain_text("Kosten 25 €")
     await expect(spalte(seite, "2026-12-26").locator(".card", has_text="Tante Greta").locator(".cf")).not_to_contain_text("Stollen")
-    # Alle Spalten nebeneinander, gleich breit, nichts rollt seitwärts.
+    # Spalten gleich breit und mindestens 240 px; die Reihe rollt seitlich (AC-1), nur die Seite selbst nicht.
     breiten = await seite.locator("#board .col").evaluate_all("s => s.map(e => Math.round(e.getBoundingClientRect().width))")
-    assert max(breiten) - min(breiten) <= 1
-    assert await seite.evaluate("(b => b.scrollWidth <= b.clientWidth)(document.querySelector('#board'))")
+    assert max(breiten) - min(breiten) <= 1 and min(breiten) >= 240, breiten
+    assert await seite.evaluate("(b => b.scrollWidth > b.clientWidth)(document.querySelector('#board'))")
     await kein_seitliches_rollen(seite)
     # Die Schriften kommen von der App selbst.
     await seite.evaluate("document.fonts.ready")
@@ -271,7 +271,7 @@ async def test_eintrag_oeffnen_leseansicht_und_verschieben(buehne):
 async def test_unterpunkte_und_haken_in_der_leseansicht(buehne):
     seite = await buehne["oeffnen"](DESKTOP)
     karte = spalte(seite, buehne["heute"]).locator(".card", has_text="Kartoffelsalat vorbereiten")
-    await karte.press("Enter")  # Karten lassen sich mit der Tastatur öffnen
+    await karte.locator(".cb").press("Enter")  # Karten lassen sich mit der Tastatur öffnen (über ihren Knopf .cb, AC-12)
     dialog = seite.locator("#dlg")
     await expect(dialog.locator(".subs label")).to_have_text(["Kartoffeln kochen", "Brühe ansetzen", "Gurken schneiden", "Abschmecken"])
     await dialog.get_by_label("Gurken schneiden").check()
@@ -595,11 +595,11 @@ async def test_einstellungen_menue_und_zurueck(buehne, groesse):
     await seite.click("#meBtn")
     await expect(seite.locator("#dlg .menu b")).to_have_text(
         ["Ida", "Kalender abonnieren", "Mit Claude verbinden", "Erinnerungen", "Sprache", "Titel und Zeitraum", "Personen", "Arten",
-         "Zusatzfelder", "Event wechseln", "Neues Event", "App installieren"])
+         "Zusatzfelder", "Event löschen", "Event wechseln", "Neues Event", "App installieren"])
     await expect(seite.locator("#dlg .menu small")).to_have_text([
         "Namen wechseln", "Das Event in der eigenen Kalender-App sehen", "Den Planer im Gespräch bedienen",
         "Hinweise auf dem Handy", "Deutsch", "Weihnachtstage · Mi 23. bis So 27. Dezember", "Ida, Karl, Tom, Lea",
-        "Programm, Essen, Einkauf, Aufgabe", "Kosten, Wer bringt mit", "Weihnachtstage", "Ein eigenes Event anlegen", "Paula plant auf den Startbildschirm legen"])
+        "Programm, Essen, Einkauf, Aufgabe", "Kosten, Wer bringt mit", "Das kann nur der Admin", "Weihnachtstage", "Ein eigenes Event anlegen", "Paula plant auf den Startbildschirm legen"])
     await expect(seite.locator("#dlg .menu .trenner")).to_have_text(["Dieses Event", "Meine Events"])
     await seite.locator("#dlg .menu button", has_text="Erinnerungen").click()
     await expect(seite.locator("#dlg h2")).to_have_text("Erinnerungen")
@@ -686,8 +686,9 @@ async def test_sprache_wechseln_gilt_fuer_die_person(buehne):
     await seite.locator("#dlg .foot button").click()
     await expect(seite.locator("#dlg .menu b")).to_have_text(
         ["Lea", "Subscribe to calendar", "Connect to Claude", "Reminders", "Language", "Title and period", "People", "Types",
-         "Extra fields", "Switch event", "New event", "Install app"])
+         "Extra fields", "Delete event", "Switch event", "New event", "Install app"])
     await expect(seite.locator("#dlg .menu small").nth(4)).to_have_text("English")
+    await expect(seite.locator("#dlg .menu small").nth(9)).to_have_text("Only the admin can do this")
     assert not seite.fehler
 
 

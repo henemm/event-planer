@@ -13,7 +13,7 @@
   unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
 
 :root{
-  --bg:#F2F4F0; --surface:#FFFFFF; --col:#E8EBE5; --ink:#1A2521; --muted:#5E6A65; --line:#D3D9D0;
+  --bg:#F2F4F0; --surface:#FFFFFF; --col:#E8EBE5; --ink:#1A2521; --muted:#4C5752; --line:#D3D9D0;
   --accent:#1F6F5B; --on-accent:#FFFFFF; --warn:#C2412D;
   --f-display:"Bricolage Grotesque","Figtree",system-ui,sans-serif; --f-text:"Figtree",system-ui,-apple-system,"Segoe UI",sans-serif;
   --shadow:0 1px 2px rgba(20,30,25,.06),0 6px 16px -8px rgba(20,30,25,.18);
@@ -33,8 +33,8 @@ button,input,select,textarea{font:inherit;color:inherit}
 input,select,textarea{font-size:max(16px,1rem)}
 /* Datum und Uhrzeit: iOS-Safari gibt diesen Feldern eine eigene Mindestbreite und rechnet Innenabstand und Rahmen
    zur Breite dazu; ohne eigenes Aussehen halten sie sich an ihre Spalte wie jedes andere Feld. */
-input[type=date],input[type=time]{-webkit-appearance:none;appearance:none;box-sizing:border-box;min-width:0;max-width:100%;display:block}
-input::-webkit-date-and-time-value{text-align:left;min-height:1.4em;margin:0}
+input[type=date],input[type=time]{-webkit-appearance:none;appearance:none;box-sizing:border-box;min-width:0;max-width:100%;display:block;line-height:1.25}
+input::-webkit-date-and-time-value{text-align:left;min-height:1.25em;margin:0}
 button{cursor:pointer}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .page{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:8px 90px;max-width:1560px;margin:0 auto;display:flex;flex-direction:column;gap:6px}
@@ -47,9 +47,13 @@ button{cursor:pointer}
 .top .mark{width:32px;height:32px;flex:none}
 .ev{flex:1;min-width:0}
 .ev h1{font:700 1.3125rem/1.1 var(--f-display);margin:0;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Pfeilknöpfe der Zeitraum-Ansicht: nur ab 640 px und nur, wenn die Reihe überläuft (app.js setzt hidden). */
+.blaettern{display:flex;gap:4px;flex:none}
+.blaettern button{border:0;background:var(--col);border-radius:12px;min-width:44px;height:44px;padding:0 12px;font-weight:600}
+.blaettern button:first-child,.blaettern button:last-child{font-size:1.25rem}
 .ev p{margin:0;color:var(--muted);font-size:0.7812rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .seg{display:inline-flex;background:var(--col);border-radius:12px;padding:3px}
-.seg button{border:0;background:none;padding:6px 10px;border-radius:9px;font-weight:600;color:var(--muted);display:inline-flex;gap:6px;align-items:center}
+.seg button{border:0;background:none;padding:6px 10px;border-radius:9px;font-weight:600;color:var(--muted);display:inline-flex;gap:6px;align-items:center;justify-content:center;min-width:44px}
 .seg button[aria-pressed="true"]{background:var(--surface);color:var(--ink);box-shadow:var(--shadow)}
 .ib{position:relative;border:0;background:var(--col);border-radius:12px;width:38px;height:38px;display:grid;place-items:center;flex:none}
 .ib .dot{position:absolute;top:7px;right:7px;width:9px;height:9px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px var(--col)}
@@ -59,7 +63,10 @@ button{cursor:pointer}
 .active:empty{display:none}
 .active button{border:0;background:color-mix(in srgb,var(--accent) 13%,transparent);color:var(--ink);border-radius:999px;padding:4px 10px 4px 12px;font-size:0.8125rem;font-weight:500}
 @media (max-width:899px){ .seg .lbl{display:none} }
-@media (max-width:639px){ .top .mark{display:none} .ev h1{font-size:1.1875rem} }
+/* Am Handy bis zu zwei Zeilen; ein umbrechender Titel (Klasse lang, gesetzt von app.js) wird etwas kleiner. */
+@media (max-width:639px){ .top .mark{display:none} .blaettern{display:none}
+  .ev h1{font-size:1.1875rem;white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow-wrap:anywhere}
+  .ev h1.lang{font-size:1rem} }
 
 /* Tagesleiste */
 .strip{display:flex;gap:6px;align-items:stretch}
@@ -78,7 +85,8 @@ button{cursor:pointer}
 @media (max-width:639px){ .strip .arr{display:none} }
 
 /* Zeitraum: Spalten */
-.board{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:10px;align-items:start;min-width:0}
+/* Jede Tagesspalte mindestens 240 px breit; passen nicht alle nebeneinander, rollt die Reihe seitlich und rastet ein. */
+.board{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(240px,1fr);gap:10px;align-items:start;min-width:0;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;padding-bottom:8px}
 .board.has-stub{grid-template-columns:44px}
 .stub{border:0;background:var(--col);border-radius:16px;color:var(--muted);padding:14px 0;display:flex;flex-direction:column;align-items:center;gap:10px;min-height:150px;scroll-snap-align:start}
 .stub span{writing-mode:vertical-rl;font-size:0.8125rem;font-weight:500}
@@ -96,7 +104,8 @@ button{cursor:pointer}
 .ring{width:20px;height:20px}
 .ring .rt{fill:none;stroke:color-mix(in srgb,var(--muted) 30%,transparent);stroke-width:3}
 .ring .rv{fill:none;stroke:var(--accent);stroke-width:3;stroke-linecap:round}
-.col.past{opacity:.75}
+/* Vergangene Tage: gedämpft wird der Hintergrund, nicht der Text (Kontrast mindestens 4,5:1). */
+.col.past{background:color-mix(in srgb,var(--col) 55%,var(--bg))}
 .cards{display:flex;flex-direction:column;gap:7px;padding:8px 10px 6px;min-height:40px}
 .grp{font-size:0.6875rem;letter-spacing:.1em;text-transform:uppercase;font-weight:600;color:var(--muted);padding:6px 4px 0;display:flex;align-items:center;gap:8px}
 .grp::after{content:"";flex:1;height:1px;background:color-mix(in srgb,var(--muted) 25%,transparent)}
@@ -107,7 +116,7 @@ button{cursor:pointer}
 .quick:focus{background:var(--surface);border-color:var(--accent);outline:0}
 
 /* Karte */
-.card{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:14px;cursor:pointer;background:var(--surface);box-shadow:var(--shadow);border:1px solid transparent;transition:border-color .15s;min-width:0;flex:1}
+.card{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;min-height:44px;border-radius:14px;cursor:pointer;background:var(--surface);box-shadow:var(--shadow);border:1px solid transparent;transition:border-color .15s;min-width:0;flex:1}
 .cards>.card{flex:none}
 .card:hover{border-color:color-mix(in srgb,var(--accent) 45%,transparent)}
 .chk{flex:none;width:24px;height:24px;border-radius:50%;border:1.5px solid color-mix(in srgb,var(--muted) 70%,var(--surface));background:var(--surface);padding:0;display:grid;place-items:center;transition:background .15s,border-color .15s;position:relative}
@@ -121,7 +130,7 @@ button{cursor:pointer}
 .tm.late{color:var(--warn)}
 .tm.soft{color:var(--muted)}
 .ct{font-weight:600;line-height:1.25;overflow-wrap:anywhere}
-.card.done{box-shadow:none;background:color-mix(in srgb,var(--surface) 50%,transparent);padding-block:7px}
+.card.done{box-shadow:none;background:color-mix(in srgb,var(--surface) 50%,transparent)}
 .done .ct{text-decoration:line-through;text-decoration-color:var(--muted);font-weight:400;color:var(--muted)}
 .done .em{filter:grayscale(1);opacity:.7}
 .cd{font-size:0.8438rem;color:var(--muted)}
@@ -152,7 +161,6 @@ button{cursor:pointer}
 .pg .quick{margin:6px 0 0 56px}
 .pg.vor .quick{margin-left:0}
 
-@media (max-width:1099px){ .view-span .board{grid-auto-columns:minmax(240px,1fr);overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:8px;scrollbar-width:none} }
 @media (max-width:639px){ .view-span .board{grid-auto-columns:86%} }
 .view-span .strip,.view-span .pager,.view-day .board{display:none}
 
@@ -180,8 +188,12 @@ textarea.in{resize:vertical;min-height:60px}
 .row>.fld.breit{flex-basis:230px}
 .trow{display:flex;gap:8px}
 .embtn{width:50px;flex:none;display:grid;place-items:center;font-size:1.375rem;padding:0}
-.emgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(42px,1fr));gap:4px;background:var(--bg);border-radius:14px;padding:8px}
-.emgrid button{border:0;background:none;font-size:1.375rem;height:40px;border-radius:10px}
+.emgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:4px;background:var(--bg);border-radius:14px;padding:8px}
+.emgrid button{border:0;background:none;font-size:1.375rem;height:44px;border-radius:10px}
+/* Eigenes Emoji: gewöhnliches Textfeld oben im Emoji-Fenster (die Emoji-Tastatur kann eine Seite nicht aufklappen). */
+.emgrid .emeigen{grid-column:1/-1;display:flex;flex-direction:column;gap:4px;padding:0 0 6px}
+.emeigen label{font-size:0.75rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.emeigen .in{background:var(--surface)}
 .emgrid button:hover{background:var(--surface)}
 .emgrid .none{grid-column:1/-1;font-size:0.875rem;color:var(--muted);text-align:left;padding:0 8px}
 .opts{display:flex;flex-wrap:wrap;gap:6px}
@@ -192,7 +204,7 @@ textarea.in{resize:vertical;min-height:60px}
 .opt input:focus-visible+span{outline:2px solid var(--accent);outline-offset:2px}
 .subs{display:flex;flex-direction:column;gap:9px}
 .subs label{display:flex;align-items:center;gap:10px}
-.subs input[type=checkbox],.sw input{width:20px;height:20px;accent-color:var(--accent);flex:none}
+.subs input[type=checkbox],.sw input{width:20px;height:20px;accent-color:var(--accent);flex:none;position:relative;z-index:1}
 .subs input:checked+span{color:var(--muted);text-decoration:line-through}
 details.more>summary{cursor:pointer;padding:4px 0}
 details.more[open]>summary{margin-bottom:14px}
@@ -207,6 +219,8 @@ details.more>.stack{display:flex;flex-direction:column;gap:16px}
 .menu button:hover{background:var(--bg)}
 .menu .ic{width:22px;height:22px;color:var(--accent)}
 .menu b{display:block;font-weight:600}.menu small{color:var(--muted);font-size:0.8125rem}
+.menu .rot b{color:var(--warn)}
+.menu .rot .ic{color:var(--warn)}
 .menu .da{margin-left:auto;color:var(--accent);font-size:0.7812rem;font-weight:600;white-space:nowrap}
 .people{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
 .people button{border:0;background:var(--bg);border-radius:14px;padding:12px;display:flex;align-items:center;gap:10px;font-weight:600;min-width:0;text-align:left;overflow-wrap:anywhere}
@@ -308,8 +322,13 @@ html{overflow-x:hidden;-webkit-text-size-adjust:100%}
 details>summary{display:list-item}
 :is(.ib,.me,.x,.weg,.seg button,.pill,.opt,.link,.strip .arr,.emgrid button,.subs label,.sw,summary,.active button,.addr .btn,.an .btn)::after{content:"";position:absolute;
   inset:min(0px,calc((100% - 44px) / 2))}
-.chk::after{inset:-10px}
-.vh .chk::after{inset:-6px}
+/* Die Fläche rechnet ab der Innenkante des Rahmens (1,5 px): 21 + 2 × 11 = 43 px plus Rahmen, also mindestens 44 px.
+   Oben und unten bleibt sie innerhalb des Innenabstands der Karte (10 px). */
+.chk::after{inset:-11px}
+.vh .chk::after{inset:-8px}
 /* Frist leeren (iOS trägt beim Antippen eines leeren Datumsfelds sofort das heutige Datum ein) */
 .mit-x{display:flex;gap:6px;align-items:center}
 .mit-x .in{flex:1}
+/* Event löschen (eigener Punkt und eigene Seite) */
+.btn.rot{background:var(--warn);color:var(--on-accent)}
+.foot.umbruch{flex-wrap:wrap}

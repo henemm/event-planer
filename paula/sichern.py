@@ -5,9 +5,8 @@ geprüft mit `integrity_check`. Je Tag eine Datei `paula-<datum>.sqlite`; die ne
 """
 from __future__ import annotations
 
-import urllib.request
-
 import sqlite3
+import urllib.request
 from datetime import date
 from pathlib import Path
 

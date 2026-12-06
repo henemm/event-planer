@@ -55,6 +55,35 @@ def text_lesen(wert, laenge: int, code: str, pflicht: bool = False) -> str:
     return wert
 
 
+# Genau ein Emoji, ohne Bibliothek: Bauform aus Grundzeichen der Emoji-Bereiche von Unicode, optional Variantenzeichen
+# (U+FE0F) und Hautton, beliebig oft mit dem Verbindungszeichen U+200D verbunden; dazu die Sonderformen Flagge aus zwei
+# Regionalzeichen, Tastenzeichen (1️⃣) und Flagge mit Kennzeichen-Folge (🏴 + Kennzeichen + Abschluss).
+_EMOJI_GRUND = (
+    "©®‼⁉™ℹ←-⇿⌀-⏿Ⓜ■-◿☀-➿⤀-⥿"
+    "⬀-⯿〰〽㊗㊙\U0001f000-\U0001f1e5\U0001f200-\U0001f3fa\U0001f400-\U0001faff"
+)
+_EMOJI_TEIL = f"[{_EMOJI_GRUND}]️?[\U0001f3fb-\U0001f3ff]?"
+_EMOJI = re.compile(
+    rf"{_EMOJI_TEIL}(?:‍{_EMOJI_TEIL})*"
+    r"|[\U0001f1e6-\U0001f1ff]{2}"
+    r"|[0-9#*]️?⃣"
+    r"|\U0001f3f4[\U000e0020-\U000e007e]+\U000e007f"
+)
+EMOJI_LAENGE = 16
+
+
+def emoji_lesen(wert) -> str:
+    """Emoji eines Eintrags oder einer Art: leer oder genau ein sichtbares Zeichen (Graphem) aus Emojis."""
+    if wert is None:
+        return ""
+    if not isinstance(wert, str):
+        raise Fehler("emoji")
+    wert = wert.strip()
+    if wert and (len(wert) > EMOJI_LAENGE or not _EMOJI.fullmatch(wert)):
+        raise Fehler("emoji")
+    return wert
+
+
 def zeit_lesen(wert) -> dict:
     """Zeitangabe eines Eintrags: Uhrzeit mit Dauer oder grobe Tageszeit. Ohne Angabe gilt „irgendwann“."""
     if wert is None:

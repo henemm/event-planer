@@ -24,13 +24,15 @@ Maßgeblich ist der klickbare Entwurf `docs/entwurf/vorschau.html` (erfundene Be
 | Fläche (Karten, Dialoge) | `#FFFFFF` | `#1D2523` |
 | Spaltengrund, stille Knöpfe | `#E8EBE5` | `#171D1B` |
 | Schrift | `#1A2521` | `#E9EEEB` |
-| Nebentext | `#5E6A65` | `#98A49F` |
+| Nebentext | `#4C5752` | `#98A49F` |
 | Linien | `#D3D9D0` | `#2B3532` |
 | Akzent | `#1F6F5B` | `#62C7AB` |
 | Schrift auf Akzent | `#FFFFFF` | `#0F1513` |
 | Frist (Hinweis, überschritten) | `#C2412D` | `#F2735F` |
 
 - Hell und dunkel folgen dem Gerät.
+- **Kontrast (Live-Prüfung, Befund 7):** Nebentext erreicht in beiden Farbschemata auf Fläche, Seitengrund und Spaltengrund mindestens 4,5:1 (WCAG AA); die Werte der Tabelle gelten in `app.css` (`--muted`). Vergangene Spalten dämpfen den Hintergrund, nicht den Text (keine Durchsichtigkeit auf Schrift); dasselbe gilt für erledigte Karten, Frist-Hinweis, Gruppenköpfe und den Fortschritt. Geprüft mit axe, hell und dunkel.
+- Schriftgrößen stehen in rem, damit die Textvergrößerung des Browsers greift; Eingabefelder haben mindestens 16 px (sonst zoomt iOS-Safari beim Antippen hinein).
 - Überschriften, Tageszahlen, Titel in Dialogen: „Bricolage Grotesque“ (fett). Alles andere: „Figtree“. Beide Schriften liefert die App selbst aus (nichts von fremden Servern, auch ohne Netz da); Rückfall auf die Systemschrift.
 - Zeiten und Zähler mit gleich breiten Ziffern.
 - Rundungen: Spalten 18 px, Karten 14 px, Eingabefelder 12 px, Dialoge 22 px, Auswahl-Pillen ganz rund. Karten tragen einen weichen Schatten statt eines Rahmens.
@@ -38,18 +40,19 @@ Maßgeblich ist der klickbare Entwurf `docs/entwurf/vorschau.html` (erfundene Be
 ## Bausteine
 
 ### Kopfzeile (bleibt beim Rollen oben)
-Symbol, Titel des Events mit Zeitraum klein darunter, Umschalter **Zeitraum | Tag** (Symbole, ab 900 px mit Wort), Filter-Knopf, Kreis mit dem Anfangsbuchstaben der Person.
+Symbol, Titel des Events mit Zeitraum klein darunter, Umschalter **Zeitraum | Tag** (Symbole, ab 900 px mit Wort; jeder Knopf mindestens 44 px breit), Filter-Knopf, Kreis mit dem Anfangsbuchstaben der Person.
 
 - **Filter-Knopf** öffnet drei Schalter: „Nur meine“, „Erledigtes ausblenden“, „Vergangene Tage ausblenden“ (voreingestellt an). Ist „Nur meine“ oder „Erledigtes ausblenden“ aktiv, trägt der Knopf einen Punkt und unter der Kopfzeile steht je ein Hinweis-Knopf („Nur meine ✕“) zum schnellen Abschalten.
 - **Personen-Kreis** öffnet die Einstellungen: Namen wechseln, Kalender abonnieren (alles oder nur meins, Adresse kopieren), Mit Claude verbinden (persönliche Verbindungsadresse kopieren), Erinnerungen (zwei Schalter: eigener Eintrag steht bald an; Frist rückt näher), Sprache.
 
 ### Zeitraum-Ansicht
 - Erste Spalte **„Möglichst bald“** (ohne festen Tag), danach je Tag eine Spalte. Kopf: große Tageszahl, Wochentag, bei heute „Heute“; rechts ein kleiner Fortschrittsring mit „1/7“ (erledigt/gesamt). Die heutige Spalte ist in der Akzentfarbe getönt und umrandet.
-- Vergangene Tage sind, wenn ausgeblendet, ein schmaler Streifen links („1 vergangener Tag“), ein Tipp blendet sie ein; eingeblendet sind sie blasser und tragen im Kopf „ausblenden“.
+- Vergangene Tage sind, wenn ausgeblendet, ein schmaler Streifen links („1 vergangener Tag“), ein Tipp blendet sie ein; eingeblendet ist ihr Spaltengrund gedämpft (die Schrift bleibt voll deckend) und sie tragen im Kopf „ausblenden“.
 - Innerhalb eines Tages gliedern feine Zwischenzeilen: **Früh, Vormittag, Nachmittag, Abend, Irgendwann** (nur, wo es Einträge gibt). Einträge mit Uhrzeit stehen in der passenden Gruppe (vor 12 Uhr Vormittag, vor 18 Uhr Nachmittag, sonst Abend), nach Uhrzeit geordnet. In „Möglichst bald“ zählt die Frist, früheste zuerst, ohne Frist am Ende.
 - **Frist-Hinweis:** Am Tag einer Frist steht oben in der Tagesspalte je offenem Eintrag eine rötlich getönte Zeile mit Fähnchen („Spätestens heute: 📌 Geschenke einpacken“); ein Tipp öffnet den Eintrag.
 - **Schnelleingabe** unten in jeder Spalte: Titel tippen, Enter, der Eintrag steht in diesem Tag (Art Aufgabe, zuständig die eigene Person, „irgendwann“). Beginnt der Text mit einer Uhrzeit („15:00 Kaffee“), wird sie übernommen, Dauer eine Stunde. Das Feld bleibt für den nächsten Eintrag bereit.
 - **Ziehen** einer Karte auf eine andere Spalte verschiebt sie.
+- **Breite (Entscheidung des Product Owners nach der Live-Prüfung):** Jede Tagesspalte ist auf allen Breiten mindestens 240 px breit. Passen nicht alle nebeneinander, rollt die Reihe seitlich und rastet ein; kurze Events sehen aus wie bisher, die Spalten teilen sich die Breite. Ab 640 px stehen dann in der Kopfzeile drei Knöpfe „‹“, „Heute“, „›“ (je 44 px hoch, nur sichtbar, wenn die Reihe überläuft): Die Pfeile blättern um rund 80 % der sichtbaren Breite, „Heute“ stellt die heutige Spalte nach vorn. Beim Öffnen steht „Heute“ vorn. Verworfen: Umbruch der Tage in Zeilen.
 
 ### Tag-Ansicht
 - **Tagesleiste:** Pillen „mögl. bald“ und je Tag Wochentag und Tageszahl; der gewählte Tag in der Akzentfarbe; ein Punkt unter Tagen, an denen die eigene Person noch etwas Offenes hat; bei ausgeblendeten vergangenen Tagen vorn ein „‹“ zum Einblenden.
@@ -61,7 +64,8 @@ Symbol, Titel des Events mit Zeitraum klein darunter, Umschalter **Zeitraum | Ta
 - Bei fester Uhrzeit darüber klein in der Akzentfarbe „14:00 · 1,5 Std.“ (in der Tag-Ansicht steht die Zeit stattdessen in der Zeitspalte); eine grobe Tageszeit zeigt nur die Gruppe. In „Möglichst bald“: „spätestens 24.12.“, rot, wenn überschritten.
 - Titel mit Emoji davor (eigenes Emoji des Eintrags, sonst das der Art).
 - Fußzeile: Zuständige als Kreise mit Anfangsbuchstaben (eigene Person in der Akzentfarbe) oder Pille „Alle“; Zähler der Unterpunkte „2/4“; Zusatzfelder, die für die Karte freigegeben sind („Kosten 45 €“).
-- **Erledigt** schrumpft die Karte auf eine blasse Zeile: Haken gefüllt, Titel durchgestrichen, sonst nichts.
+- **Erledigt** schrumpft die Karte auf eine gedämpfte Zeile (halb durchsichtiger Grund, Titel in Nebentext-Farbe): Haken gefüllt, Titel durchgestrichen, sonst nichts.
+- **Bedienung (Live-Prüfung, Befund 8 und 9):** Die Karte besteht aus zwei Knöpfen nebeneinander, dem Haken und dem Inhalt (öffnet den Eintrag), ohne verschachtelte Bedienelemente; der Name des Inhalt-Knopfs enthält den sichtbaren Text. Jede Karte ist mindestens 44 px hoch; die Tippfläche des Hakens ist mindestens 44 px × 44 px und bleibt auf der eigenen Karte.
 
 ### Eintrag geöffnet: Leseansicht
 - Getönter Kopf mit großem Haken, Art in kleiner Schrift, Titel mit Emoji.
@@ -70,9 +74,18 @@ Symbol, Titel des Events mit Zeitraum klein darunter, Umschalter **Zeitraum | Ta
 - Unten „Bearbeiten“ und „Fertig“.
 
 ### Eintrag bearbeiten
-- Reihenfolge: Titel mit Emoji-Knopf davor (zeigt blass das Emoji der Art; Auswahl öffnet ein Raster, erste Möglichkeit „Kein eigenes Emoji“), Art (Pillen mit Emoji), Tag, „Spätestens bis“ (freiwillig, nur bei „Möglichst bald“), Zeit (Tageszeit | Uhrzeit; bei Uhrzeit Beginn und Dauer, Vorgabe eine Stunde; entfällt bei „Möglichst bald“), Zuständig („Alle“ und die Personen).
+- Reihenfolge: Titel mit Emoji-Knopf davor (zeigt blass das Emoji der Art; Auswahl öffnet das Emoji-Fenster, siehe unten), Art (Pillen mit Emoji), Tag, „Spätestens bis“ (freiwillig, nur bei „Möglichst bald“), Zeit (Tageszeit | Uhrzeit; bei Uhrzeit Beginn und Dauer, Vorgabe eine Stunde; entfällt bei „Möglichst bald“), Zuständig („Alle“ und die Personen).
 - **„Weitere Angaben“** klappt Ort, Notiz, Unterpunkte und Zusatzfelder auf; von selbst offen, wenn etwas davon ausgefüllt ist.
 - Unten „Speichern“, „Abbrechen“, rechts unauffällig „Löschen“. Nach dem Speichern erscheint wieder die Leseansicht.
+- **„Spätestens bis“:** Ein „×“ daneben (Tippfläche 44 px), nur sichtbar mit eingetragener Frist, leert sie. Eine Frist nach dem letzten Tag des Events wird auf den letzten Tag gesetzt, mit der Meldung „Die Frist kann höchstens am letzten Tag des Events liegen (…)“.
+
+### Emoji-Fenster (Eintrag bearbeiten und Arten)
+- Oben das Feld **„Eigenes Emoji“** mit dem Hinweis „Hier tippen und auf der Emoji-Tastatur eins aussuchen.“ (gewöhnliches Textfeld, Schrift mindestens 16 px, 44 px hoch). Übernommen wird genau ein Emoji; bei Text oder mehreren Emojis erscheint „Bitte genau ein Emoji eingeben, keinen Text.“, und das bisherige bleibt.
+- Darunter die feste Auswahl mit 48 Emojis (die bisherigen 24 und 🎈 🎆 🍰 🍕 🍝 🥘 🍷 🍺 🧃 🧊 🔥 🏕️ 🏖️ 🏔️ 🚲 ✈️ 🚌 🧳 🛏️ 🧺 🐕 👶 💶 📞), jedes mit mindestens 44 px Tippfläche; beim Eintrag zuerst „Kein eigenes Emoji“. Ein frei gesetztes Emoji außerhalb der Auswahl bleibt erhalten und steht auf dem Knopf.
+
+### Einstellungen: „Event löschen“
+- Unter „Dieses Event“ als letzter Punkt (nach „Zusatzfelder“) ein eigener Punkt **„Event löschen“**, rot abgesetzt. Kleine Zeile darunter: für den Anleger „Alle Einträge verschwinden, für alle“, für alle anderen „Das kann nur {Name}“ bzw. „Das kann nur der Admin“.
+- Ein Tipp öffnet die Seite „Event löschen“: Titel und Zeitraum, für den Anleger dazu Zahl der Personen und Einträge, der Hinweis, dass alle Einträge, der Link und das Kalender-Abo verschwinden und sich das nicht rückgängig machen lässt; direkt darunter (oben im Fenster, nicht unter der Safari-Leiste) „Event löschen“ und „Zurück“. Gelöscht wird erst beim zweiten Tipp („Wirklich löschen? Noch einmal tippen“). Wer das Event nicht angelegt hat, sieht statt des Knopfs, wer es löschen kann. Der Verweis am Ende von „Titel und Zeitraum“ entfällt.
 
 ### Erstes Öffnen
 Dialog „Wer bist du?“: die Personen als große Knöpfe, darunter „Nicht dabei?“ mit Feld für einen neuen Namen. Derselbe Dialog dient zum Namenswechsel.
@@ -82,13 +95,13 @@ Dialog „Wer bist du?“: die Personen als große Knöpfe, darunter „Nicht da
 | | Handy (unter 640 px) | Tablet (640 bis 1099 px) | Desktop (ab 1100 px) |
 |---|---|---|---|
 | Ansicht beim Start | Tag (heute) | Zeitraum | Zeitraum |
-| Zeitraum | Spalten zum Wischen, je 86 % der Breite, rasten ein | Spalten mindestens 240 px, seitlich wischbar, rasten ein | alle Spalten nebeneinander, gleich breit |
+| Zeitraum | Spalten zum Wischen, je 86 % der Breite, rasten ein | Spalten mindestens 240 px, seitlich wischbar, rasten ein; Knöpfe „‹“, „Heute“, „›“ bei Überlauf | Spalten mindestens 240 px; passen alle, teilen sie sich die Breite, sonst seitlich rollend mit Knöpfen „‹“, „Heute“, „›“ |
 | Tag | Ablauf in voller Breite, Wischen wechselt den Tag | Ablauf höchstens 720 px breit, mittig; Pfeile neben der Tagesleiste | wie Tablet |
 | Neuer Eintrag | runder Plus-Knopf unten rechts (öffnet das Formular für den gezeigten Tag) und Schnelleingabe am Ende des Tages | Schnelleingabe in jeder Spalte | Schnelleingabe in jeder Spalte |
 | Eintrag öffnen | Blatt von unten über die volle Breite | Dialog mittig, höchstens 520 px | Seitenleiste rechts (440 px), das Board bleibt sichtbar |
 | Filter, Einstellungen | Blatt von unten | Dialog mittig | Dialog mittig |
 | Verschieben | „Verschieben auf“ in der Leseansicht | dazu Ziehen | dazu Ziehen mit der Maus |
-| Kopfzeile | ohne Symbol, Titel gekürzt mit „…“ | vollständig | vollständig, Umschalter mit Worten |
+| Kopfzeile | ohne Symbol, Titel bis zu zwei Zeilen (umbrechend etwas kleiner), danach gekürzt mit „…“ | vollständig | vollständig, Umschalter mit Worten |
 
 Die Seite selbst rollt nie seitwärts; seitlich bewegen sich nur Spalten, Tagesablauf und Tagesleiste. Alles ist mit der Tastatur bedienbar und hat einen sichtbaren Fokusrahmen; Bewegung nimmt Rücksicht auf die Geräte-Einstellung „weniger Bewegung“.
 
