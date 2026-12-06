@@ -325,6 +325,30 @@ def test_schluessel_eintragen_bricht_bei_fehlender_datei_oder_zeile_ab(einrichte
     assert datei.read_bytes() == vorher and list(tmp_path.iterdir()) == [datei]
 
 
+def test_schluessel_eintragen_randfaelle_verweis_crlf_anfuehrungszeichen(einrichten, tmp_path):
+    # GIVEN die Einstellungsdatei ist ein Verweis (Symlink) / THEN bleibt der Verweis, gefüllt wird sein Ziel.
+    ziel = tmp_path / "echt.env"
+    ziel.write_text(VORLAGE_ENV, encoding="utf-8")
+    ziel.chmod(0o600)
+    verweis = tmp_path / "verweis.env"
+    verweis.symlink_to(ziel)
+    einrichten.schluessel_eintragen(str(verweis))
+    assert verweis.is_symlink() and verweis.resolve() == ziel
+    assert werte(ziel)["PAULA_BETREIBER_SCHLUESSEL"] and werte(ziel)["PAULA_PUSH_SCHLUESSEL"]
+    assert sorted(x.name for x in tmp_path.iterdir()) == ["echt.env", "verweis.env"]
+    # GIVEN Windows-Zeilenenden und leere Werte in Anführungszeichen / THEN gefüllt, CRLF bleibt erhalten.
+    datei = tmp_path / "crlf.env"
+    vorlage = VORLAGE_ENV.replace("BETREIBER_SCHLUESSEL=", 'BETREIBER_SCHLUESSEL=""').replace("PUSH_SCHLUESSEL=", "PUSH_SCHLUESSEL=\'\'")
+    datei.write_bytes(vorlage.replace("\n", "\r\n").encode("utf-8"))
+    ausgabe = einrichten.schluessel_eintragen(str(datei))
+    assert "PAULA_BETREIBER_SCHLUESSEL" in ausgabe and "PAULA_PUSH_SCHLUESSEL" in ausgabe
+    roh = datei.read_bytes().decode("utf-8")
+    assert roh.count("\r\n") == VORLAGE_ENV.count("\n") and "\n" not in roh.replace("\r\n", "")
+    gefuellt = dict(z.split("=", 1) for z in roh.split("\r\n") if "=" in z and not z.startswith("#"))
+    assert len(gefuellt["PAULA_BETREIBER_SCHLUESSEL"]) >= 32 and '"' not in gefuellt["PAULA_BETREIBER_SCHLUESSEL"]
+    assert len(gefuellt["PAULA_PUSH_SCHLUESSEL"]) >= 32 and "\'" not in gefuellt["PAULA_PUSH_SCHLUESSEL"]
+
+
 def test_schluessel_befehl_in_main(haupt, tmp_path, capsys, monkeypatch):
     monkeypatch.delenv("PAULA_DATEN", raising=False)
     datei = tmp_path / "einstellungen.env"
