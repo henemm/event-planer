@@ -140,3 +140,14 @@ Speicher Teil a (Stufe 5, Farbe, Emoji) → Speicher Teil b (Verlauf) → Dienst
 ### Open Questions
 
 Keine. Die Gestaltung ist vom Product Owner freigegeben; alles Übrige ist Technik.
+
+## Hinweise aus der Testphase (RED, 6.12.2026)
+
+55 Tests scheitern wie geplant (54 neue, dazu die erweiterte Schlüsselmenge der Person), 228 bisherige sind grün. Beleg: `docs/artifacts/personen-kreise-und-verlauf/test-red-output.txt`.
+
+- **Testumgebung:** Der Worktree braucht eine eigene `.venv` (`python3 -m venv .venv && .venv/bin/pip install -r requirements.txt`, Browser für Playwright); das Python des Systems kennt `aiohttp` nicht. Die RED-Läufe nutzten die Umgebung eines Nachbar-Worktrees nur als Interpreter.
+- **Speicher:** `planer._unterschiede(alt, neu)` wird an der Instanz aufgerufen (Methode oder statisch, beides passt). Reihenfolge der Angaben wie in der Spec (`titel`, `tag`, `zeit`, …). Fehler bei ungültigem Personen-Emoji: Code `emoji`. Leere Liste bei `unterpunkte`: `{"feld": "unterpunkte", "dazu": [], "weg": […]}`.
+- **Dienst:** Eine fremde oder unbekannte Person im Kopf `X-Paula-Person` wird wie heute nicht abgelehnt; die Änderung bleibt ohne Namen (Status 200, `zuletzt.person` und `name` leer). `…/verlauf`: 404 mit `unbekannt` für unbekannten Eintrag, `abc`, fremdes Event; POST dorthin 405.
+- **Konnektor:** Englisch heißt das Lese-Werkzeug im Katalog `read_entry` (Angabe `number`), das neue `entry_history`; Katalogschlüssel `konnektor.werkzeug.eintrag_verlauf.…`; `annotations` wie die übrigen Lese-Werkzeuge. `event_ansehen` nennt „Personen: 🦉 Ida, 🐻 Karl, Tom, …“. Letzte Zeile deutsch „Zuletzt geändert: Name, … (Weltzeit)“ bzw. „Angelegt am …“, englisch „Last changed …“ mit „UTC“ bzw. „Created …“; Verlaufstexte englisch mit „via Claude“ und englischen Anführungszeichen.
+- **Auslieferung:** neue Schlüssel in der Liste `TEXTE_KREISE_UND_VERLAUF`; sie gehören beim Bau auch in die bestehende feste Liste der `te('…')`-Schlüssel. `app.css` braucht `--pf` und `.f<n>{--pf:var(--p<n>)}`; `app.js` setzt die Klasse als `'f' + …` oder `` `f${…}` ``.
+- **Oberfläche:** Die App hat heute keinen Filter nach Personen (nur „Nur meine“); diese Stelle aus AC-13 ist nicht getestet. Angenommene Selektoren: Zuständig-Pillen `label:has(input[name="wer"]) .av`; Personen-Seite `.vz .av` als Knopf; Emoji-Wahl `.emgrid` mit „Emoji für Omi wählen“ (Text oder `aria-label`), „Kein Emoji …“ als `button.none`; Alt-Eintrag `.verlauf` ohne geöffnetes `details` und ohne `.vliste`. Tests hinter `durch`, Emoji und Tabelle `aenderungen` sind noch nie bis zum Ende gelaufen; kleine Anpassungen an Selektoren können beim Bau nötig sein (Verhalten bleibt, wie in der Spec).

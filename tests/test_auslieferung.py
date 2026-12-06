@@ -481,3 +481,52 @@ def test_doku_nachgezogen():
         assert wort in umsetzung, f"umsetzung.md: „{wort}“ fehlt"
     for wort in ("240 px", "„Heute“", "Kontrast", "zwei Knöpfe", "Event löschen", "Eigenes Emoji", "48"):
         assert wort in design, f"design.md: „{wort}“ fehlt"
+
+
+# ---- Personen-Kreise und Änderungsverlauf (#10, #11) ----------------------------------------------------------------
+
+# Die Texte dieser Runde: Zeile und Verlauf im geöffneten Eintrag, Emoji-Wahl auf der Personen-Seite.
+TEXTE_KREISE_UND_VERLAUF = tuple("app.verlauf." + s for s in (
+    "zuletzt", "zuletzt.ohne", "angelegt.von", "angelegt.ohne", "angelegt.am", "claude", "heute", "gestern", "sonst", "jemand",
+    "leer", "niemand", "angelegt", "titel", "tag", "zeit", "frist", "zustaendig", "art", "emoji", "ort", "notiz", "erledigt.ja",
+    "erledigt.nein", "unterpunkt.ja", "unterpunkt.nein", "unterpunkte.dazu", "unterpunkte.weg", "zusatz",
+)) + ("app.personen.hinweis", "app.personen.emoji", "app.personen.emoji.keins")
+
+
+def test_texte_fuer_kreise_und_verlauf_in_beiden_katalogen():
+    # AC-41: Jeder neue Schlüssel steht auf Deutsch und Englisch im Katalog, und beide Kataloge haben dieselben Schlüssel.
+    from paula import texte_de, texte_en
+
+    assert texte.KATALOGE["de"] is texte_de.TEXTE and texte.KATALOGE["en"] is texte_en.TEXTE
+    for sprache in ("de", "en"):
+        fehlt = [s for s in TEXTE_KREISE_UND_VERLAUF if not texte.KATALOGE[sprache].get(s)]
+        assert not fehlt, (sprache, fehlt)
+    assert set(texte_de.TEXTE) == set(texte_en.TEXTE)
+    # Dieselben Platzhalter in beiden Sprachen.
+    for schluessel in TEXTE_KREISE_UND_VERLAUF:
+        de, en = (set(re.findall(r"\{(\w+)\}", texte.KATALOGE[s][schluessel])) for s in ("de", "en"))
+        assert de == en, schluessel
+
+
+def test_wortlaut_der_texte_fuer_kreise_und_verlauf():
+    # AC-08, AC-29, AC-33: der freigegebene Wortlaut.
+    de = texte.KATALOGE["de"]
+    assert de["app.personen.hinweis"] == ("Namen lassen sich direkt ändern. Ein Tipp auf den Kreis wählt ein Emoji. "
+                                          "Wer entfernt wird, verliert nur die Zuständigkeit; die Einträge bleiben.")
+    assert de.get("app.personen.emoji") == "Emoji für {name} wählen"
+    assert de.get("app.verlauf.claude") == "über Claude"
+    assert de.get("app.verlauf.angelegt.am") == "Angelegt am {datum}"
+    en = texte.KATALOGE["en"]
+    assert "emoji" in en["app.personen.hinweis"].lower() and en["app.personen.hinweis"] != de["app.personen.hinweis"]
+    assert "{name}" in en.get("app.personen.emoji", "") and "{datum}" in en.get("app.verlauf.angelegt.am", "")
+
+
+def test_kreisfarben_nur_ueber_klassen():
+    # AC-16: Die Farbe einer Person kommt über die Klassen `.f0` bis `.f7` (Variablen `--p0` bis `--p7`), nie über `style=`.
+    css = (WEB / "app.css").read_text(encoding="utf-8")
+    fehlt = [name for n in range(8) for name, muster in ((f".f{n}", rf"\.f{n}\b[^{{}}]*\{{"), (f"--p{n}", rf"--p{n}\s*:")) if not re.search(muster, css)]
+    assert not fehlt, f"app.css: {fehlt} fehlt"
+    assert "--pf" in css
+    js = (WEB / "app.js").read_text(encoding="utf-8")
+    assert "style=" not in js and not re.search(r"setAttribute\(\s*['\"]style['\"]", js)
+    assert re.search(r"['\"`]f['\"`]\s*\+|\bf\$\{", js), "app.js setzt die Farbklasse f0…f7 nicht"

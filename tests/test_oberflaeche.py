@@ -1986,3 +1986,469 @@ async def test_emoji_auswahl_hat_48_und_behaelt_freies_emoji(buehne):
     await menue(seite, "Arten")
     await seite.locator("#dlg [data-emoji]").first.click()
     await expect(seite.locator("#dlg .emgrid button[data-em]:not(.none)")).to_have_count(48)
+
+
+# ---- Personen-Kreise und Änderungsverlauf (Issues #10 und #11) ------------------------------------------------------
+# Erfundene Personen: Omi, Opa, Olaf und Steffi, Jonas, Mia. Die Uhr des Geräts steht auf dem 24.12.2026, 11:00 Uhr
+# (Europe/Berlin); die Uhr des Dienstes (Weltzeit) stellt `uhr`.
+
+KURZ = 2500  # Millisekunden: Neues soll schnell da sein
+KREISE_HELL = "#2B5FB3 #B4501A #7A3FA8 #0F6E7C #B0306A #5F6B12 #7B5230 #4A5568".split()
+KREISE_DUNKEL = "#8FB4F5 #F2A36E #C9A2EE #6FCBD9 #F28DB8 #C3CF6A #D4AD88 #AEB9CC".split()
+PERSONEN_HINWEIS = ("Namen lassen sich direkt ändern. Ein Tipp auf den Kreis wählt ein Emoji. "
+                    "Wer entfernt wird, verliert nur die Zuständigkeit; die Einträge bleiben.")
+GESTERN_1830, HEUTE_0905, HEUTE_0920, FRUEHER_1215 = (
+    "2026-12-23T17:30:00Z", "2026-12-24T08:05:00Z", "2026-12-24T08:20:00Z", "2026-12-20T11:15:00Z")
+KREIS_REGELN = ["color-contrast", "aria-allowed-attr", "aria-allowed-role", "aria-hidden-focus", "button-name",
+                "nested-interactive", "role-img-alt", "summary-name"]
+
+
+@pytest.fixture
+def fest_am_see(haus, monkeypatch):
+    """Legt ein erfundenes Event mit den genannten Personen an; `neu` legt Einträge am ersten Tag an, `uhr` stellt die Uhr des Dienstes."""
+    planer = haus["planer"]
+
+    def bauen(*namen):
+        event = haus["neu"]("2026-12-24", "2026-12-26", titel="Gartenfest", personen=namen)
+        nr = event["id"]
+
+        def neu(titel, **mehr):
+            durch = {"durch": mehr.pop("durch")} if "durch" in mehr else {}
+            daten = {"titel": titel, "tag": "2026-12-24", "zeit": {"art": "tageszeit", "wert": "vormittag"}, **mehr}
+            return planer.eintrag_anlegen(nr, daten, **durch)["id"]
+
+        return {"event": event, "nr": nr, "planer": planer, "neu": neu,
+                "wer": {p["name"]: p["id"] for p in planer.personen(nr)},
+                "aendern": lambda eintrag_nr, daten, **durch: planer.eintrag_aendern(nr, eintrag_nr, daten, **durch),
+                "oeffnen": lambda person, groesse=DESKTOP, dunkel=False: haus["oeffnen"](event, groesse, person=person, dunkel=dunkel)}
+
+    bauen.uhr = lambda zeit: monkeypatch.setattr("paula.speicher._jetzt", lambda: zeit)
+    return bauen
+
+
+async def leseansicht(seite, titel):
+    """Öffnet den Eintrag in der Leseansicht."""
+    await seite.locator("#board .card", has_text=titel).first.locator(".cb").click()
+    await expect(seite.locator("#dlg .vt")).to_contain_text(titel)
+    return seite.locator("#dlg")
+
+
+async def dialog_zu(seite):
+    if await seite.locator("#dlg").is_visible():
+        await seite.locator("#dlg [data-zu]").first.click()
+    await expect(seite.locator("#dlg")).to_be_hidden()
+
+
+async def kreise(wahl):
+    """Je Kreis: Farbklasse (f0 bis f7), Breite in px, alle Klassen, gezeigter Text."""
+    await expect(wahl.first).to_be_visible(timeout=KURZ)
+    roh = await wahl.evaluate_all("alle => alle.map(k => [k.className, k.getBoundingClientRect().width, k.innerText.trim()])")
+    return [{"farbe": " ".join(c for c in klassen.split() if re.fullmatch(r"f[0-7]", c)), "breite": breite,
+             "klassen": klassen.split(), "text": text} for klassen, breite, text in roh]
+
+
+async def kuerzel_von(haus, namen):
+    """Die Kürzel, die die Personen-Seite für diese Namen zeigt (je Namensliste ein frisches Event)."""
+    event = haus["neu"]("2026-12-24", "2026-12-26", titel="Gartenfest", personen=namen)
+    seite = await haus["oeffnen"](event, DESKTOP, person=namen[0])
+    await menue(seite, "Personen")
+    wahl = seite.locator("#dlg .vz .av")
+    await expect(wahl).to_have_count(len(namen))
+    texte = [t.strip() for t in await wahl.all_inner_texts()]
+    await seite.context.close()
+    return texte
+
+
+def verlauf_anfragen(seite):
+    """Zählt ab jetzt die Anfragen an eine Adresse, die auf /verlauf endet."""
+    from urllib.parse import urlparse
+
+    gezaehlt = []
+    seite.on("request", lambda a: gezaehlt.append(a.url) if urlparse(a.url).path.endswith("/verlauf") else None)
+    return gezaehlt
+
+
+async def axe_kreise(seite, wo):
+    from axe_playwright_python.async_playwright import Axe
+
+    ergebnis = await Axe().run(seite, options={"runOnly": {"type": "rule", "values": KREIS_REGELN}})
+    return [(wo, v["id"], n["target"]) for v in ergebnis.response["violations"] for n in v["nodes"]]
+
+
+# AC-05, AC-06: ein Zeichen, wenn der Anfang eindeutig ist; bei gleichem Anfang das zweite Zeichen dazu.
+async def test_kuerzel_ein_zeichen_und_zweites_bei_gleichem_anfang(haus):
+    assert await kuerzel_von(haus, ("Steffi", "Jonas", "Mia")) == ["S", "J", "M"]
+    assert await kuerzel_von(haus, ("Omi", "Opa", "Olaf")) == ["Om", "Op", "Ol"]
+    # Wer als Einzige mit ihrem Zeichen beginnt, behält ein Zeichen.
+    assert await kuerzel_von(haus, ("Omi", "Steffi", "Opa")) == ["Om", "S", "Op"]
+
+
+# AC-07: weiterer Gleichstand nimmt das nächste freie Zeichen des Namens, danach die Ausweichreihe 2 bis 9, a bis z.
+async def test_kuerzel_bei_weiterem_gleichstand(haus):
+    faelle = [(("Omi", "Omar"), ["Om", "Oa"]), (("Omi", "Omar", "Oiwa"), ["Om", "Oa", "Oi"]), (("Oma", "Omar"), ["Om", "Oa"]),
+              (("Bo", "Bob", "Bobo"), ["Bo", "Bb", "B2"]), (("Omi", "O."), ["Om", "O2"])]
+    falsch = []
+    for namen, soll in faelle:
+        ist = await kuerzel_von(haus, namen)
+        if ist != soll:
+            falsch.append((namen, ist, soll))
+    assert not falsch, falsch
+    # Zwölf Namen mit gleichem Anfang: alle Kürzel verschieden, keines länger als zwei Zeichen.
+    zwoelf = ("Ada", "Adam", "Adele", "Agnes", "Alma", "Anna", "Anne", "Anton", "Arne", "Asta", "Ava", "Axel")
+    alle = await kuerzel_von(haus, zwoelf)
+    assert len({k.lower() for k in alle}) == 12 and all(len(k) == 2 and k[0] == "A" for k in alle), alle
+
+
+# AC-08, AC-09: Emoji auf der Personen-Seite wählen und wieder leeren.
+async def test_emoji_fuer_eine_person_waehlen_und_leeren(fest_am_see):
+    f = fest_am_see("Omi", "Opa", "Olaf")
+    planer, nr = f["planer"], f["nr"]
+    seite = await f["oeffnen"]("Opa")
+    await menue(seite, "Personen")
+    dialog = seite.locator("#dlg")
+    await expect(dialog.locator("p.hint").first).to_have_text(PERSONEN_HINWEIS, timeout=KURZ)
+    kreis = dialog.locator(".vz .av").first  # Omi
+    await expect(kreis).to_have_text("Om", timeout=KURZ)
+    assert await kreis.evaluate("k => !!k.closest('button')"), "Der Kreis der Personen-Seite ist kein Knopf"
+    # WHEN Omis Kreis angetippt wird / THEN öffnet sich die Emoji-Wahl mit eigenem Text.
+    await kreis.click()
+    wahl = dialog.locator(".emgrid")
+    await expect(wahl).to_be_visible(timeout=KURZ)
+    text = "Emoji für Omi wählen"
+    assert await wahl.evaluate("(g, t) => g.innerText.includes(t) || !!g.querySelector(`[aria-label='${t}']`)", text), text
+    await expect(wahl.locator("button.none")).to_have_text("Kein Emoji (Kürzel „Om“ zeigen)")
+    # WHEN ein Emoji gewählt wird / THEN zeigt es der Kreis in derselben Tönung, und der Plan trägt es.
+    await wahl.locator('button[data-em="🎄"]').click()
+    await warte_bis(lambda: planer.personen(nr)[0].get("emoji") == "🎄")
+    await expect(kreis).to_have_text("🎄")
+    await expect(kreis).to_have_class(re.compile(r"\bbild\b"))
+    await expect(kreis).to_have_class(re.compile(r"\bf0\b"))
+    # WHEN „Kein Emoji“ gewählt wird / THEN ist das Emoji leer, und der Kreis zeigt wieder das Kürzel.
+    await seite.wait_for_timeout(300)
+    if not await wahl.count():
+        await kreis.click()
+    await wahl.locator("button.none").click()
+    await warte_bis(lambda: planer.personen(nr)[0].get("emoji") == "")
+    await expect(kreis).to_have_text("Om")
+    await expect(kreis).not_to_have_class(re.compile(r"\bbild\b"))
+    assert "style=" not in await seite.inner_html("#dlg")
+    assert not seite.fehler
+
+
+# AC-13: derselbe Kreis an allen Stellen (Farbklasse, Größe).
+async def test_kreise_tragen_ueberall_dieselbe_farbe_und_groesse(fest_am_see):
+    f = fest_am_see("Steffi", "Jonas", "Mia")
+    planer, nr, wer = f["planer"], f["nr"], f["wer"]
+    farbe = {p["name"]: p.get("farbe") for p in planer.personen(nr)}
+    assert farbe == {"Steffi": 0, "Jonas": 1, "Mia": 2}, farbe
+    kuchen = f["neu"]("Kuchen backen", zustaendig=[wer["Steffi"], wer["Jonas"]])
+    seite = await f["oeffnen"]("Jonas")
+
+    async def pruefen(wo, wahl, farben, breite):
+        ist = await kreise(wahl)
+        assert [k["farbe"] for k in ist] == farben, (wo, [k["klassen"] for k in ist])
+        assert all(abs(k["breite"] - breite) < 0.5 for k in ist), (wo, [k["breite"] for k in ist])
+
+    await pruefen("Karte", seite.locator("#board .card", has_text="Kuchen backen").locator(".who .av"), ["f0", "f1"], 24)
+    await pruefen("Kopf", seite.locator("#meBtn .av"), ["f1"], 38)
+    dialog = await leseansicht(seite, "Kuchen backen")
+    await pruefen("Leseansicht", dialog.locator(".vl .who .av"), ["f0", "f1"], 24)
+    await seite.click("#vEdit")
+    await expect(seite.locator("#e-t")).to_be_visible()
+    await pruefen("Zuständig im Formular", dialog.locator('label:has(input[name="wer"]) .av'), ["f0", "f1", "f2"], 24)
+    await seite.keyboard.press("Escape")
+    await dialog_zu(seite)
+    await menue(seite, "Personen")
+    await pruefen("Personen-Seite", dialog.locator(".vz .av"), ["f0", "f1", "f2"], 38)
+    await dialog.locator("[data-menue]").click()
+    await dialog.locator(".menu button", has_text="Namen wechseln").click()
+    await pruefen("Wer bist du?", dialog.locator(".people .av"), ["f0", "f1", "f2"], 38)
+    await dialog_zu(seite)
+    # Im Verlauf: Steffi ändert den Eintrag, ihr Kreis steht in der Liste.
+    f["aendern"](kuchen, {"ort": "Küche"}, durch=(wer["Steffi"], "app"))
+    await neu_geladen(seite)
+    dialog = await leseansicht(seite, "Kuchen backen")
+    await dialog.locator("details.verlauf summary").click(timeout=KURZ)
+    await pruefen("Verlauf", dialog.locator(".vliste .av").first, ["f0"], 24)
+    assert not seite.fehler
+
+
+# AC-14: der eigene Kreis trägt einen Ring in Textfarbe statt der gefüllten Akzentfläche; fremde Kreise tragen keinen.
+async def test_eigener_kreis_mit_ring_hell_und_dunkel(fest_am_see):
+    f = fest_am_see("Steffi", "Jonas", "Mia")
+    f["neu"]("Kuchen backen", zustaendig=[f["wer"]["Steffi"], f["wer"]["Jonas"]])
+
+    def rgb(hexwert):
+        return "rgb(%d, %d, %d)" % tuple(int(hexwert.strip().lstrip("#")[i:i + 2], 16) for i in (0, 2, 4))
+
+    for dunkel in (False, True):
+        seite = await f["oeffnen"]("Jonas", dunkel=dunkel)
+        tinte, akzent = [rgb(await seite.evaluate(f"getComputedStyle(document.documentElement).getPropertyValue('{n}')"))
+                         for n in ("--ink", "--accent")]
+
+        async def stil(wahl):
+            await expect(wahl.first).to_be_visible(timeout=KURZ)
+            return await wahl.evaluate_all("alle => alle.map(k => { const s = getComputedStyle(k); return [s.boxShadow, s.backgroundColor]; })")
+
+        def ring(wo, werte, eigener):
+            for stelle, (schatten, grund) in enumerate(werte):
+                if stelle == eigener:
+                    assert schatten != "none" and tinte in schatten, (wo, dunkel, "eigener Kreis ohne Ring in Textfarbe", schatten)
+                    assert grund != akzent, (wo, dunkel, "eigener Kreis noch als gefüllte Akzentfläche", grund)
+                else:
+                    assert schatten == "none", (wo, dunkel, "fremder Kreis mit Ring", schatten)
+
+        ring("Kopf", await stil(seite.locator("#meBtn .av")), 0)
+        dialog = await leseansicht(seite, "Kuchen backen")
+        ring("Leseansicht", await stil(dialog.locator(".vl .who .av")), 1)
+        await dialog_zu(seite)
+        await menue(seite, "Personen")
+        ring("Personen-Seite", await stil(dialog.locator(".vz .av")), 1)
+        await seite.context.close()
+
+
+# AC-15: allein stehender Kreis mit Rolle und Namen; neben dem sichtbaren Namen im Knopf bleibt er stumm.
+async def test_kreis_hat_einen_namen_fuer_vorleseprogramme(fest_am_see):
+    f = fest_am_see("Omi", "Opa", "Olaf")
+    f["neu"]("Kaffee kochen", zustaendig=[f["wer"]["Opa"], f["wer"]["Olaf"]])
+    seite = await f["oeffnen"]("Omi")
+    karte = seite.locator("#board .card", has_text="Kaffee kochen").locator(".who .av")
+    await expect(karte).to_have_count(2)
+    assert await karte.evaluate_all("alle => alle.map(k => [k.getAttribute('role'), k.getAttribute('aria-label')])") == [
+        ["img", "Opa"], ["img", "Olaf"]]
+    await seite.click("#meBtn")
+    await seite.locator("#dlg .menu button", has_text="Namen wechseln").click()
+    knoepfe = seite.locator("#dlg .people button .av")
+    await expect(knoepfe).to_have_count(3)
+    assert await knoepfe.evaluate_all("alle => alle.map(k => k.getAttribute('aria-hidden'))") == ["true"] * 3
+
+
+# AC-15, AC-17 (axe-Teil), AC-30 (axe): keine Verstöße an Plan, Personen-Seite und aufgeklapptem Verlauf.
+@pytest.mark.parametrize("dunkel", [False, True])
+async def test_kreise_und_verlauf_mit_axe(fest_am_see, dunkel):
+    f = fest_am_see("Omi", "Opa", "Olaf", "Steffi", "Jonas", "Mia", "Ida", "Karl")  # alle acht Farben
+    planer, nr, wer = f["planer"], f["nr"], f["wer"]
+    planer.person_aendern(nr, wer["Opa"], {"emoji": "🦊"})
+    fest_am_see.uhr(GESTERN_1830)
+    kaffee = f["neu"]("Kaffee", zustaendig=list(wer.values()), durch=(wer["Omi"], "app"))
+    fest_am_see.uhr(HEUTE_0905)
+    f["aendern"](kaffee, {"titel": "Kaffee und Kuchen"}, durch=(wer["Opa"], "claude"))
+    f["aendern"](kaffee, {"erledigt": True}, durch=(wer["Olaf"], "app"))
+    seite = await f["oeffnen"]("Omi", dunkel=dunkel)
+    await expect(seite.locator("#board .card .who .av")).to_have_count(8)
+    assert await axe_kreise(seite, "Plan") == []
+    await menue(seite, "Personen")
+    await expect(seite.locator("#dlg .vz .av")).to_have_count(8)
+    assert await axe_kreise(seite, "Personen-Seite") == []
+    await seite.locator("#dlg [data-menue]").click()
+    await dialog_zu(seite)
+    dialog = await leseansicht(seite, "Kaffee und Kuchen")
+    await dialog.locator("details.verlauf summary").click(timeout=KURZ)
+    await expect(dialog.locator(".vliste .av")).to_have_count(3, timeout=KURZ)
+    assert await axe_kreise(seite, "Leseansicht mit Verlauf") == []
+    assert "style=" not in await seite.inner_html("#dlg")
+    assert not seite.fehler
+
+
+# AC-17: Kontrast der getönten Kreise rechnerisch aus app.css (8 Farben hell, je 8 in beiden dunklen Blöcken).
+def test_kreisfarben_kontrast_in_der_gestaltung():
+    from paula.dienst import WEB
+
+    css = re.sub(r"/\*.*?\*/", "", (WEB / "app.css").read_text(encoding="utf-8"), flags=re.DOTALL)
+
+    def block(kopf):
+        werte = {}
+        for treffer in re.finditer(r"(?<![\w\])])" + re.escape(kopf) + r"\s*\{([^}]*)\}", css):
+            werte.update((n, w.strip()) for n, w in re.findall(r"(--[\w-]+)\s*:\s*([^;}]+)", treffer.group(1)))
+        assert werte, f"Block {kopf} fehlt in app.css"
+        return werte
+
+    def rgb(hexwert):
+        assert re.fullmatch(r"#[0-9A-Fa-f]{6}", hexwert), hexwert
+        return [int(hexwert[i:i + 2], 16) for i in (1, 3, 5)]
+
+    def mischen(farbe, anteil, andere):  # wie color-mix(in srgb, farbe anteil, andere)
+        return [a * anteil + b * (1 - anteil) for a, b in zip(farbe, andere)]
+
+    def helligkeit(farbe):
+        r, g, b = [(w / 255) / 12.92 if w / 255 <= 0.04045 else ((w / 255 + 0.055) / 1.055) ** 2.4 for w in farbe]
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+    def kontrast(a, b):
+        hell, dunkel = sorted((helligkeit(a), helligkeit(b)), reverse=True)
+        return (hell + 0.05) / (dunkel + 0.05)
+
+    gemessen, zu_schwach = 0, []
+    for kopf, soll in ((":root", KREISE_HELL), (':root:not([data-theme="light"])', KREISE_DUNKEL), (':root[data-theme="dark"]', KREISE_DUNKEL)):
+        werte = block(kopf)
+        farben = [werte.get(f"--p{n}", "fehlt") for n in range(8)]
+        assert [w.upper() for w in farben] == soll, (kopf, farben)
+        tinte, flaeche = rgb(werte["--ink"]), rgb(werte["--surface"])
+        for n, wert in enumerate(farben):
+            k = kontrast(mischen(rgb(wert), 0.62, tinte), mischen(rgb(wert), 0.16, flaeche))
+            gemessen += 1
+            if k < 4.5:
+                zu_schwach.append((kopf, n, round(k, 2)))
+    assert gemessen == 24 and not zu_schwach, zu_schwach
+    # Die Klassen f0 bis f7 setzen die Farbe des Kreises.
+    for n in range(8):
+        assert re.search(rf"\.f{n}\s*\{{\s*--pf\s*:\s*var\(--p{n}\)", css), f".f{n} setzt --pf nicht"
+
+
+# AC-29, AC-27: die Zeile „Zuletzt geändert von …“ unter den Knöpfen, Zeitpunkt nach der Uhr des Geräts.
+async def test_zeile_zuletzt_geaendert_in_der_leseansicht(fest_am_see):
+    f = fest_am_see("Omi", "Opa", "Olaf")
+    wer = f["wer"]
+    a, b, c, d = [f["neu"](titel) for titel in ("Kaffee kochen", "Kuchen holen", "Stühle stellen", "Lampions aufhängen")]
+    fest_am_see.uhr(GESTERN_1830)
+    f["aendern"](a, {"ort": "Küche"}, durch=(wer["Omi"], "app"))
+    f["aendern"](d, {"ort": "Terrasse"})  # ohne handelnde Person
+    fest_am_see.uhr(HEUTE_0905)
+    f["aendern"](b, {"ort": "Bäckerei"}, durch=(wer["Opa"], "claude"))
+    fest_am_see.uhr(FRUEHER_1215)
+    f["aendern"](c, {"ort": "Garten"}, durch=(wer["Olaf"], "app"))
+    seite = await f["oeffnen"]("Omi")
+
+    async def zeile(titel):
+        await dialog_zu(seite)
+        dialog = await leseansicht(seite, titel)
+        summe = dialog.locator("details.verlauf > summary")
+        await expect(summe).to_be_visible(timeout=KURZ)
+        assert await dialog.evaluate("d => !!(d.querySelector('.foot').compareDocumentPosition(d.querySelector('details.verlauf')) & 4)"), "Verlauf steht nicht unter den Knöpfen"
+        return " ".join((await summe.inner_text()).split())
+
+    text = await zeile("Kaffee kochen")
+    assert "Zuletzt geändert von Omi, gestern 18:30" in text and "über Claude" not in text, text
+    text = await zeile("Kuchen holen")
+    assert "Zuletzt geändert von Opa" in text and "heute 09:05" in text and "über Claude" in text, text
+    text = await zeile("Stühle stellen")
+    assert "Zuletzt geändert von Olaf" in text and "12:15" in text and re.search(r"\b20\.", text), text
+    assert "heute" not in text and "gestern" not in text, text
+    # AC-27: ohne Person kein Name und kein Platzhalter.
+    text = await zeile("Lampions aufhängen")
+    assert "Zuletzt geändert" in text and "gestern 18:30" in text, text
+    assert not re.search(r"None|null|undefined|Omi|Opa|Olaf", text), text
+    assert not seite.fehler
+
+
+# AC-30: aufklappen per Tipp und per Tastatur; je Änderung Kreis, Name, Zeitpunkt, Angaben; neueste zuerst.
+async def test_verlauf_aufklappen_zeigt_die_aenderungen(fest_am_see):
+    f = fest_am_see("Omi", "Opa", "Olaf")
+    wer = f["wer"]
+    fest_am_see.uhr(GESTERN_1830)
+    kaffee = f["neu"]("Kaffee", durch=(wer["Omi"], "app"))
+    fest_am_see.uhr(HEUTE_0905)
+    f["aendern"](kaffee, {"titel": "Kaffee und Kuchen"}, durch=(wer["Opa"], "claude"))
+    fest_am_see.uhr(HEUTE_0920)
+    f["aendern"](kaffee, {"erledigt": True}, durch=(wer["Olaf"], "app"))
+    seite = await f["oeffnen"]("Omi")
+    dialog = await leseansicht(seite, "Kaffee und Kuchen")
+    verlauf, summe, liste = dialog.locator("details.verlauf"), dialog.locator("details.verlauf > summary"), dialog.locator(".vliste")
+    await expect(summe).to_contain_text("Zuletzt geändert von Olaf, heute 09:20", timeout=KURZ)
+    assert await verlauf.get_attribute("open") is None  # zu, bis jemand tippt
+    # Kein Standardmarker des Browsers.
+    assert await summe.evaluate("s => { const c = getComputedStyle(s); return c.listStyleType === 'none' || c.display !== 'list-item'; }")
+    await summe.click()
+    await expect(dialog.locator("details.verlauf[open]")).to_be_visible(timeout=KURZ)
+    await expect(liste.locator(".av")).to_have_text(["Ol", "Op", "Om"], timeout=KURZ)
+    text = " ".join((await liste.inner_text()).split())
+    folge = ["Olaf", "heute 09:20", "Abgehakt", "Opa", "heute 09:05", "Titel: „Kaffee“ → „Kaffee und Kuchen“", "Omi", "gestern 18:30"]
+    stellen = [text.find(teil) for teil in folge]
+    assert -1 not in stellen and stellen == sorted(stellen), (text, stellen)  # neueste zuerst
+    assert text.count("über Claude") == 1 and text.find("Opa") < text.find("über Claude") < text.find("Omi"), text
+    assert text.lower().rfind("angelegt") > text.find("Titel:"), text  # „angelegt“ steht am Ende
+    assert not re.search(r"None|null|undefined", text), text
+    # Zuklappen und per Tastatur wieder aufklappen.
+    await summe.click()
+    await expect(dialog.locator("details.verlauf[open]")).to_have_count(0)
+    await summe.focus()
+    await seite.keyboard.press("Enter")
+    await expect(dialog.locator("details.verlauf[open]")).to_be_visible(timeout=KURZ)
+    await expect(liste.locator(".av")).to_have_count(3, timeout=KURZ)
+    assert "style=" not in await seite.inner_html("#dlg")
+    assert not seite.fehler
+
+
+# AC-31: der Verlauf wird erst beim Aufklappen geholt, dann genau einmal.
+async def test_verlauf_laedt_erst_beim_aufklappen(fest_am_see):
+    f = fest_am_see("Omi", "Opa", "Olaf")
+    kaffee, andere = f["neu"]("Kaffee kochen"), f["neu"]("Stühle stellen")
+    f["aendern"](kaffee, {"ort": "Küche"}, durch=(f["wer"]["Omi"], "app"))
+    seite = await f["oeffnen"]("Opa")
+    anfragen = verlauf_anfragen(seite)
+    dialog = await leseansicht(seite, "Kaffee kochen")
+    await expect(dialog.locator("details.verlauf > summary")).to_be_visible(timeout=KURZ)
+    # WHEN die Seite nachzieht (jemand ändert einen anderen Eintrag) / THEN geht keine Anfrage nach dem Verlauf hinaus.
+    f["aendern"](andere, {"ort": "Garten"})
+    await neu_geladen(seite)
+    assert anfragen == []
+    # WHEN aufgeklappt wird / THEN genau eine.
+    await dialog.locator("details.verlauf > summary").click()
+    await expect(dialog.locator(".vliste")).to_be_visible(timeout=KURZ)
+    await seite.wait_for_timeout(300)
+    assert len(anfragen) == 1, anfragen
+
+
+# AC-32 (Teil ohne Verlauf): ändert sich der offene Eintrag nicht, wird die Leseansicht nicht neu gebaut.
+async def test_nachziehen_baut_unveraenderte_leseansicht_nicht_neu(fest_am_see):
+    f = fest_am_see("Omi", "Opa", "Olaf")
+    f["neu"]("Kaffee kochen", ort="Küche")
+    andere = f["neu"]("Stühle stellen")
+    seite = await f["oeffnen"]("Opa")
+    dialog = await leseansicht(seite, "Kaffee kochen")
+    await dialog.locator(".vl").evaluate("k => { k.marke = 'bleibt'; }")
+    f["aendern"](andere, {"titel": "Bänke stellen"})
+    await neu_geladen(seite)
+    await expect(seite.locator("#board .card", has_text="Bänke stellen")).to_be_attached()  # der Plan ist nachgezogen
+    assert await dialog.locator(".vl").evaluate("k => k.marke") == "bleibt", "Die Leseansicht wurde neu gebaut, obwohl sich der Eintrag nicht geändert hat"
+
+
+# AC-32: der aufgeklappte Verlauf bleibt beim Nachziehen offen; nach einer Änderung von außen steht die neue Zeile da.
+async def test_aufgeklappter_verlauf_uebersteht_das_nachziehen(fest_am_see):
+    f = fest_am_see("Omi", "Opa", "Olaf")
+    wer = f["wer"]
+    fest_am_see.uhr(GESTERN_1830)
+    kaffee, andere = f["neu"]("Kaffee", durch=(wer["Omi"], "app")), f["neu"]("Stühle stellen")
+    seite = await f["oeffnen"]("Olaf")
+    dialog = await leseansicht(seite, "Kaffee")
+    offen = dialog.locator("details.verlauf[open]")
+    await dialog.locator("details.verlauf > summary").click(timeout=KURZ)
+    await expect(offen.locator(".vliste .av")).to_have_count(1, timeout=KURZ)
+    await offen.evaluate("k => { k.marke = 'bleibt'; }")
+    # WHEN nachgezogen wird, ohne dass sich der offene Eintrag geändert hat / THEN ist es derselbe Knoten, weiter offen.
+    f["aendern"](andere, {"ort": "Garten"})
+    await neu_geladen(seite)
+    assert await offen.evaluate("k => k.marke", timeout=KURZ) == "bleibt"
+    await expect(offen.locator(".vliste .av")).to_have_count(1)
+    # WHEN jemand den offenen Eintrag ändert / THEN ist die Ansicht neu, der Verlauf wieder offen und nachgeladen.
+    fest_am_see.uhr(HEUTE_0905)
+    f["aendern"](kaffee, {"titel": "Kaffee und Kuchen"}, durch=(wer["Opa"], "claude"))
+    await neu_geladen(seite)
+    await expect(dialog.locator(".vt")).to_contain_text("Kaffee und Kuchen")
+    await expect(dialog.locator("details.verlauf > summary")).to_contain_text("Zuletzt geändert von Opa, heute 09:05")
+    await expect(offen.locator(".vliste")).to_contain_text("Titel: „Kaffee“ → „Kaffee und Kuchen“", timeout=KURZ)
+    await expect(offen.locator(".vliste .av")).to_have_text(["Op", "Om"])
+    assert not seite.fehler
+
+
+# AC-33: ein Eintrag aus der Zeit vor dem Verlauf zeigt „Angelegt am …“ und lässt sich nicht aufklappen.
+async def test_alter_eintrag_ohne_verlauf_zeigt_angelegt_am(fest_am_see):
+    f = fest_am_see("Omi", "Opa", "Olaf")
+    fest_am_see.uhr(FRUEHER_1215)
+    alt = f["neu"]("Zelt aufbauen")
+    f["planer"].db.execute("DELETE FROM aenderungen WHERE eintrag_id = ?", (alt,))
+    seite = await f["oeffnen"]("Omi")
+    anfragen = verlauf_anfragen(seite)
+    dialog = await leseansicht(seite, "Zelt aufbauen")
+    zeile = dialog.locator(".verlauf")
+    await expect(zeile).to_be_visible(timeout=KURZ)
+    text = " ".join((await zeile.inner_text()).split())
+    assert re.search(r"Angelegt am .*\b20\.", text) and "Zuletzt" not in text, text
+    assert await dialog.evaluate("d => !!(d.querySelector('.foot').compareDocumentPosition(d.querySelector('.verlauf')) & 4)")
+    # WHEN die Zeile angetippt wird / THEN klappt nichts auf, und nichts wird geholt.
+    await zeile.click()
+    await seite.wait_for_timeout(300)
+    await expect(dialog.locator("details.verlauf[open]")).to_have_count(0)
+    await expect(dialog.locator(".vliste")).to_have_count(0)
+    assert anfragen == []
+    assert not seite.fehler

@@ -474,3 +474,195 @@ async def test_emoji_wird_geprueft(ida, planer, fest):
     # THEN sagt die Beschreibung der Angabe in beiden Sprachen, dass genau ein Emoji erwartet wird.
     assert "genau ein Emoji" in texte.text("de", "konnektor.angabe.emoji.text")
     assert "exactly one emoji" in texte.text("en", "konnektor.angabe.emoji.text")
+
+
+# ---- Personen-Kreise: Farbe nur Ausgabe, Emoji je Person (Issue #10) ------------------------------------------------
+
+async def test_farbe_einer_person_ist_keine_eingabe(ida, planer, fest):
+    # AC-04: GIVEN der Konnektor / WHEN `farbe` als Angabe mitkommt / THEN lehnt er ab und ändert nichts.
+    abgelehnt = "Die Angaben konnten nicht gelesen werden."
+    assert await ida.ruf("person_hinzufuegen", fehler=True, name="Olaf", farbe=3) == abgelehnt
+    assert await ida.ruf("person_aendern", fehler=True, person="Karl", farbe=3) == abgelehnt
+    assert await ida.ruf("meine_einstellungen", fehler=True, farbe=3) == abgelehnt
+    assert [p["name"] for p in planer.personen(fest["nr"])] == ["Ida", "Karl", "Tom", "Lea"]
+    # THEN liefert die Person Farbe und Emoji trotzdem in der Ausgabe.
+    karl = planer.person_lesen(fest["nr"], fest["personen"]["Karl"])
+    assert karl["farbe"] in range(8) and karl["emoji"] == ""
+
+
+async def test_emoji_einer_person_ueber_den_konnektor(ida, planer, fest):
+    # AC-11: GIVEN die Verbindung von Ida / WHEN Personen mit `emoji` angelegt oder geändert werden / THEN ist es gespeichert.
+    assert await ida.ruf("person_hinzufuegen", name="Olaf", emoji="🦊") == "Angelegt: Olaf"
+    olaf = next(p for p in planer.personen(fest["nr"]) if p["name"] == "Olaf")
+    assert planer.person_lesen(fest["nr"], olaf["id"])["emoji"] == "🦊"
+    assert await ida.ruf("person_aendern", person="Karl", emoji="🐻") == "Geändert: Karl"
+    assert planer.person_lesen(fest["nr"], fest["personen"]["Karl"])["emoji"] == "🐻"
+    await ida.ruf("meine_einstellungen", emoji="🦉")
+    assert planer.person_lesen(fest["nr"], fest["personen"]["Ida"])["emoji"] == "🦉"
+    # THEN nennt die Übersicht das Emoji vor dem Namen; wer keines hat, steht wie bisher da.
+    event = await ida.ruf("event_ansehen")
+    assert "Personen: 🦉 Ida, 🐻 Karl, Tom, Lea, 🦊 Olaf" in event
+    # WHEN das Emoji geleert wird / THEN steht wieder nur der Name da.
+    await ida.ruf("person_aendern", person="Olaf", emoji="")
+    assert planer.person_lesen(fest["nr"], olaf["id"])["emoji"] == ""
+    assert "Lea, Olaf" in await ida.ruf("event_ansehen")
+
+
+async def test_emoji_einer_person_wird_geprueft(ida, planer, fest):
+    # AC-11: WHEN Text oder zwei Emojis kommen / THEN lehnt der Konnektor mit der Meldung aus dem Katalog ab und ändert nichts.
+    meldung = texte.text("de", "fehler.emoji")
+    assert await ida.ruf("person_hinzufuegen", fehler=True, name="Mia", emoji="ab") == meldung
+    assert await ida.ruf("person_hinzufuegen", fehler=True, name="Jonas", emoji="🦊🦊") == meldung
+    assert await ida.ruf("person_aendern", fehler=True, person="Karl", emoji="ab") == meldung
+    assert await ida.ruf("meine_einstellungen", fehler=True, emoji="🎉🎉") == meldung
+    assert [p["name"] for p in planer.personen(fest["nr"])] == ["Ida", "Karl", "Tom", "Lea"]
+    assert all(p["emoji"] == "" for p in planer.personen(fest["nr"]))
+
+
+def test_werkzeuge_fuer_personen_nennen_die_angabe_emoji_in_beiden_sprachen():
+    # AC-11: THEN führen die Werkzeuge für Personen und „Meine Einstellungen“ die Angabe `emoji`, Deutsch und Englisch.
+    for sprache, namen in (("de", ("person_hinzufuegen", "person_aendern", "meine_einstellungen")),
+                           ("en", ("add_person", "change_person", "my_settings"))):
+        werkzeuge = {w["name"]: w for w in konnektor.werkzeuge(sprache)}
+        for name in namen:
+            eigenschaften = werkzeuge[name]["inputSchema"]["properties"]
+            assert "emoji" in eigenschaften, (sprache, name)
+            assert eigenschaften["emoji"]["description"] == texte.text(sprache, "konnektor.angabe.emoji.text")
+            assert "emoji" not in werkzeuge[name]["inputSchema"]["required"]
+            assert "farbe" not in eigenschaften and "colour" not in eigenschaften and "color" not in eigenschaften
+
+
+# ---- Änderungsverlauf je Eintrag (Issue #11) -----------------------------------------------------------------------
+
+async def test_verlauf_nennt_die_person_der_verbindung_und_claude(ida, planer, fest):
+    # AC-38: GIVEN die Verbindung von Ida / WHEN Claude anlegt, ändert, abhakt, einen Unterpunkt abhakt
+    # THEN trägt jede Zeile des Verlaufs Ida mit der Quelle „claude“.
+    await ida.ruf("eintrag_anlegen", titel="Kaffee", tag=T2, uhrzeit="15:00", unterpunkte=["Tassen", "Kuchen"])
+    nummer = fest["eintrag"]("Kaffee")["id"]
+    await ida.ruf("eintrag_aendern", nummer=nummer, titel="Kaffee und Kuchen")
+    await ida.ruf("eintrag_abhaken", nummer=nummer)
+    await ida.ruf("unterpunkt_abhaken", nummer=nummer, unterpunkt="Tassen")
+    zeilen = planer.verlauf(fest["nr"], nummer)["aenderungen"]
+    assert [z["art"] for z in zeilen] == ["geaendert", "geaendert", "geaendert", "angelegt"]  # neueste zuerst
+    for zeile in zeilen:
+        assert (zeile["person"], zeile["name"], zeile["quelle"]) == (fest["personen"]["Ida"], "Ida", "claude")
+    # WHEN die Schnelleingabe genutzt wird / THEN gilt dasselbe.
+    await ida.ruf("schnelleingabe", text="Kerzen kaufen")
+    kerzen = planer.verlauf(fest["nr"], fest["eintrag"]("Kerzen kaufen")["id"])["aenderungen"]
+    assert [(z["art"], z["person"], z["name"], z["quelle"]) for z in kerzen] == [("angelegt", fest["personen"]["Ida"], "Ida", "claude")]
+    # THEN nennt auch der Eintrag selbst die letzte Änderung so.
+    zuletzt = planer.eintrag_lesen(fest["nr"], nummer)["zuletzt"]
+    assert (zuletzt["person"], zuletzt["name"], zuletzt["quelle"]) == (fest["personen"]["Ida"], "Ida", "claude")
+
+
+async def test_verlauf_unterscheidet_app_und_claude(dienst, ida, planer, fest):
+    # AC-18: GIVEN Karl ändert einen Eintrag in der App und später Claude über die Verbindung von Tom
+    # WHEN der Verlauf gelesen wird / THEN steht oben Tom mit Quelle „claude“, darunter Karl mit Quelle „app“.
+    nummer = fest["eintrag"]("Abwasch")["id"]
+    planer.eintrag_aendern(fest["nr"], nummer, {"ort": "Küche"}, durch=(fest["personen"]["Karl"], "app"))
+    tom = Gespraech(dienst, planer.adressen(fest["nr"], fest["personen"]["Tom"])["verbindung"])
+    await tom.ruf("eintrag_aendern", nummer=nummer, ort="Spülküche")
+    zeilen = planer.verlauf(fest["nr"], nummer)["aenderungen"]
+    assert [(z["person"], z["name"], z["quelle"]) for z in zeilen[:2]] == [
+        (fest["personen"]["Tom"], "Tom", "claude"), (fest["personen"]["Karl"], "Karl", "app")]
+    # Lesen über den Konnektor schreibt keine Zeile.
+    await ida.ruf("eintrag_lesen", nummer=nummer)
+    await ida.ruf("plan_lesen")
+    assert len(planer.verlauf(fest["nr"], nummer)["aenderungen"]) == len(zeilen)
+
+
+async def test_eintrag_lesen_endet_mit_der_letzten_aenderung(ida, planer, fest, monkeypatch):
+    # AC-35, Test 3 der Spec: GIVEN Claude ändert über die Verbindung von Ida einen Eintrag (feste Uhr)
+    # WHEN `eintrag_lesen` gerufen wird / THEN endet der Text mit „Zuletzt geändert: Ida, Zeitpunkt (Weltzeit)“.
+    monkeypatch.setattr("paula.speicher._jetzt", lambda: "2026-12-06T10:00:00Z")
+    nummer = fest["eintrag"]("Gans in den Ofen")["id"]
+    await ida.ruf("eintrag_aendern", nummer=nummer, ort="Küche")
+    gans = await ida.ruf("eintrag_lesen", nummer=nummer)
+    assert "Unterpunkte:\n  1. ✓ Füllen" in gans  # der bisherige Text bleibt, die Zeile kommt dahinter
+    letzte = gans.splitlines()[-1]
+    assert letzte.startswith("Zuletzt geändert: Ida, ") and letzte.endswith("(Weltzeit)")
+    assert ("2026" in letzte or "6.12." in letzte) and "10:00" in letzte
+    # Auch die Antwort auf die Änderung selbst endet so.
+    geaendert = await ida.ruf("eintrag_abhaken", nummer=nummer)
+    assert geaendert.splitlines()[-1].startswith("Zuletzt geändert: Ida, ")
+
+
+async def test_eintrag_lesen_nennt_bei_alten_eintraegen_das_anlegen(ida, planer, fest):
+    # AC-35: GIVEN ein Eintrag ohne Verlaufszeile (aus der Zeit vor dem Verlauf)
+    # WHEN `eintrag_lesen` gerufen wird / THEN fehlt die Zeile nicht stumm, sondern nennt „Angelegt am …“.
+    nummer = fest["eintrag"]("Bescherung")["id"]
+    assert (await ida.ruf("eintrag_lesen", nummer=nummer)).splitlines()[-1].startswith(("Zuletzt geändert", "Angelegt"))
+    planer.db.execute("DELETE FROM aenderungen WHERE eintrag_id = ?", (nummer,))
+    assert planer.eintrag_lesen(fest["nr"], nummer)["zuletzt"] is None
+    text = await ida.ruf("eintrag_lesen", nummer=nummer)
+    letzte = text.splitlines()[-1]
+    assert letzte.startswith("Angelegt am ") and "Zuletzt geändert" not in text
+    assert planer.eintrag_lesen(fest["nr"], nummer)["erstellt"][:4] in letzte  # das Jahr des Anlegens steht dabei
+
+
+def test_werkzeug_eintrag_verlauf_steht_in_der_liste():
+    # AC-36: GIVEN die Werkzeugliste / THEN enthält sie `eintrag_verlauf` (englisch `entry_history`) mit der
+    # Pflichtangabe `nummer`, als reines Lese-Werkzeug; die Version des Konnektors bleibt „1“.
+    assert konnektor.VERSION == "1"
+    for sprache, name, lesen, nummer in (("de", "eintrag_verlauf", "eintrag_lesen", "nummer"), ("en", "entry_history", "read_entry", "number")):
+        werkzeuge = {w["name"]: w for w in konnektor.werkzeuge(sprache)}
+        assert name in werkzeuge, sprache
+        verlauf = werkzeuge[name]
+        assert verlauf["inputSchema"]["required"] == [nummer]
+        assert set(verlauf["inputSchema"]["properties"]) == set(werkzeuge[lesen]["inputSchema"]["properties"])  # Nummer und Event
+        assert verlauf["annotations"] == werkzeuge[lesen]["annotations"] == {"readOnlyHint": True, "destructiveHint": False}
+        assert verlauf["title"] and verlauf["description"] != werkzeuge[lesen]["description"]
+    assert not any(n in ("eintrag_verlauf", "entry_history") for w in konnektor.werkzeuge("de", True) for n in [w["name"]])
+
+
+async def test_eintrag_verlauf_zeigt_die_aenderungen_in_worten(ida, planer, fest):
+    # AC-36: GIVEN ein Eintrag, den Claude über Idas Verbindung angelegt, umbenannt und abgehakt hat
+    # WHEN `eintrag_verlauf` gerufen wird / THEN stehen die Änderungen da, neueste zuerst, mit Person, „über Claude“,
+    # Weltzeit und den Angaben in Worten.
+    await ida.ruf("eintrag_anlegen", titel="Kaffee", tag=T2, uhrzeit="15:00")
+    nummer = fest["eintrag"]("Kaffee")["id"]
+    await ida.ruf("eintrag_aendern", nummer=nummer, titel="Kaffee und Kuchen")
+    await ida.ruf("eintrag_abhaken", nummer=nummer)
+    stand = planer.stand_nummer(fest["nr"])
+    text = await ida.ruf("eintrag_verlauf", nummer=nummer)
+    assert "„Kaffee“ → „Kaffee und Kuchen“" in text and "Abgehakt" in text
+    assert text.index("Abgehakt") < text.index("„Kaffee“ → „Kaffee und Kuchen“")  # neueste zuerst
+    assert text.count("Ida") >= 3 and text.count("über Claude") >= 3 and "Weltzeit" in text
+    assert planer.stand_nummer(fest["nr"]) == stand  # nur gelesen
+    # GIVEN eine Änderung über die App / THEN steht dort der Name ohne „über Claude“.
+    planer.eintrag_aendern(fest["nr"], nummer, {"ort": "Wohnzimmer"}, durch=(fest["personen"]["Karl"], "app"))
+    text = await ida.ruf("eintrag_verlauf", nummer=nummer)
+    oben = next(z for z in text.splitlines() if "Karl" in z)
+    assert "über Claude" not in oben and text.index("Karl") < text.index("Abgehakt")
+    assert await ida.ruf("eintrag_verlauf", fehler=True, nummer=99999) == "Das gibt es nicht (mehr)."
+    assert await ida.ruf("eintrag_verlauf", fehler=True) == "Die Angaben konnten nicht gelesen werden."
+
+
+async def test_letzte_aenderung_und_verlauf_auf_englisch(ida, planer, fest, monkeypatch):
+    # AC-37: GIVEN die Verbindung steht auf Englisch / WHEN Eintrag und Verlauf gelesen werden
+    # THEN kommen Beschriftungen, Werkzeugbeschreibung und Verlaufstexte auf Englisch.
+    monkeypatch.setattr("paula.speicher._jetzt", lambda: "2026-12-06T10:00:00Z")
+    planer.person_aendern(fest["nr"], fest["personen"]["Ida"], {"sprache": "en"})
+    await ida.ruf("add_entry", titel="Coffee", tag=T2, uhrzeit="15:00")
+    nummer = fest["eintrag"]("Coffee")["id"]
+    await ida.ruf("change_entry", number=nummer, titel="Coffee and cake")
+    await ida.ruf("check_off_entry", number=nummer)
+    letzte = (await ida.ruf("read_entry", number=nummer)).splitlines()[-1]
+    assert letzte.startswith("Last changed") and "Ida" in letzte and "UTC" in letzte and "10:00" in letzte
+    assert "Weltzeit" not in letzte and "Zuletzt geändert" not in letzte
+    text = await ida.ruf("entry_history", number=nummer)
+    assert "via Claude" in text and "UTC" in text and "Ida" in text
+    assert "“Coffee” → “Coffee and cake”" in text
+    for deutsch in ("Zuletzt geändert", "über Claude", "Abgehakt", "Weltzeit", "Angelegt", "Titel"):
+        assert deutsch not in text, deutsch
+    assert text == await ida.ruf("eintrag_verlauf", nummer=nummer)  # die deutschen Namen gelten weiter, die Antwort ist englisch
+    # Alt-Eintrag ohne Verlaufszeile: auch „Angelegt am …“ gibt es auf Englisch.
+    alt = fest["eintrag"]("Bescherung")["id"]
+    planer.db.execute("DELETE FROM aenderungen WHERE eintrag_id = ?", (alt,))
+    letzte = (await ida.ruf("read_entry", number=alt)).splitlines()[-1]
+    assert "Angelegt" not in letzte and letzte.startswith("Created")
+    # Die Beschreibung des Werkzeugs ist in der Liste der Verbindung englisch.
+    werkzeuge = {w["name"]: w for w in (await ida.frage("tools/list"))["result"]["tools"]}
+    assert "entry_history" in werkzeuge and "eintrag_verlauf" not in werkzeuge
+    assert werkzeuge["entry_history"]["description"] == texte.text("en", "konnektor.werkzeug.eintrag_verlauf.text")
+    assert werkzeuge["entry_history"]["description"] != texte.text("de", "konnektor.werkzeug.eintrag_verlauf.text")
