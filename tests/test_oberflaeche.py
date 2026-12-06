@@ -4283,3 +4283,621 @@ async def test_aufgeklappter_hinweis_ueberdeckt_die_kopfzeile_nie(versionen):
     await expect(seite.locator("#neuMehr")).to_be_hidden()
     await seite.locator("#neuSpaeter").click()
     await expect(hinweis).to_be_hidden()
+
+
+# ---- Hinweis „Paula plant als App“ (Issue #26) ------------------------------------------------------------------------
+# Wer seinen Namen gewählt hat, bekommt einmal je Gerät unten den Hinweis, Paula plant als App abzulegen. Die Nummern
+# (AC-…) stehen in docs/specs/feature/installieren-hinweis.md. Testkniffe wie in Gregor und Kotoba: ein gefälschter
+# User-Agent (iPhone-Safari, Chrome auf dem iPhone, iPad im Computer-Modus) und ein nachgestelltes
+# `beforeinstallprompt`, das die Seite auf Zuruf auslöst (`angebot()`); `prompt()` zählt in `window.promptAufrufe`.
+
+TH_TITEL = "Paula plant als App"
+TH_IPHONE = "Unten auf „Teilen“ tippen, dann „Zum Home-Bildschirm“ wählen. Die Schritte stehen auch in den Einstellungen."
+TH_ANDROID = "Paula plant liegt dann auf dem Startbildschirm und öffnet sich ohne Adresszeile."
+TH_VERSTANDEN, TH_SPAETER, TH_INSTALLIEREN = "Verstanden", "Später", "Installieren"
+TH_EN_TITEL = "Paula plant as an app"
+TH_EN_IPHONE = "Tap “Share” at the bottom, then choose “Add to Home Screen”. The steps are also in the settings."
+TH_EN_ANDROID = "Paula plant then sits on the home screen and opens without an address bar."
+TH_EN_VERSTANDEN, TH_EN_SPAETER, TH_EN_INSTALLIEREN = "Got it", "Later", "Install"
+TH_SONST = "Im Menü des Browsers gibt es dafür „App installieren“ oder „Zum Startbildschirm hinzufügen“."
+TH_SCHRITTE = ["In Safari unten auf „Teilen“ tippen.", "„Zum Home-Bildschirm“ wählen.",
+               "Die App dort öffnen und einmal den eigenen Namen wählen."]
+
+IPHONE_SAFARI = ("Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) "
+                 "Version/17.5 Mobile/15E148 Safari/604.1")
+IPHONE_CHROME = ("Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) "
+                 "CriOS/126.0.0.0 Mobile/15E148 Safari/604.1")
+MAC_SAFARI = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) "
+              "Version/17.5 Safari/605.1.15")
+ANDROID_CHROME = ("Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) "
+                  "Chrome/126.0.0.0 Mobile Safari/537.36")
+COMPUTER_CHROME = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
+                   "Chrome/126.0.0.0 Safari/537.36")
+# Gerät -> (User-Agent, navigator.platform, Berührungspunkte, Berührung als Hauptzeiger). Plattform und Berührungspunkte
+# stehen fest, damit die Tests auf jedem Rechner dasselbe prüfen (Chromium auf dem Mac meldet sonst „MacIntel“).
+GERAETE = {
+    "iphone": (IPHONE_SAFARI, "iPhone", 5, True),
+    "iphone-chrome": (IPHONE_CHROME, "iPhone", 5, True),
+    "ipad": (MAC_SAFARI, "MacIntel", 5, True),  # iPad im Computer-Modus: Mac-Safari-Agent, aber Berührungspunkte
+    "android": (ANDROID_CHROME, "Linux armv81", 5, True),
+    "computer": (COMPUTER_CHROME, "Win32", 0, False),
+}
+# Das Angebot des Browsers, nachgestellt: `angebot()` löst `beforeinstallprompt` aus und sagt, ob die Seite es
+# angenommen hat (preventDefault). `prompt()` zählt, braucht `dauer` Millisekunden und lehnt ab oder wirft.
+ANGEBOT = """(() => { window.promptAufrufe = 0;
+  window.angebot = ({ wirft = false, dauer = 0 } = {}) => { const e = new Event('beforeinstallprompt', { cancelable: true });
+    e.prompt = async () => { window.promptAufrufe++; await new Promise(r => setTimeout(r, dauer));
+      if (wirft) throw new DOMException('Erfundene Ablehnung', 'NotAllowedError');
+      return { outcome: 'dismissed' }; };
+    e.userChoice = Promise.resolve({ outcome: 'dismissed' });
+    dispatchEvent(e);
+    return e.defaultPrevented; }; })()"""
+ALS_APP = "matchMedia = (alt => q => q.includes('standalone') ? { matches: true } : alt(q))(matchMedia.bind(window))"
+# Sieht über die ganze Zeit zu: Waren `#tipp` und `#neu` je zugleich sichtbar? War `#tipp` je sichtbar, und was stand
+# beim ersten Mal darin (der Inhalt muss vor dem Einblenden gesetzt sein)?
+BEOBACHTER = """(() => { window.__tipp = { beide: 0, gesehen: 0, erster: null };
+  const da = s => { const e = document.querySelector(s); return !!e && !e.hidden; };
+  const text = s => document.querySelector(s)?.textContent ?? null;
+  new MutationObserver(() => { const b = window.__tipp;
+    if (!da('#tipp')) return;
+    if (da('#neu')) b.beide++;
+    if (!b.gesehen++) b.erster = { titel: text('#tippTitel'), text: text('#tippText'),
+      knoepfe: [...document.querySelectorAll('#tipp button')].filter(k => k.getClientRects().length).map(k => k.textContent) };
+  }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden'] }); })()"""
+# Privater Modus: Lesen oder Schreiben des Merkers wirft (WAS ist getItem oder setItem).
+SPERRE = """(() => { const echt = Storage.prototype.WAS;
+  Storage.prototype.WAS = function (k, ...rest) {
+    if (k === 'paula.installhinweis') throw new DOMException('Erfundene Sperre', 'SecurityError');
+    return echt.call(this, k, ...rest); }; })()"""
+SPERRE_WIRKT = "(() => { try { localStorage.WAS('paula.installhinweis', '1'); return false; } catch { return true; } })()"
+MERKER = "localStorage.getItem('paula.installhinweis')"
+# Maße des Hinweises gegen Kopfzeile, Plus-Knopf und Fenster; je sichtbarem Knopf, ob ein Tipp in seine Mitte ihn trifft.
+MASSE_TIPP = """() => { const r = s => document.querySelector(s).getBoundingClientRect(), t = r('#tipp'), f = r('#fab');
+  const knoepfe = [...document.querySelectorAll('#tipp button')].filter(k => k.getClientRects().length).map(k => {
+    const b = k.getBoundingClientRect(), treffer = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+    return { wer: k.id, oben: b.top, unten: b.bottom, hoehe: b.height, trifft: !!treffer && k.contains(treffer) }; });
+  return { kopf: r('header.top').bottom, oben: t.top, unten: t.bottom, fab: f.top, fabHoehe: f.height, fenster: innerHeight, knoepfe }; }"""
+
+
+def geraet_skript(plattform, punkte, agent=None):
+    """Init-Skript: stellt `navigator.platform`, die Berührungspunkte und bei Bedarf den User-Agent fest ein."""
+    werte = {"platform": plattform, "maxTouchPoints": punkte, **({"userAgent": agent} if agent else {})}
+    return "".join(f"Object.defineProperty(Navigator.prototype, '{name}', {{ get: () => {json.dumps(wert)} }});"
+                   for name, wert in werte.items())
+
+
+@pytest.fixture
+async def tipp_seite(aiohttp_server, planer, browser):
+    """Dienst mit Beispiel-Event und `oeffnen`, das die App in einem eigenen Browser-Kontext (Chromium) als ein Gerät
+    aus `GERAETE` zeigt: mit Ida als gewählter Person oder ohne, bei Bedarf als App geöffnet (`als_app`), mit schon
+    gesetztem Merker (`merker`) oder mit weiteren Init-Skripten. Jede Seite kennt `angebot()` und den Beobachter."""
+    daten = beispiel.anlegen(planer)
+    server = await aiohttp_server(app_bauen(Einstellungen(daten=":memory:"), planer))
+    schluessel = daten["event"]["schluessel"]
+    adresse = f"http://{server.host}:{server.port}/e/{schluessel}"
+
+    async def oeffnen(geraet="iphone", person="Ida", groesse=HANDY, als_app=False, merker=False, dunkel=False, skripte=()):
+        agent, plattform, punkte, beruehrung = GERAETE[geraet]
+        kontext = await browser.new_context(
+            viewport={"width": groesse[0], "height": groesse[1]}, locale="de-DE", timezone_id="Europe/Berlin",
+            color_scheme="dark" if dunkel else "light", user_agent=agent, has_touch=beruehrung, is_mobile=beruehrung)
+        if person:
+            merk = '{"ich": %d}' % daten["personen"][person]
+            await kontext.add_init_script(
+                f"if(!localStorage.getItem('paula.{schluessel}'))localStorage.setItem('paula.{schluessel}', '{merk}')")
+        if merker:
+            await kontext.add_init_script("localStorage.setItem('paula.installhinweis', '1')")
+        vorweg = [ERLAUBNIS % "default", geraet_skript(plattform, punkte), ANGEBOT, BEOBACHTER, *([ALS_APP] if als_app else []), *skripte]
+        for skript in vorweg:
+            await kontext.add_init_script(skript)
+        seite = await kontext.new_page()
+        await seite.clock.set_fixed_time(daten["heute"] + "T10:00:00")
+        seite.fehler = []
+        seite.on("pageerror", lambda f: seite.fehler.append(str(f)))
+        await seite.goto(adresse)
+        # Der Aufbau stimmt: Das Gerät meldet, was es melden soll.
+        assert await seite.evaluate("[navigator.userAgent, navigator.platform, navigator.maxTouchPoints, matchMedia('(pointer: coarse)').matches]") == [
+            agent, plattform, punkte, beruehrung]
+        return seite
+
+    daten.update(oeffnen=oeffnen, planer=planer, nr=daten["event"]["id"], adresse=adresse)
+    return daten
+
+
+async def hinweis_da(seite, text=TH_IPHONE, knoepfe=(TH_VERSTANDEN,), titel=TH_TITEL):
+    """Der Hinweis steht da, mit Überschrift, Text und genau diesen sichtbaren Knöpfen."""
+    hinweis = seite.locator("#tipp")
+    await expect(hinweis).to_be_visible()
+    await expect(seite.locator("#tippTitel")).to_have_text(titel)
+    await expect(seite.locator("#tippText")).to_have_text(text)
+    await expect(hinweis.locator("button:visible")).to_have_text(list(knoepfe))
+    return hinweis
+
+
+async def hinweis_weg(seite, ms=500):
+    """Der Plan ist gezeichnet, und der Hinweis ist auch nach einer Wartezeit nicht zu sehen. `#tipp` gehört zum
+    Gerüst der Seite; so besteht die Prüfung nicht schon deshalb, weil es den Hinweis gar nicht gibt."""
+    await expect(seite.locator("#titel")).to_have_text(re.compile(r"\S"))
+    await seite.wait_for_timeout(ms)
+    await expect(seite.locator("#tipp")).to_have_count(1)
+    await expect(seite.locator("#tipp")).to_be_hidden()
+
+
+async def angebot(seite, **angaben):
+    """Der Browser bietet das Ablegen an; die Seite nimmt das Ereignis an (wie heute schon für die Einstellungen)."""
+    assert await seite.evaluate("angaben => angebot(angaben)", angaben) is True
+
+
+async def beobachtet(seite):
+    return await seite.evaluate("window.__tipp")
+
+
+@pytest.mark.parametrize("geraet, groesse", [("iphone", HANDY), ("ipad", TABLET)])
+async def test_hinweis_auf_iphone_und_ipad_in_safari(tipp_seite, geraet, groesse):
+    # AC-03: GIVEN iPhone-Safari (oder ein iPad im Computer-Modus), Ida gewählt, nicht als App, kein Merker / WHEN der
+    # Plan gezeichnet ist / THEN steht unten `#tipp` mit role="status", der Überschrift, dem iPhone-Text und genau einem
+    # Knopf „Verstanden“; „Später“ und „Installieren“ gibt es nicht; ein Tipp auf „Verstanden“ blendet ihn aus.
+    seite = await tipp_seite["oeffnen"](geraet, groesse=groesse)
+    hinweis = await hinweis_da(seite, TH_IPHONE, (TH_VERSTANDEN,))
+    await expect(hinweis).to_have_attribute("role", "status")
+    await expect(seite.locator("#tippSpaeter")).to_be_hidden()
+    await expect(seite.locator("#tippInstallieren")).to_be_hidden()
+    sichtbar = await hinweis.inner_text()
+    assert TH_SPAETER not in sichtbar and TH_INSTALLIEREN not in sichtbar and sichtbar.count(TH_TITEL) == 1, sichtbar
+    # Er steht unten und ganz im Fenster; der Inhalt war schon beim Einblenden gesetzt (role="status" liest ihn vor).
+    kasten = await hinweis.bounding_box()
+    assert kasten["y"] > groesse[1] / 2 and kasten["y"] + kasten["height"] <= groesse[1] + 0.5, kasten
+    gesehen = await beobachtet(seite)
+    assert gesehen["erster"] == {"titel": TH_TITEL, "text": TH_IPHONE, "knoepfe": [TH_VERSTANDEN]}, gesehen
+    assert gesehen["beide"] == 0
+    assert await seite.evaluate(MERKER) is None  # das Erscheinen allein setzt keinen Merker
+    await seite.locator("#tippVerstanden").click()
+    await expect(hinweis).to_be_hidden()
+    await kein_seitliches_rollen(seite)
+    assert not seite.fehler
+
+
+async def test_hinweis_bei_angebot_des_browsers_spaeter_und_installieren(tipp_seite):
+    # AC-04: GIVEN Chromium ohne iPhone-Agenten auf einem Gerät mit Berührungs-Eingabe, Ida gewählt, nicht als App /
+    # WHEN `beforeinstallprompt` eintrifft / THEN steht dort der Hinweis mit dem Android-Text und „Später“ und
+    # „Installieren“, nicht „Verstanden“; „Installieren“ ruft `prompt()` genau einmal, blendet den Hinweis sofort aus
+    # und setzt den Merker, auch wenn `prompt()` ablehnt oder wirft; „Später“ blendet ihn aus, setzt den Merker und
+    # ruft `prompt()` nicht.
+    faelle = (("#tippInstallieren", 1, {"dauer": 1500}), ("#tippInstallieren", 1, {"wirft": True}), ("#tippSpaeter", 0, {}))
+    for knopf, aufrufe, angaben in faelle:
+        seite = await tipp_seite["oeffnen"]("android")
+        await hinweis_weg(seite, 300)  # ohne Angebot des Browsers noch nicht
+        await angebot(seite, **angaben)
+        hinweis = await hinweis_da(seite, TH_ANDROID, (TH_SPAETER, TH_INSTALLIEREN))
+        await expect(hinweis).to_have_attribute("role", "status")
+        await expect(seite.locator("#tippVerstanden")).to_be_hidden()
+        assert TH_VERSTANDEN not in await hinweis.inner_text()
+        assert await seite.evaluate(MERKER) is None and await seite.evaluate("promptAufrufe") == 0
+        await seite.locator(knopf).click()
+        # Sofort weg und gemerkt, auch während der Dialog des Browsers noch offen ist (prompt() braucht hier 1,5 s).
+        await expect(hinweis).to_be_hidden(timeout=700)
+        assert await seite.evaluate(MERKER) == "1", (knopf, angaben)
+        assert await seite.evaluate("promptAufrufe") == aufrufe, (knopf, angaben)
+        # Ein weiteres Angebot in derselben Sitzung und nach dem Neuladen: Der Hinweis bleibt weg, prompt() ruht.
+        await seite.wait_for_timeout(1700 if angaben.get("dauer") else 200)
+        await angebot(seite)
+        await hinweis_weg(seite, 300)
+        assert await seite.evaluate("promptAufrufe") == aufrufe, (knopf, angaben)
+        await seite.reload()
+        await angebot(seite)
+        await hinweis_weg(seite)
+        assert await seite.evaluate("promptAufrufe") == 0 and (await beobachtet(seite))["gesehen"] == 0
+        assert not seite.fehler, (knopf, angaben, seite.fehler)
+        await seite.context.close()
+
+
+async def test_hinweis_erscheint_nie_ohne_angebot_als_app_oder_nach_merker(tipp_seite):
+    # AC-05: GIVEN Ida gewählt, kein Merker / WHEN die Seite gezeichnet ist / THEN erscheint der Hinweis nicht (a) am
+    # Computer ohne `beforeinstallprompt`, (a2) am Computer (Maus als Hauptzeiger), auch wenn `beforeinstallprompt`
+    # eintrifft, (b) in Chrome auf dem iPhone (CriOS), (c) wenn die Seite als App läuft, auch nicht bei
+    # iPhone-Safari-Agent und auch nicht bei eintreffendem `beforeinstallprompt`, (d) wenn der Merker gesetzt ist.
+    oeffnen = tipp_seite["oeffnen"]
+    # Gegenprobe: Mit Angebot und ohne Hindernis erscheint er, auf beiden Wegen. Sonst bestünde „nie“ von selbst.
+    seite = await oeffnen("iphone")
+    await hinweis_da(seite, TH_IPHONE, (TH_VERSTANDEN,))
+    seite = await oeffnen("android")
+    await angebot(seite)
+    await hinweis_da(seite, TH_ANDROID, (TH_SPAETER, TH_INSTALLIEREN))
+    faelle = (  # Name, Gerät, Aufbau, mit eintreffendem Angebot des Browsers
+        ("a: Computer ohne Angebot", "computer", {"groesse": DESKTOP}, False),
+        ("a2: Computer mit Angebot", "computer", {"groesse": DESKTOP}, True),
+        ("a2: Computer mit Angebot, schmales Fenster", "computer", {}, True),
+        ("b: Chrome auf dem iPhone", "iphone-chrome", {}, False),
+        ("c: als App, iPhone-Safari", "iphone", {"als_app": True}, False),
+        ("c: als App, Angebot trifft ein", "android", {"als_app": True}, True),
+        ("d: Merker gesetzt, iPhone-Safari", "iphone", {"merker": True}, False),
+        ("d: Merker gesetzt, Angebot trifft ein", "android", {"merker": True}, True),
+    )
+    for name, geraet, aufbau, mit_angebot in faelle:
+        seite = await oeffnen(geraet, **aufbau)
+        await expect(seite.locator(".card:visible").first).to_be_visible()  # Ida ist gewählt, der Plan steht
+        await hinweis_weg(seite)
+        if mit_angebot:
+            await angebot(seite)
+            await hinweis_weg(seite)
+        assert (await beobachtet(seite))["gesehen"] == 0, name
+        assert await seite.evaluate(MERKER) == ("1" if aufbau.get("merker") else None), name
+        assert not seite.fehler, (name, seite.fehler)
+        await seite.context.close()
+
+
+async def test_hinweis_kommt_erst_nach_der_namenswahl(tipp_seite):
+    # AC-06: GIVEN iPhone-Safari, noch kein Name gewählt / WHEN der Dialog „Wer bist du?“ offen ist / THEN ist der
+    # Hinweis nicht da; nach der Wahl von „Ida“ und dem Schließen des Dialogs erscheint er.
+    seite = await tipp_seite["oeffnen"]("iphone", person=None)
+    dialog = seite.locator("#dlg")
+    await expect(dialog.locator("h2")).to_have_text("Wer bist du?")
+    await hinweis_weg(seite, 800)
+    assert (await beobachtet(seite))["gesehen"] == 0
+    await dialog.get_by_role("button", name="Ida").click()
+    await expect(dialog).to_be_hidden()
+    await hinweis_da(seite, TH_IPHONE, (TH_VERSTANDEN,))
+    assert await seite.evaluate(MERKER) is None
+    assert not seite.fehler
+
+
+async def test_hinweis_bei_spaetem_oder_ausbleibendem_angebot(tipp_seite):
+    # AC-07: GIVEN Chromium, Ida gewählt, der Plan ist gezeichnet / WHEN `beforeinstallprompt` erst nach Sekunden
+    # eintrifft / THEN ist der Hinweis bis dahin nicht da und erscheint mit dem Ereignis (kein Aufblitzen, keine leere
+    # Zeile); trifft es nie ein, bleibt er weg; löst nach dem Erscheinen `appinstalled` aus, verschwindet er ohne
+    # Merker (nach dem Neuladen und neuem Ereignis ist er wieder da).
+    seite = await tipp_seite["oeffnen"]("android")
+    await expect(seite.locator("#pager .card").first).to_be_visible()
+    await hinweis_weg(seite, 2500)
+    assert await beobachtet(seite) == {"beide": 0, "gesehen": 0, "erster": None}  # nie aufgeblitzt
+    await angebot(seite)
+    hinweis = await hinweis_da(seite, TH_ANDROID, (TH_SPAETER, TH_INSTALLIEREN))
+    # Schon beim Einblenden vollständig: keine leere Zeile, keine falsche Variante.
+    assert (await beobachtet(seite))["erster"] == {"titel": TH_TITEL, "text": TH_ANDROID, "knoepfe": [TH_SPAETER, TH_INSTALLIEREN]}
+    await seite.evaluate("dispatchEvent(new Event('appinstalled'))")
+    await expect(hinweis).to_be_hidden()
+    assert await seite.evaluate(MERKER) is None and await seite.evaluate("promptAufrufe") == 0
+    await seite.reload()
+    await hinweis_weg(seite, 300)
+    await angebot(seite)
+    await hinweis_da(seite, TH_ANDROID, (TH_SPAETER, TH_INSTALLIEREN))
+    assert not seite.fehler
+
+
+async def test_merker_gilt_fuers_geraet_und_wird_erst_beim_tippen_gesetzt(tipp_seite):
+    # AC-08: GIVEN der Hinweis ist erschienen / WHEN die Person (b) nichts tippt / THEN ist der Merker nicht gesetzt
+    # und der Hinweis erscheint nach dem Neuladen wieder; WHEN sie (a) „Verstanden“ (bzw. „Später“) tippt / THEN steht
+    # in localStorage `paula.installhinweis` der Wert 1, und der Hinweis ist nach dem Neuladen und nach dem Wechsel in
+    # ein zweites Event (anderer Schlüssel, Name dort gewählt) nicht mehr da.
+    planer = tipp_seite["planer"]
+    anderes = planer.event_anlegen_durch(tipp_seite["nr"], tipp_seite["personen"]["Ida"],
+                                         {"titel": "Gartenfest", "erster_tag": "2027-07-02", "letzter_tag": "2027-07-04"})
+    zweites = tipp_seite["adresse"].rsplit("/", 1)[0] + "/" + anderes["schluessel"]
+
+    async def ins_zweite(seite):
+        await seite.goto(zweites)
+        await seite.locator("#dlg button", has_text="Ida").click()
+        await expect(seite.locator("#dlg")).to_be_hidden()
+        await expect(seite.locator("#titel")).to_have_text("Gartenfest")
+
+    seite = await tipp_seite["oeffnen"]("iphone")
+    await hinweis_da(seite)
+    # (b) Nichts getippt: kein Merker, nach dem Neuladen wieder da; auch im zweiten Event, nach der Namenswahl dort.
+    assert await seite.evaluate(MERKER) is None
+    await seite.reload()
+    await hinweis_da(seite)
+    assert await seite.evaluate(MERKER) is None
+    await ins_zweite(seite)
+    hinweis = await hinweis_da(seite)
+    assert await seite.evaluate(MERKER) is None
+    # (a) Getippt: Der Merker gilt fürs Gerät, in jedem Event.
+    await seite.locator("#tippVerstanden").click()
+    await expect(hinweis).to_be_hidden()
+    assert await seite.evaluate(MERKER) == "1"
+    assert sorted(await seite.evaluate("Object.keys(localStorage).filter(k => k.includes('installhinweis'))")) == ["paula.installhinweis"]
+    await seite.reload()
+    await expect(seite.locator("#titel")).to_have_text("Gartenfest")
+    await hinweis_weg(seite)
+    await seite.goto(tipp_seite["adresse"])
+    await expect(seite.locator("#titel")).to_have_text("Weihnachtstage")
+    await hinweis_weg(seite)
+    assert (await beobachtet(seite))["gesehen"] == 0 and not seite.fehler
+    # Dasselbe mit dem Angebot des Browsers: „Später“ im ersten Event gilt auch im zweiten.
+    seite = await tipp_seite["oeffnen"]("android")
+    await angebot(seite)
+    hinweis = await hinweis_da(seite, TH_ANDROID, (TH_SPAETER, TH_INSTALLIEREN))
+    await seite.locator("#tippSpaeter").click()
+    await expect(hinweis).to_be_hidden()
+    assert await seite.evaluate(MERKER) == "1"
+    await ins_zweite(seite)
+    await angebot(seite)
+    await hinweis_weg(seite)
+    assert (await beobachtet(seite))["gesehen"] == 0 and not seite.fehler
+
+
+async def test_hinweis_weicht_offenem_dialog_und_angefangenem_schnellfeld(tipp_seite):
+    # AC-09: GIVEN der Hinweis ist sichtbar / WHEN (a) ein Eintrag geöffnet wird / THEN ist er verborgen und nach dem
+    # Schließen wieder da; (b) im Schnellfeld Text steht / THEN ist er verborgen und wieder da, sobald das Feld geleert
+    # ist; in beiden Fällen ohne Merker; ebenso erscheint er nicht, solange beim Eintreffen des Angebots schon ein
+    # Dialog oder ein angefangenes Schnellfeld da ist.
+    seite = await tipp_seite["oeffnen"]("iphone")
+    dialog, feld = seite.locator("#dlg"), seite.locator("#pager .quick").first
+    hinweis = await hinweis_da(seite)
+    # (a) Eintrag geöffnet.
+    await seite.locator("#pager .card").first.click()
+    await expect(dialog).to_be_visible()
+    await expect(hinweis).to_be_hidden()
+    assert await seite.evaluate(MERKER) is None
+    await seite.keyboard.press("Escape")
+    await expect(dialog).to_be_hidden()
+    await hinweis_da(seite)
+    # (b) Angefangenes Schnellfeld.
+    await feld.fill("15:00 Kaffee")
+    await expect(hinweis).to_be_hidden()
+    assert await seite.evaluate(MERKER) is None
+    await feld.fill("")
+    await hinweis_da(seite)
+    assert await seite.evaluate(MERKER) is None and not seite.fehler
+    # Das Angebot des Browsers trifft ein, während schon etwas offen ist: Der Hinweis wartet, bis es zu ist.
+    seite = await tipp_seite["oeffnen"]("android")
+    dialog, feld = seite.locator("#dlg"), seite.locator("#pager .quick").first
+    await feld.fill("15:00 Kaffee")
+    await angebot(seite)
+    await hinweis_weg(seite)
+    assert (await beobachtet(seite))["gesehen"] == 0
+    await feld.fill("")
+    hinweis = await hinweis_da(seite, TH_ANDROID, (TH_SPAETER, TH_INSTALLIEREN))
+    await seite.reload()
+    await seite.locator("#pager .card").first.click()
+    await expect(dialog).to_be_visible()
+    await angebot(seite)
+    await hinweis_weg(seite)
+    assert (await beobachtet(seite))["gesehen"] == 0
+    await seite.keyboard.press("Escape")
+    await expect(dialog).to_be_hidden()
+    await hinweis_da(seite, TH_ANDROID, (TH_SPAETER, TH_INSTALLIEREN))
+    assert await seite.evaluate(MERKER) is None and await seite.evaluate("promptAufrufe") == 0 and not seite.fehler
+
+
+async def test_hinweis_und_versions_hinweis_nie_zugleich(versionen):
+    # AC-10: GIVEN eine Version „Lamm-Lampe“ wartet (iPhone-Safari-Agent, Ida gewählt) / WHEN der Plan gezeichnet ist /
+    # THEN ist `#neu` sichtbar und `#tipp` verborgen, ohne Merker; der Beobachter hat nie beide sichtbar gesehen, auch
+    # nicht, wenn der Versions-Hinweis erst erscheint, während `#tipp` schon sichtbar ist (dann verschwindet `#tipp`
+    # im selben Schritt); nach „Später“ beim Versions-Hinweis erscheint `#tipp`, und `#neu` bleibt bis zum Neuladen
+    # verborgen. (Test 3 der Spec.)
+    seite, ausliefern = versionen
+    fehler = []
+    seite.on("pageerror", lambda f: fehler.append(str(f)))
+    await seite.context.add_init_script(geraet_skript("iPhone", 5, IPHONE_SAFARI))
+    await seite.context.add_init_script(BEOBACHTER)
+    await seite.reload()
+    await expect(seite.locator("#titel")).to_have_text("Weihnachtstage")
+    await helfer_bereit(seite)
+    assert await seite.evaluate("navigator.userAgent") == IPHONE_SAFARI
+    neu, tipp = seite.locator("#neu"), seite.locator("#tipp")
+
+    async def nie_beide():
+        assert (await beobachtet(seite))["beide"] == 0
+
+    # Der Versions-Hinweis erscheint, während `#tipp` schon sichtbar ist: `#tipp` weicht, ohne Merker.
+    await hinweis_da(seite)
+    await expect(neu).to_be_hidden()
+    ausliefern("Lamm-Lampe")
+    await seite.evaluate(NACHSEHEN)
+    await expect(neu).to_be_visible(timeout=15000)
+    await expect(neu).to_contain_text("Neue Version verfügbar: Lamm-Lampe")
+    await expect(tipp).to_be_hidden()
+    await nie_beide()
+    assert await seite.evaluate(MERKER) is None
+    # Die Version wartet schon beim Laden: `#neu` steht da, `#tipp` nicht.
+    await seite.reload()
+    await expect(neu).to_be_visible(timeout=15000)
+    await expect(neu).to_contain_text("Neue Version verfügbar: Lamm-Lampe")
+    await seite.wait_for_timeout(500)
+    await expect(neu).to_be_visible()
+    await expect(tipp).to_be_hidden()
+    await nie_beide()
+    assert await seite.evaluate(MERKER) is None
+    # Nach „Später“ beim Versions-Hinweis darf `#tipp` erscheinen; `#neu` bleibt verborgen, auch wenn ein Dialog auf-
+    # und zugeht (beides baut die Hinweise neu auf).
+    await seite.locator("#neuSpaeter").click()
+    await expect(neu).to_be_hidden()
+    await hinweis_da(seite)
+    await seite.wait_for_timeout(1200)  # länger, als die Fragen an den Helfer dauern
+    await expect(neu).to_be_hidden()
+    await expect(tipp).to_be_visible()
+    await seite.locator("#pager .card").first.click()
+    await expect(seite.locator("#dlg")).to_be_visible()
+    await expect(tipp).to_be_hidden()
+    await expect(neu).to_be_hidden()
+    await seite.keyboard.press("Escape")
+    await expect(seite.locator("#dlg")).to_be_hidden()
+    await hinweis_da(seite)
+    await expect(neu).to_be_hidden()
+    await nie_beide()
+    assert await seite.evaluate(MERKER) is None
+    await seite.locator("#tippVerstanden").click()
+    await expect(tipp).to_be_hidden()
+    assert await seite.evaluate(MERKER) == "1"
+    await seite.wait_for_timeout(300)
+    await expect(neu).to_be_hidden()
+    # Nach dem Neuladen ist der Versions-Hinweis wieder da, `#tipp` nicht mehr.
+    await seite.reload()
+    await expect(neu).to_be_visible(timeout=15000)
+    await expect(tipp).to_be_hidden()
+    assert await beobachtet(seite) == {"beide": 0, "gesehen": 0, "erster": None}
+    assert fehler == []
+
+
+async def test_hinweis_ohne_schreibbaren_speicher_ohne_fehler(tipp_seite):
+    # AC-11: GIVEN `localStorage.setItem` für `paula.installhinweis` wirft (privater Modus) / WHEN die Person
+    # „Verstanden“ tippt / THEN ist der Hinweis ohne Skriptfehler weg und bleibt bis zum Neuladen weg und kommt dann
+    # wieder; wirft schon `getItem`, gilt der Merker als nicht gesetzt und die Seite läuft ohne Fehler.
+    seite = await tipp_seite["oeffnen"]("iphone", skripte=[SPERRE.replace("WAS", "setItem")])
+    assert await seite.evaluate(SPERRE_WIRKT.replace("WAS", "setItem"))  # der Aufbau stimmt: das Schreiben wirft
+    hinweis = await hinweis_da(seite)
+    await seite.locator("#tippVerstanden").click()
+    await expect(hinweis).to_be_hidden()
+    # Bis zum Neuladen bleibt er weg, auch wenn ein Dialog auf- und zugeht oder das Schnellfeld benutzt wird.
+    await seite.locator("#pager .card").first.click()
+    await expect(seite.locator("#dlg")).to_be_visible()
+    await seite.keyboard.press("Escape")
+    await expect(seite.locator("#dlg")).to_be_hidden()
+    feld = seite.locator("#pager .quick").first
+    await feld.fill("15:00 Kaffee")
+    await feld.fill("")
+    await hinweis_weg(seite)
+    assert await seite.evaluate(MERKER) is None and not seite.fehler, seite.fehler
+    await seite.reload()
+    await hinweis_da(seite)
+    assert not seite.fehler, seite.fehler
+    # Schon das Lesen wirft: Der Merker gilt als nicht gesetzt, der Hinweis kommt und lässt sich wegtippen.
+    seite = await tipp_seite["oeffnen"]("iphone", skripte=[SPERRE.replace("WAS", "getItem")])
+    assert await seite.evaluate(SPERRE_WIRKT.replace("WAS", "getItem"))
+    hinweis = await hinweis_da(seite)
+    await seite.locator("#tippVerstanden").click()
+    await expect(hinweis).to_be_hidden()
+    await expect(seite.locator("#pager .card").first).to_be_visible()
+    assert not seite.fehler, seite.fehler
+    # Dasselbe beim Angebot des Browsers: „Später“ ohne schreibbaren Speicher, ohne Fehler und ohne prompt().
+    seite = await tipp_seite["oeffnen"]("android", skripte=[SPERRE.replace("WAS", "setItem")])
+    await angebot(seite)
+    hinweis = await hinweis_da(seite, TH_ANDROID, (TH_SPAETER, TH_INSTALLIEREN))
+    await seite.locator("#tippSpaeter").click()
+    await expect(hinweis).to_be_hidden()
+    await angebot(seite)
+    await hinweis_weg(seite, 300)
+    assert await seite.evaluate("promptAufrufe") == 0 and not seite.fehler, seite.fehler
+
+
+async def test_seite_app_installieren_funktioniert_nach_dem_hinweis_wie_heute(tipp_seite):
+    # AC-12: GIVEN `beforeinstallprompt` ist eingetroffen und die Person hat „Installieren“ im Hinweis getippt / WHEN
+    # sie danach in den Einstellungen „App installieren“ öffnet / THEN steht dort wie heute der Hinweis auf das Menü
+    # des Browsers, kein Knopf „Jetzt installieren“, `prompt()` wurde insgesamt einmal gerufen; auf iPhone-Safari
+    # stehen dort nach „Verstanden“ weiter die drei Schritte; und GIVEN der Hinweis steht noch / WHEN die Person in den
+    # Einstellungen „Jetzt installieren“ tippt / THEN ist `prompt()` einmal gerufen, und der Hinweis erscheint nach
+    # dem Schließen des Dialogs nicht mehr.
+    dialog_text = "#dlg .db p"
+    # Nach „Installieren“ im Hinweis.
+    seite = await tipp_seite["oeffnen"]("android")
+    await angebot(seite)
+    hinweis = await hinweis_da(seite, TH_ANDROID, (TH_SPAETER, TH_INSTALLIEREN))
+    await seite.locator("#tippInstallieren").click()
+    await expect(hinweis).to_be_hidden()
+    await menue(seite, "App installieren")
+    await expect(seite.locator("#dlg h2")).to_have_text("App installieren")
+    await expect(seite.locator(dialog_text).first).to_have_text(TH_SONST)
+    await expect(seite.locator("#einbauen")).to_have_count(0)
+    assert "Jetzt installieren" not in await seite.locator("#dlg").inner_text()
+    assert await seite.evaluate("promptAufrufe") == 1 and not seite.fehler
+    # iPhone-Safari nach „Verstanden“: weiter die drei Schritte.
+    seite = await tipp_seite["oeffnen"]("iphone")
+    hinweis = await hinweis_da(seite)
+    await seite.locator("#tippVerstanden").click()
+    await expect(hinweis).to_be_hidden()
+    await menue(seite, "App installieren")
+    await expect(seite.locator(dialog_text).first).to_have_text("Paula plant liegt dann wie eine App auf dem Home-Bildschirm.")
+    await expect(seite.locator("#dlg ol.schritte li")).to_have_text(TH_SCHRITTE)
+    assert not seite.fehler
+    # Der Hinweis steht noch, die Person nimmt den Weg über die Einstellungen: ein prompt(), danach kein Hinweis mehr
+    # (das Angebot ist verbraucht), und die Seite der Einstellungen setzt den Merker des Hinweises nicht.
+    seite = await tipp_seite["oeffnen"]("android")
+    await angebot(seite)
+    hinweis = await hinweis_da(seite, TH_ANDROID, (TH_SPAETER, TH_INSTALLIEREN))
+    await menue(seite, "App installieren")
+    await expect(hinweis).to_be_hidden()
+    await expect(seite.locator(dialog_text).first).to_have_text(
+        "Paula plant liegt dann wie eine App auf dem Startbildschirm und öffnet sich ohne Adresszeile.")
+    await seite.locator("#einbauen", has_text="Jetzt installieren").click()
+    await expect(seite.locator("#dlg")).to_be_hidden()
+    await hinweis_weg(seite)
+    assert await seite.evaluate("promptAufrufe") == 1
+    assert await seite.evaluate(MERKER) is None and not seite.fehler
+
+
+async def test_hinweis_auf_englisch(tipp_seite):
+    # AC-13: GIVEN Idas Sprache ist Englisch / WHEN der Hinweis erscheint / THEN lauten die Texte auf dem iPhone „Paula
+    # plant as an app“, der englische iPhone-Text und „Got it“, bei Angebot des Browsers der englische Android-Text,
+    # „Later“ und „Install“.
+    tipp_seite["planer"].person_aendern(tipp_seite["nr"], tipp_seite["personen"]["Ida"], {"sprache": "en"})
+    seite = await tipp_seite["oeffnen"]("iphone")
+    await expect(seite.locator("html")).to_have_attribute("lang", "en")
+    hinweis = await hinweis_da(seite, TH_EN_IPHONE, (TH_EN_VERSTANDEN,), titel=TH_EN_TITEL)
+    assert (await beobachtet(seite))["erster"] == {"titel": TH_EN_TITEL, "text": TH_EN_IPHONE, "knoepfe": [TH_EN_VERSTANDEN]}
+    sichtbar = await hinweis.inner_text()
+    assert not [w for w in (TH_TITEL, TH_VERSTANDEN, "Teilen") if w in sichtbar], sichtbar
+    seite = await tipp_seite["oeffnen"]("android")
+    await angebot(seite)
+    hinweis = await hinweis_da(seite, TH_EN_ANDROID, (TH_EN_SPAETER, TH_EN_INSTALLIEREN), titel=TH_EN_TITEL)
+    sichtbar = await hinweis.inner_text()
+    assert not [w for w in (TH_TITEL, TH_SPAETER, TH_INSTALLIEREN, "Startbildschirm") if w in sichtbar], sichtbar
+    await seite.locator("#tippInstallieren").click()
+    await expect(hinweis).to_be_hidden()
+    assert await seite.evaluate("promptAufrufe") == 1 and not seite.fehler
+
+
+@pytest.mark.parametrize("dunkel", [False, True])
+async def test_hinweis_zugaenglich_hell_und_dunkel(tipp_seite, dunkel):
+    # AC-14: GIVEN der Hinweis auf dem iPhone und bei Angebot des Browsers, je hell und dunkel, auf Handybreite / WHEN
+    # geprüft / THEN hat `#tipp` role="status"; „Verstanden“, „Später“ und „Installieren“ sind mindestens 44 px hoch;
+    # axe meldet keinen Verstoß gegen color-contrast; die Seite rollt nicht seitlich; im HTML von `#tipp` steht kein
+    # style="…".
+    from axe_playwright_python.async_playwright import Axe
+    for geraet, text, knoepfe in (("iphone", TH_IPHONE, (TH_VERSTANDEN,)), ("android", TH_ANDROID, (TH_SPAETER, TH_INSTALLIEREN))):
+        seite = await tipp_seite["oeffnen"](geraet, dunkel=dunkel)
+        assert await seite.evaluate("matchMedia('(prefers-color-scheme: dark)').matches") is dunkel
+        if geraet == "android":
+            await angebot(seite)
+        hinweis = await hinweis_da(seite, text, knoepfe)
+        await expect(hinweis).to_have_attribute("role", "status")
+        sichtbare = await hinweis.locator("button:visible").all()
+        assert len(sichtbare) == len(knoepfe)
+        for knopf in sichtbare:
+            assert (await knopf.bounding_box())["height"] >= 44, (geraet, await knopf.inner_text())
+        assert await axe(seite, "color-contrast") == [], geraet
+        # Gegenprobe: axe hat die Texte und Knöpfe des Hinweises wirklich bewertet (nicht ausgelassen).
+        ergebnis = await Axe().run(seite, options={"runOnly": {"type": "rule", "values": ["color-contrast"]}})
+        bewertet = {str(z) for p in ergebnis.response["passes"] for n in p["nodes"] for z in n["target"]}
+        erwartet = {"#tippTitel", "#tippText"} | {"#" + await k.get_attribute("id") for k in sichtbare}
+        assert erwartet <= bewertet, (geraet, erwartet - bewertet)
+        await kein_seitliches_rollen(seite)
+        assert "style=" not in await seite.evaluate("document.querySelector('#tipp').outerHTML"), geraet
+        assert not seite.fehler
+        await seite.context.close()
+
+
+@pytest.mark.parametrize("sprache", ["de", "en"])
+@pytest.mark.parametrize("groesse", [(390, 844), (390, 560)])
+async def test_hinweis_ueberdeckt_plus_knopf_und_kopfzeile_nie(tipp_seite, groesse, sprache):
+    # AC-15: GIVEN der Hinweis (iPhone-Text und englischer Text, dazu die Variante mit zwei Knöpfen) / WHEN er in
+    # 390 × 844 px und in 390 × 560 px angezeigt wird / THEN liegt seine Oberkante nicht über der Unterkante von
+    # `header.top`, seine Unterkante nicht unter der Oberkante des Plus-Knopfes `#fab` (sichtbar) und nicht unter dem
+    # Fenster, und die Knöpfe sind anklickbar (ein Tipp klappt ihn weg, der Plus-Knopf öffnet danach das Formular).
+    deutsch = sprache == "de"
+    if not deutsch:
+        tipp_seite["planer"].person_aendern(tipp_seite["nr"], tipp_seite["personen"]["Ida"], {"sprache": "en"})
+    faelle = (("iphone", TH_IPHONE if deutsch else TH_EN_IPHONE, (TH_VERSTANDEN if deutsch else TH_EN_VERSTANDEN,), "#tippVerstanden"),
+              ("android", TH_ANDROID if deutsch else TH_EN_ANDROID,
+               (TH_SPAETER, TH_INSTALLIEREN) if deutsch else (TH_EN_SPAETER, TH_EN_INSTALLIEREN), "#tippSpaeter"))
+    for geraet, text, knoepfe, weg in faelle:
+        seite = await tipp_seite["oeffnen"](geraet, groesse=groesse)
+        if geraet == "android":
+            await angebot(seite)
+        hinweis = await hinweis_da(seite, text, knoepfe, titel=TH_TITEL if deutsch else TH_EN_TITEL)
+        await expect(seite.locator("#fab")).to_be_visible()
+        m = await seite.evaluate(MASSE_TIPP)
+        assert m["fenster"] == groesse[1], (geraet, m)
+        assert m["oben"] >= m["kopf"] - 0.5, (geraet, m)                 # überdeckt die Kopfzeile nicht
+        assert m["fabHoehe"] > 0 and m["unten"] <= m["fab"] + 0.5, (geraet, m)  # überdeckt den Plus-Knopf nicht
+        assert m["unten"] <= m["fenster"] + 0.5, (geraet, m)             # ragt nicht unter das Fenster
+        assert len(m["knoepfe"]) == len(knoepfe), (geraet, m)
+        for k in m["knoepfe"]:
+            assert k["trifft"] and k["hoehe"] >= 44 and k["oben"] >= m["kopf"] - 0.5 and k["unten"] <= m["fenster"] + 0.5, (geraet, k, m)
+        await kein_seitliches_rollen(seite)
+        # Ein Tipp klappt ihn weg; der Plus-Knopf öffnet danach das Formular.
+        await seite.locator(weg).click()
+        await expect(hinweis).to_be_hidden()
+        await seite.locator("#fab").click()
+        await expect(seite.locator("#e-t")).to_be_visible()
+        assert not seite.fehler
+        await seite.context.close()
