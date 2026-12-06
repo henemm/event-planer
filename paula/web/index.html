@@ -45,7 +45,10 @@
 </div>
 <button class="fab" id="fab" hidden>+</button>
 <dialog id="dlg"></dialog>
-<div class="neu" id="neu" role="status" hidden><span></span><button type="button" class="btn quiet" id="neuSpaeter"></button><button type="button" class="btn" id="neuLaden"></button></div>
+<div class="neu" id="neu" role="status" hidden>
+  <strong id="neuTitel"></strong><p id="neuSatz"></p><div id="neuKurz" hidden></div><div id="neuMehr" tabindex="0" hidden></div>
+  <div class="neu-zeile"><button type="button" class="btn quiet" id="neuSpaeter"></button><button type="button" class="btn" id="neuLaden"></button></div>
+</div>
 <div class="meldung" id="meldung" role="status" popover="manual"></div>
 <script type="module" src="/app/app.js"></script>
 </body>

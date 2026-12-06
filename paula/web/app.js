@@ -548,7 +548,7 @@ function zeigen(html, seite) {
   dlg.innerHTML = html;
   if (!dlg.open) dlg.showModal();
   dlg.scrollTop = 0;
-  $('#neu').hidden = true; // ein Formular ist offen: der Hinweis auf eine neue Version wartet (Issue #21)
+  neuVerbergen(); // ein Formular ist offen: der Hinweis auf eine neue Version wartet (Issue #21)
 }
 function oeffnen(titel, html, seite, zu = true) {
   zeigen(`<div class="dh"><h2>${esc(titel)}</h2>${zu ? `<button class="x" data-zu aria-label="${te('schliessen')}">×</button>` : ''}</div><div class="db">${html}</div>`, seite);
@@ -1290,21 +1290,71 @@ dlg.addEventListener('close', () => { offen = null; if (plan && !st.ich) wer(); 
 let helfer = null, gewollt = false, spaeter = '';
 const wartet = () => (helfer?.waiting && navigator.serviceWorker.controller ? helfer.waiting : null);
 const eingabeOffen = () => dlg.open || [...document.querySelectorAll('.quick')].some(f => f.value.trim());
-const versionVon = w => new Promise(fertig => {
+const helferFragen = (w, typ) => new Promise(fertig => {
   const kanal = new MessageChannel();
   kanal.port1.onmessage = m => fertig(String(m.data || ''));
   setTimeout(() => fertig(''), 1000);
-  w.postMessage({ typ: 'version' }, [kanal.port2]);
+  w.postMessage({ typ }, [kanal.port2]);
 });
+const versionVon = w => helferFragen(w, 'version');
+
+// Änderungsnotizen (Issue #24): `app.notiz.<n>.satz` und `.punkt.<k>` im Textkatalog. Der Hinweis zeigt die Notizen,
+// die die wartende Version mehr hat als die laufende (von < n ≤ bis), neueste zuerst.
+const hoechsteNotiz = katalog => Math.max(0, ...Object.keys(katalog).map(s => +(/^app\.notiz\.(\d+)\.satz$/.exec(s)?.[1] ?? 0)));
+/** Liest die neuen Notizen aus dem Vorrat der wartenden Version (der laufende Helfer lieferte die alten Texte).
+ *  Jeder Fehler ergibt eine leere Liste; ein Helfer vor #24 nennt seine Kennung nicht und landet ebenfalls dort. */
+async function notizenDerWartenden(w) {
+  try {
+    const vorrat = 'paula-' + await helferFragen(w, 'kennung');
+    if (!await caches.has(vorrat)) return []; // nicht einfach öffnen: das legte einen leeren Vorrat an
+    const katalog = await (await (await caches.open(vorrat)).match('/api/texte/' + sprache)).json();
+    const notizen = [];
+    for (let n = hoechsteNotiz(katalog); n > hoechsteNotiz(T); n--) {
+      const satz = katalog[`app.notiz.${n}.satz`], punkte = [];
+      for (let k = 1; katalog[`app.notiz.${n}.punkt.${k}`]; k++) punkte.push(katalog[`app.notiz.${n}.punkt.${k}`]);
+      if (satz) notizen.push({ satz, punkte });
+    }
+    return notizen;
+  } catch { return []; }
+}
+// Notiztexte kommen nur über textContent in die Seite.
+const el = (art, text, klasse) => { const e = document.createElement(art); e.textContent = text; if (klasse) e.className = klasse; return e; };
+const punktListe = texte => { const l = document.createElement('ul'); l.append(...texte.map(x => el('li', x))); return l; };
+const satzListe = notizen => punktListe(notizen.slice(0, 4).map(n => n.satz));
+/** Die eine Zeile unter der Überschrift: der Satz der Notiz, die Zusammenfassung mehrerer oder der Standardsatz. */
+const notizenKurz = notizen => notizen.length > 1 ? t('neu.mehrere', { n: notizen.length }) : notizen[0]?.satz ?? t('neu.standard');
+
+let neuAuf = false; // die Einzelheiten sind aufgeklappt; gilt, solange der Hinweis sichtbar bleibt
+const mehrKnopf = Object.assign(el('button', '', 'neu-mehr'), { id: 'neuMehrKnopf', type: 'button' });
+mehrKnopf.setAttribute('aria-controls', 'neuMehr');
+mehrKnopf.onclick = () => { neuAuf = !neuAuf; neueVersionZeigen(); };
+function neuVerbergen() {
+  $('#neu').hidden = true;
+  neuAuf = false;
+}
 async function neueVersionZeigen() {
-  const w = wartet(), h = $('#neu');
-  if (!w || !plan || eingabeOffen()) { h.hidden = true; return; }
+  const w = wartet();
+  if (!w || !plan || !sprache || eingabeOffen()) return neuVerbergen(); // ohne geladene Texte gäbe es keine Notizen zu lesen
   const version = w.version ??= await versionVon(w);
-  if (wartet() !== w || eingabeOffen() || spaeter === (version || '-')) { h.hidden = true; return; }
-  h.firstElementChild.textContent = version ? t('neu.da', { version }) : t('neu.da_ohne');
+  const notizen = w.notizen ??= await notizenDerWartenden(w);
+  if (wartet() !== w || eingabeOffen() || spaeter === (version || '-')) return neuVerbergen();
+  if (!notizen.length) neuAuf = false;
+  const mehrere = notizen.length > 1, kurz = $('#neuKurz'), mehr = $('#neuMehr');
+  $('#neuTitel').textContent = version ? t('neu.da', { version }) : t('neu.da_ohne');
+  $('#neuSatz').textContent = notizenKurz(notizen);
+  // Zugeklappt (nur bei mehreren): höchstens vier Sätze und der Rest als Zahl. Aufgeklappt: je Notiz ihre Punkte, bei
+  // mehreren unter ihrem Satz in fett.
+  kurz.replaceChildren(...(mehrere ? [satzListe(notizen)] : []), ...(notizen.length > 4 ? [el('p', t('neu.rest', { n: notizen.length - 4 }))] : []));
+  mehr.replaceChildren(...notizen.flatMap(n => [...(mehrere ? [el('p', n.satz, 'neu-kopf')] : []), punktListe(n.punkte)]));
+  kurz.hidden = neuAuf || !mehrere;
+  mehr.hidden = !neuAuf;
+  // Der Knopf steht nur da, wenn es Einzelheiten gibt, und bleibt beim Auf- und Zuklappen an seinem Platz (Fokus).
+  if (!notizen.length) mehrKnopf.remove(); else if (!mehrKnopf.isConnected) mehr.after(mehrKnopf);
+  mehrKnopf.textContent = t(neuAuf ? 'neu.weniger' : 'neu.mehr');
+  mehrKnopf.setAttribute('aria-expanded', neuAuf);
   $('#neuSpaeter').textContent = t('neu.spaeter');
   $('#neuLaden').textContent = t('neu.laden');
-  h.hidden = false;
+  $('#neu').hidden = false;
 }
 
 // Nachsehen lassen und „Aktualisieren“ unter der Versionszeile der Einstellungen (Issue #25). Eine wartende Version
@@ -1314,12 +1364,19 @@ let pruefung = ''; // solange eine Prüfung läuft: der Schlüssel ihrer Meldung
 async function versionBlock(meldung = '') {
   const w = wartet();
   if (w) w.version ??= await versionVon(w);
+  if (w && sprache) w.notizen ??= await notizenDerWartenden(w);
   if (offen?.art !== 'einstellungen' || !helfer || !$('#version')) return;
   if (!$('#versionBlock')) $('#version').insertAdjacentHTML('afterend',
-    '<div class="version-block" id="versionBlock"><p class="hint" id="versionStatus" role="status"></p><button class="btn" id="versionKnopf" type="button"></button></div>');
-  const s = $('#versionStatus'), k = $('#versionKnopf'), da = pruefung ? null : wartet();
+    '<div class="version-block" id="versionBlock"><p class="hint" id="versionStatus" role="status"></p><p class="hint" id="versionSatz" hidden></p><button class="btn" id="versionKnopf" type="button"></button></div>');
+  const s = $('#versionStatus'), satz = $('#versionSatz'), k = $('#versionKnopf'), da = pruefung ? null : wartet();
   // Nur der Text wechselt, damit Fokus und Knopf stehen bleiben.
   s.textContent = pruefung ? t(pruefung) : !da ? meldung : da.version ? t('neu.da', { version: da.version }) : t('neu.da_ohne');
+  // Wartet eine Version: derselbe Satz wie im Hinweis, bei mehreren Notizen darunter ihre Sätze (Issue #24).
+  const notizen = da?.notizen ?? [];
+  satz.textContent = da ? notizenKurz(notizen) : '';
+  satz.hidden = !da;
+  $('#versionBlock ul')?.remove();
+  if (notizen.length > 1) satz.after(satzListe(notizen));
   k.textContent = t(da ? 'neu.laden' : 'version.pruefen');
   k.disabled = !!pruefung || gewollt; // nach dem Tipp auf „Aktualisieren“ gesperrt bis zum Neuladen, auch nach erneutem Öffnen
   k.onclick = () => { k.disabled = true; if (da) uebernehmen(); else versionPruefen(); };
@@ -1386,7 +1443,7 @@ function helferAnmelden() {
   }).catch(() => {});
 }
 $('#neuLaden').onclick = uebernehmen;
-$('#neuSpaeter').onclick = async () => { spaeter = (await versionVon(wartet()).catch(() => '')) || '-'; $('#neu').hidden = true; };
+$('#neuSpaeter').onclick = async () => { spaeter = (await versionVon(wartet()).catch(() => '')) || '-'; neuVerbergen(); };
 dlg.addEventListener('close', () => neueVersionZeigen());
 document.addEventListener('input', e => { if (e.target.closest?.('.quick')) neueVersionZeigen(); });
 

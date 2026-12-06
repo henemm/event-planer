@@ -1,0 +1,3994 @@
+........................................................................ [ 28%]
+........................................................................ [ 56%]
+.........................FFFFFFFFFFFFFFFFFFFFFFF........................ [ 84%]
+....FF.................................F.                                [100%]
+=================================== FAILURES ===================================
+_____ test_helfer_antwortet_mit_kennung_und_weiter_mit_dem_wort[chromium] ______
+
+versionen = (<Page url='http://127.0.0.1:60194/e/id8BGnUVFr5OewDnp3BG7w'>, <function versionen.<locals>.ausliefern at 0x109890eb0>)
+
+    async def test_helfer_antwortet_mit_kennung_und_weiter_mit_dem_wort(versionen):
+        # AC-04: GIVEN die App läuft mit einem Helfer / WHEN die Seite ihm `{typ: 'kennung'}` und `{typ: 'version'}`
+        # schickt / THEN antwortet er auf `kennung` mit dem Stand der App und auf `version` weiter mit dem Versionswort als
+        # Zeichenkette (ältere Apps lesen die Antwort mit String(…)). Dasselbe gilt für eine wartende Version.
+        from paula import dienst
+        seite, ausliefern = versionen
+        stand, wort = dienst.STAND_DER_APP, dienst.VERSION.split(" · ")[0]
+>       assert await seite.evaluate(FRAGE_HELFER_ART, ["laeuft", "kennung"]) == stand
+E       AssertionError: assert 'keine Antwort' == '863c5b482da10c90'
+E         
+E         - 863c5b482da10c90
+E         + keine Antwort
+
+tests/test_oberflaeche.py:3803: AssertionError
+______ test_helfer_antwortet_mit_kennung_und_weiter_mit_dem_wort[webkit] _______
+
+versionen = (<Page url='http://127.0.0.1:60444/e/8W0w0DWEaSU5lHRb4jjnRw'>, <function versionen.<locals>.ausliefern at 0x1097aada0>)
+
+    async def test_helfer_antwortet_mit_kennung_und_weiter_mit_dem_wort(versionen):
+        # AC-04: GIVEN die App läuft mit einem Helfer / WHEN die Seite ihm `{typ: 'kennung'}` und `{typ: 'version'}`
+        # schickt / THEN antwortet er auf `kennung` mit dem Stand der App und auf `version` weiter mit dem Versionswort als
+        # Zeichenkette (ältere Apps lesen die Antwort mit String(…)). Dasselbe gilt für eine wartende Version.
+        from paula import dienst
+        seite, ausliefern = versionen
+        stand, wort = dienst.STAND_DER_APP, dienst.VERSION.split(" · ")[0]
+>       assert await seite.evaluate(FRAGE_HELFER_ART, ["laeuft", "kennung"]) == stand
+E       AssertionError: assert 'keine Antwort' == '863c5b482da10c90'
+E         
+E         - 863c5b482da10c90
+E         + keine Antwort
+
+tests/test_oberflaeche.py:3803: AssertionError
+_________ test_hinweis_zeigt_den_satz_der_wartenden_version[chromium] __________
+
+versionen = (<Page url='http://127.0.0.1:61135/e/PMpvJWiFCQ3wDmcbNvr09Q'>, <function versionen.<locals>.ausliefern at 0x10a7bdb10>)
+
+    async def test_hinweis_zeigt_den_satz_der_wartenden_version(versionen):
+        # AC-05, Test 1: GIVEN die laufende App kennt Notiz h, und „Lamm-Lampe“ mit der Notiz h+1 ist ausgeliefert / WHEN
+        # der Hinweis erscheint / THEN zeigt er die Überschrift, genau den Satz der Notiz h+1 (aus dem Vorrat der
+        # wartenden Version, nicht aus den laufenden Texten), „Mehr erfahren“ zugeklappt, keine Punkte, „Später“ und
+        # „Aktualisieren“; der Tipp auf „Aktualisieren“ lädt die neue Version wie bisher.
+        from paula import texte
+        seite, ausliefern = versionen
+        h = hoechste_notiz()
+        alter_satz = texte.KATALOGE["de"].get(f"app.notiz.{h}.satz")
+        notizen = probe_notizen(h, 1)
+        (satz, punkte), = (notizen[h + 1]["de"],)
+        hinweis = await version_wartet(seite, ausliefern, "Lamm-Lampe", notizen)
+>       await expect(seite.locator("#neuTitel")).to_have_text("Neue Version verfügbar: Lamm-Lampe")
+E       AssertionError: Locator expected to have text 'Neue Version verfügbar: Lamm-Lampe'
+E       Actual value: None
+E       Error: element(s) not found 
+E       Call log:
+E         - Expect "to_have_text" locator("#neuTitel") with timeout 5000ms
+E         - waiting for locator("#neuTitel")
+E       
+E       Aria snapshot:
+E       - banner:
+E         - heading "Weihnachtstage" [level=1]
+E         - paragraph: Mi 23. bis So 27. Dezember · Paula plant
+E         - group "Ansicht":
+E           - button "Zeitraum":
+E             - img
+E           - button "Tag" [pressed]:
+E             - img
+E         - button "Filter"
+E         - button "Einstellungen":
+E           - img "Ida": I
+E       - button "mögl. bald Hier bist du zuständig": mögl. bald
+E       - button "Mi 23" [pressed]
+E       - button "Do 24 Hier bist du zuständig": Do 24
+E       - button "Fr 25 Hier bist du zuständig": Fr 25
+E       - button "Sa 26"
+E       - button "So 27"
+E       - heading "Möglichst bald" [level=2]
+E       - text: 3/6
+E       - paragraph: Ohne festen Tag. Auf Wunsch mit „spätestens bis“.
+E       - button "Baum besorgen erledigt" [pressed]
+E       - button "🎄 Baum besorgen"
+E       - button "Getränke bestellen erledigt" [pressed]
+E       - button "🛒 Getränke bestellen"
+E       - button "Gästezimmer herrichten erledigt" [pressed]
+E       - button "📌 Gästezimmer herrichten"
+E       - button "Geschenke einpacken erledigt"
+E       - button "spätestens 24.12. 📌 Geschenke einpacken Ida Lea 3/5":
+E         - text: spätestens 24.12. 📌 Geschenke einpacken
+E         - img "Ida": I
+E         - img "Lea": L
+E         - text: 3/5
+E       - button "Leihstühle zurückbringen erledigt"
+E       - button "spätestens 27.12. 📌 Leihstühle zurückbringen Gemeindehaus Tom":
+E         - text: spätestens 27.12. 📌 Leihstühle zurückbringen Gemeindehaus
+E         - img "Tom": T
+E       - button "Tischkarten basteln erledigt"
+E       - button "📌 Tischkarten basteln Lea":
+E         - text: 📌 Tischkarten basteln
+E         - img "Lea": L
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag
+E       - heading "Mittwoch, 23. Dezember" [level=2]
+E       - text: 3/3 Vormittag
+E       - button "Großeinkauf erledigt" [pressed]
+E       - button "🛒 Großeinkauf"
+E       - text: Nachmittag 16:00 2 Std.
+E       - button "Baum aufstellen und schmücken erledigt" [pressed]
+E       - button "🎉 Baum aufstellen und schmücken"
+E       - text: Abend
+E       - button "Plätzchen backen erledigt" [pressed]
+E       - button "🍽️ Plätzchen backen"
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Donnerstag, 24. Dezember" [level=2]
+E       - text: 1/6
+E       - 'button "Spätestens an diesem Tag: 📌 Geschenke einpacken"'
+E       - text: Früh
+E       - button "Frische Brötchen holen erledigt" [pressed]
+E       - button "🛒 Frische Brötchen holen"
+E       - text: Vormittag
+E       - button "Kartoffelsalat vorbereiten erledigt"
+E       - button "🍽️ Kartoffelsalat vorbereiten Nach Omas Rezept, ohne Mayonnaise. Ida 2/4":
+E         - text: 🍽️ Kartoffelsalat vorbereiten Nach Omas Rezept, ohne Mayonnaise.
+E         - img "Ida": I
+E         - text: 2/4
+E       - text: Nachmittag 14:00 1,5 Std.
+E       - button "Spaziergang am See erledigt"
+E       - button "🎉 Spaziergang am See Treffpunkt am Bootssteg Thermoskanne mit Punsch mitnehmen. Alle"
+E       - button "Tisch decken erledigt"
+E       - button "📌 Tisch decken Lea":
+E         - text: 📌 Tisch decken
+E         - img "Lea": L
+E       - text: 17:30 1 Std.
+E       - button "Bescherung erledigt"
+E       - button "🎁 Bescherung Wohnzimmer Alle"
+E       - text: Abend 19:00 1,5 Std.
+E       - button "Würstchen und Kartoffelsalat erledigt"
+E       - button "🍽️ Würstchen und Kartoffelsalat Karl":
+E         - text: 🍽️ Würstchen und Kartoffelsalat
+E         - img "Karl": K
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Freitag, 25. Dezember" [level=2]
+E       - text: 0/5 Vormittag
+E       - button "Rotkohl und Klöße erledigt"
+E       - button "🍽️ Rotkohl und Klöße Ida":
+E         - text: 🍽️ Rotkohl und Klöße
+E         - img "Ida": I
+E       - text: 10:00 4 Std.
+E       - button "Gans in den Ofen erledigt"
+E       - button "🍽️ Gans in den Ofen Karl 1/3":
+E         - text: 🍽️ Gans in den Ofen
+E         - img "Karl": K
+E         - text: 1/3
+E       - text: Nachmittag 14:00 2 Std.
+E       - button "Festessen erledigt"
+E       - button "🎉 Festessen Alle"
+E       - text: Abend
+E       - button "Spieleabend erledigt"
+E       - button "🎲 Spieleabend Alle Wer bringt mit Tom bringt die Spiele mit"
+E       - text: Irgendwann
+E       - button "Abwasch erledigt"
+E       - button "📌 Abwasch Tom Lea":
+E         - text: 📌 Abwasch
+E         - img "Tom": T
+E         - img "Lea": L
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Samstag, 26. Dezember" [level=2]
+E       - text: 0/3 Vormittag 10:30 2 Std.
+E       - button "Brunch erledigt"
+E       - button "🍽️ Brunch Lea Kosten 25 €":
+E         - text: 🍽️ Brunch
+E         - img "Lea": L
+E         - text: Kosten 25 €
+E       - text: Nachmittag 15:00 3 Std.
+E       - button "Besuch bei Tante Greta erledigt"
+E       - button "🎉 Besuch bei Tante Greta Lindenweg 4 Alle Wer bringt mit Ida bringt Stollen mit"
+E       - text: Abend
+E       - button "Reste-Essen erledigt"
+E       - button "🍽️ Reste-Essen"
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Sonntag, 27. Dezember" [level=2]
+E       - text: 0/3
+E       - 'button "Spätestens an diesem Tag: 📌 Leihstühle zurückbringen"'
+E       - text: Vormittag
+E       - button "Aufräumen erledigt"
+E       - button "📌 Aufräumen Alle 0/4"
+E       - text: Nachmittag 15:00 1 Std.
+E       - button "Lea zum Bahnhof bringen erledigt"
+E       - button "🎉 Lea zum Bahnhof bringen Hauptbahnhof Karl Lea":
+E         - text: 🎉 Lea zum Bahnhof bringen Hauptbahnhof
+E         - img "Karl": K
+E         - img "Lea": L
+E       - text: Irgendwann
+E       - button "Leergut wegbringen erledigt"
+E       - button "🛒 Leergut wegbringen Tom":
+E         - text: 🛒 Leergut wegbringen
+E         - img "Tom": T
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - button "Neuer Eintrag": +
+E       - status:
+E         - text: "Neue Version verfügbar: Lamm-Lampe"
+E         - button "Später"
+E         - button "Aktualisieren"
+
+tests/test_oberflaeche.py:3827: AssertionError
+__________ test_hinweis_zeigt_den_satz_der_wartenden_version[webkit] ___________
+
+versionen = (<Page url='http://127.0.0.1:61154/e/cCtGlkKXPlX8IrzVuMG_OA'>, <function versionen.<locals>.ausliefern at 0x10b31a770>)
+
+    async def test_hinweis_zeigt_den_satz_der_wartenden_version(versionen):
+        # AC-05, Test 1: GIVEN die laufende App kennt Notiz h, und „Lamm-Lampe“ mit der Notiz h+1 ist ausgeliefert / WHEN
+        # der Hinweis erscheint / THEN zeigt er die Überschrift, genau den Satz der Notiz h+1 (aus dem Vorrat der
+        # wartenden Version, nicht aus den laufenden Texten), „Mehr erfahren“ zugeklappt, keine Punkte, „Später“ und
+        # „Aktualisieren“; der Tipp auf „Aktualisieren“ lädt die neue Version wie bisher.
+        from paula import texte
+        seite, ausliefern = versionen
+        h = hoechste_notiz()
+        alter_satz = texte.KATALOGE["de"].get(f"app.notiz.{h}.satz")
+        notizen = probe_notizen(h, 1)
+        (satz, punkte), = (notizen[h + 1]["de"],)
+        hinweis = await version_wartet(seite, ausliefern, "Lamm-Lampe", notizen)
+>       await expect(seite.locator("#neuTitel")).to_have_text("Neue Version verfügbar: Lamm-Lampe")
+E       AssertionError: Locator expected to have text 'Neue Version verfügbar: Lamm-Lampe'
+E       Actual value: None
+E       Error: element(s) not found 
+E       Call log:
+E         - Expect "to_have_text" locator("#neuTitel") with timeout 5000ms
+E         - waiting for locator("#neuTitel")
+E       
+E       Aria snapshot:
+E       - banner:
+E         - heading "Weihnachtstage" [level=1]
+E         - paragraph: Mi 23. bis So 27. Dezember · Paula plant
+E         - group "Ansicht":
+E           - button "Zeitraum":
+E             - img
+E           - button "Tag" [pressed]:
+E             - img
+E         - button "Filter"
+E         - button "Einstellungen":
+E           - img "Ida": I
+E       - button "mögl. bald Hier bist du zuständig": mögl. bald
+E       - button "Mi 23" [pressed]
+E       - button "Do 24 Hier bist du zuständig": Do 24
+E       - button "Fr 25 Hier bist du zuständig": Fr 25
+E       - button "Sa 26"
+E       - button "So 27"
+E       - heading "Möglichst bald" [level=2]
+E       - text: 3/6
+E       - paragraph: Ohne festen Tag. Auf Wunsch mit „spätestens bis“.
+E       - button "Baum besorgen erledigt" [pressed]
+E       - button "🎄 Baum besorgen"
+E       - button "Getränke bestellen erledigt" [pressed]
+E       - button "🛒 Getränke bestellen"
+E       - button "Gästezimmer herrichten erledigt" [pressed]
+E       - button "📌 Gästezimmer herrichten"
+E       - button "Geschenke einpacken erledigt"
+E       - button "spätestens 24.12. 📌 Geschenke einpacken Ida Lea 3/5":
+E         - text: spätestens 24.12. 📌 Geschenke einpacken
+E         - img "Ida": I
+E         - img "Lea": L
+E         - text: 3/5
+E       - button "Leihstühle zurückbringen erledigt"
+E       - button "spätestens 27.12. 📌 Leihstühle zurückbringen Gemeindehaus Tom":
+E         - text: spätestens 27.12. 📌 Leihstühle zurückbringen Gemeindehaus
+E         - img "Tom": T
+E       - button "Tischkarten basteln erledigt"
+E       - button "📌 Tischkarten basteln Lea":
+E         - text: 📌 Tischkarten basteln
+E         - img "Lea": L
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag
+E       - heading "Mittwoch, 23. Dezember" [level=2]
+E       - text: 3/3 Vormittag
+E       - button "Großeinkauf erledigt" [pressed]
+E       - button "🛒 Großeinkauf"
+E       - text: Nachmittag 16:00 2 Std.
+E       - button "Baum aufstellen und schmücken erledigt" [pressed]
+E       - button "🎉 Baum aufstellen und schmücken"
+E       - text: Abend
+E       - button "Plätzchen backen erledigt" [pressed]
+E       - button "🍽️ Plätzchen backen"
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Donnerstag, 24. Dezember" [level=2]
+E       - text: 1/6
+E       - 'button "Spätestens an diesem Tag: 📌 Geschenke einpacken"'
+E       - text: Früh
+E       - button "Frische Brötchen holen erledigt" [pressed]
+E       - button "🛒 Frische Brötchen holen"
+E       - text: Vormittag
+E       - button "Kartoffelsalat vorbereiten erledigt"
+E       - button "🍽️ Kartoffelsalat vorbereiten Nach Omas Rezept, ohne Mayonnaise. Ida 2/4":
+E         - text: 🍽️ Kartoffelsalat vorbereiten Nach Omas Rezept, ohne Mayonnaise.
+E         - img "Ida": I
+E         - text: 2/4
+E       - text: Nachmittag 14:00 1,5 Std.
+E       - button "Spaziergang am See erledigt"
+E       - button "🎉 Spaziergang am See Treffpunkt am Bootssteg Thermoskanne mit Punsch mitnehmen. Alle"
+E       - button "Tisch decken erledigt"
+E       - button "📌 Tisch decken Lea":
+E         - text: 📌 Tisch decken
+E         - img "Lea": L
+E       - text: 17:30 1 Std.
+E       - button "Bescherung erledigt"
+E       - button "🎁 Bescherung Wohnzimmer Alle"
+E       - text: Abend 19:00 1,5 Std.
+E       - button "Würstchen und Kartoffelsalat erledigt"
+E       - button "🍽️ Würstchen und Kartoffelsalat Karl":
+E         - text: 🍽️ Würstchen und Kartoffelsalat
+E         - img "Karl": K
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Freitag, 25. Dezember" [level=2]
+E       - text: 0/5 Vormittag
+E       - button "Rotkohl und Klöße erledigt"
+E       - button "🍽️ Rotkohl und Klöße Ida":
+E         - text: 🍽️ Rotkohl und Klöße
+E         - img "Ida": I
+E       - text: 10:00 4 Std.
+E       - button "Gans in den Ofen erledigt"
+E       - button "🍽️ Gans in den Ofen Karl 1/3":
+E         - text: 🍽️ Gans in den Ofen
+E         - img "Karl": K
+E         - text: 1/3
+E       - text: Nachmittag 14:00 2 Std.
+E       - button "Festessen erledigt"
+E       - button "🎉 Festessen Alle"
+E       - text: Abend
+E       - button "Spieleabend erledigt"
+E       - button "🎲 Spieleabend Alle Wer bringt mit Tom bringt die Spiele mit"
+E       - text: Irgendwann
+E       - button "Abwasch erledigt"
+E       - button "📌 Abwasch Tom Lea":
+E         - text: 📌 Abwasch
+E         - img "Tom": T
+E         - img "Lea": L
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Samstag, 26. Dezember" [level=2]
+E       - text: 0/3 Vormittag 10:30 2 Std.
+E       - button "Brunch erledigt"
+E       - button "🍽️ Brunch Lea Kosten 25 €":
+E         - text: 🍽️ Brunch
+E         - img "Lea": L
+E         - text: Kosten 25 €
+E       - text: Nachmittag 15:00 3 Std.
+E       - button "Besuch bei Tante Greta erledigt"
+E       - button "🎉 Besuch bei Tante Greta Lindenweg 4 Alle Wer bringt mit Ida bringt Stollen mit"
+E       - text: Abend
+E       - button "Reste-Essen erledigt"
+E       - button "🍽️ Reste-Essen"
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Sonntag, 27. Dezember" [level=2]
+E       - text: 0/3
+E       - 'button "Spätestens an diesem Tag: 📌 Leihstühle zurückbringen"'
+E       - text: Vormittag
+E       - button "Aufräumen erledigt"
+E       - button "📌 Aufräumen Alle 0/4"
+E       - text: Nachmittag 15:00 1 Std.
+E       - button "Lea zum Bahnhof bringen erledigt"
+E       - button "🎉 Lea zum Bahnhof bringen Hauptbahnhof Karl Lea":
+E         - text: 🎉 Lea zum Bahnhof bringen Hauptbahnhof
+E         - img "Karl": K
+E         - img "Lea": L
+E       - text: Irgendwann
+E       - button "Leergut wegbringen erledigt"
+E       - button "🛒 Leergut wegbringen Tom":
+E         - text: 🛒 Leergut wegbringen
+E         - img "Tom": T
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - button "Neuer Eintrag": +
+E       - status:
+E         - text: "Neue Version verfügbar: Lamm-Lampe"
+E         - button "Später"
+E         - button "Aktualisieren"
+
+tests/test_oberflaeche.py:3827: AssertionError
+_____ test_mehr_erfahren_klappt_die_punkte_im_hinweis_auf_und_zu[chromium] _____
+
+versionen = (<Page url='http://127.0.0.1:61176/e/Y2P0hsdtIjQ9Qdcy5gvTEw'>, <function versionen.<locals>.ausliefern at 0x10b3801a0>)
+
+    async def test_mehr_erfahren_klappt_die_punkte_im_hinweis_auf_und_zu(versionen):
+        # AC-06, Test 2: GIVEN der Hinweis mit einer Notiz / WHEN Ida „Mehr erfahren“ tippt / THEN steht der Knopf auf
+        # aria-expanded="true" mit „Weniger“, die zwei Punkte stehen als Liste unter dem Satz (der Satz bleibt, nicht
+        # doppelt), der Fokus bleibt auf dem Knopf; „Weniger“ stellt den Anfangszustand wieder her.
+        seite, ausliefern = versionen
+        h = hoechste_notiz()
+        notizen = probe_notizen(h, 1)
+        satz, punkte = notizen[h + 1]["de"]
+        hinweis = await version_wartet(seite, ausliefern, "Lamm-Lampe", notizen)
+        knopf, mehr = seite.locator("#neuMehrKnopf"), seite.locator("#neuMehr")
+        anfang = {"titel": "Neue Version verfügbar: Lamm-Lampe", "satz": satz, "kurz": None, "rest": None,
+                  "knopf": [N_MEHR, "false"], "gruppen": None}
+>       await expect(knopf).to_have_text(N_MEHR)
+E       AssertionError: Locator expected to have text 'Mehr erfahren'
+E       Actual value: None
+E       Error: element(s) not found 
+E       Call log:
+E         - Expect "to_have_text" locator("#neuMehrKnopf") with timeout 5000ms
+E         - waiting for locator("#neuMehrKnopf")
+E       
+E       Aria snapshot:
+E       - banner:
+E         - heading "Weihnachtstage" [level=1]
+E         - paragraph: Mi 23. bis So 27. Dezember · Paula plant
+E         - group "Ansicht":
+E           - button "Zeitraum":
+E             - img
+E           - button "Tag" [pressed]:
+E             - img
+E         - button "Filter"
+E         - button "Einstellungen":
+E           - img "Ida": I
+E       - button "mögl. bald Hier bist du zuständig": mögl. bald
+E       - button "Mi 23" [pressed]
+E       - button "Do 24 Hier bist du zuständig": Do 24
+E       - button "Fr 25 Hier bist du zuständig": Fr 25
+E       - button "Sa 26"
+E       - button "So 27"
+E       - heading "Möglichst bald" [level=2]
+E       - text: 3/6
+E       - paragraph: Ohne festen Tag. Auf Wunsch mit „spätestens bis“.
+E       - button "Baum besorgen erledigt" [pressed]
+E       - button "🎄 Baum besorgen"
+E       - button "Getränke bestellen erledigt" [pressed]
+E       - button "🛒 Getränke bestellen"
+E       - button "Gästezimmer herrichten erledigt" [pressed]
+E       - button "📌 Gästezimmer herrichten"
+E       - button "Geschenke einpacken erledigt"
+E       - button "spätestens 24.12. 📌 Geschenke einpacken Ida Lea 3/5":
+E         - text: spätestens 24.12. 📌 Geschenke einpacken
+E         - img "Ida": I
+E         - img "Lea": L
+E         - text: 3/5
+E       - button "Leihstühle zurückbringen erledigt"
+E       - button "spätestens 27.12. 📌 Leihstühle zurückbringen Gemeindehaus Tom":
+E         - text: spätestens 27.12. 📌 Leihstühle zurückbringen Gemeindehaus
+E         - img "Tom": T
+E       - button "Tischkarten basteln erledigt"
+E       - button "📌 Tischkarten basteln Lea":
+E         - text: 📌 Tischkarten basteln
+E         - img "Lea": L
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag
+E       - heading "Mittwoch, 23. Dezember" [level=2]
+E       - text: 3/3 Vormittag
+E       - button "Großeinkauf erledigt" [pressed]
+E       - button "🛒 Großeinkauf"
+E       - text: Nachmittag 16:00 2 Std.
+E       - button "Baum aufstellen und schmücken erledigt" [pressed]
+E       - button "🎉 Baum aufstellen und schmücken"
+E       - text: Abend
+E       - button "Plätzchen backen erledigt" [pressed]
+E       - button "🍽️ Plätzchen backen"
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Donnerstag, 24. Dezember" [level=2]
+E       - text: 1/6
+E       - 'button "Spätestens an diesem Tag: 📌 Geschenke einpacken"'
+E       - text: Früh
+E       - button "Frische Brötchen holen erledigt" [pressed]
+E       - button "🛒 Frische Brötchen holen"
+E       - text: Vormittag
+E       - button "Kartoffelsalat vorbereiten erledigt"
+E       - button "🍽️ Kartoffelsalat vorbereiten Nach Omas Rezept, ohne Mayonnaise. Ida 2/4":
+E         - text: 🍽️ Kartoffelsalat vorbereiten Nach Omas Rezept, ohne Mayonnaise.
+E         - img "Ida": I
+E         - text: 2/4
+E       - text: Nachmittag 14:00 1,5 Std.
+E       - button "Spaziergang am See erledigt"
+E       - button "🎉 Spaziergang am See Treffpunkt am Bootssteg Thermoskanne mit Punsch mitnehmen. Alle"
+E       - button "Tisch decken erledigt"
+E       - button "📌 Tisch decken Lea":
+E         - text: 📌 Tisch decken
+E         - img "Lea": L
+E       - text: 17:30 1 Std.
+E       - button "Bescherung erledigt"
+E       - button "🎁 Bescherung Wohnzimmer Alle"
+E       - text: Abend 19:00 1,5 Std.
+E       - button "Würstchen und Kartoffelsalat erledigt"
+E       - button "🍽️ Würstchen und Kartoffelsalat Karl":
+E         - text: 🍽️ Würstchen und Kartoffelsalat
+E         - img "Karl": K
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Freitag, 25. Dezember" [level=2]
+E       - text: 0/5 Vormittag
+E       - button "Rotkohl und Klöße erledigt"
+E       - button "🍽️ Rotkohl und Klöße Ida":
+E         - text: 🍽️ Rotkohl und Klöße
+E         - img "Ida": I
+E       - text: 10:00 4 Std.
+E       - button "Gans in den Ofen erledigt"
+E       - button "🍽️ Gans in den Ofen Karl 1/3":
+E         - text: 🍽️ Gans in den Ofen
+E         - img "Karl": K
+E         - text: 1/3
+E       - text: Nachmittag 14:00 2 Std.
+E       - button "Festessen erledigt"
+E       - button "🎉 Festessen Alle"
+E       - text: Abend
+E       - button "Spieleabend erledigt"
+E       - button "🎲 Spieleabend Alle Wer bringt mit Tom bringt die Spiele mit"
+E       - text: Irgendwann
+E       - button "Abwasch erledigt"
+E       - button "📌 Abwasch Tom Lea":
+E         - text: 📌 Abwasch
+E         - img "Tom": T
+E         - img "Lea": L
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Samstag, 26. Dezember" [level=2]
+E       - text: 0/3 Vormittag 10:30 2 Std.
+E       - button "Brunch erledigt"
+E       - button "🍽️ Brunch Lea Kosten 25 €":
+E         - text: 🍽️ Brunch
+E         - img "Lea": L
+E         - text: Kosten 25 €
+E       - text: Nachmittag 15:00 3 Std.
+E       - button "Besuch bei Tante Greta erledigt"
+E       - button "🎉 Besuch bei Tante Greta Lindenweg 4 Alle Wer bringt mit Ida bringt Stollen mit"
+E       - text: Abend
+E       - button "Reste-Essen erledigt"
+E       - button "🍽️ Reste-Essen"
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Sonntag, 27. Dezember" [level=2]
+E       - text: 0/3
+E       - 'button "Spätestens an diesem Tag: 📌 Leihstühle zurückbringen"'
+E       - text: Vormittag
+E       - button "Aufräumen erledigt"
+E       - button "📌 Aufräumen Alle 0/4"
+E       - text: Nachmittag 15:00 1 Std.
+E       - button "Lea zum Bahnhof bringen erledigt"
+E       - button "🎉 Lea zum Bahnhof bringen Hauptbahnhof Karl Lea":
+E         - text: 🎉 Lea zum Bahnhof bringen Hauptbahnhof
+E         - img "Karl": K
+E         - img "Lea": L
+E       - text: Irgendwann
+E       - button "Leergut wegbringen erledigt"
+E       - button "🛒 Leergut wegbringen Tom":
+E         - text: 🛒 Leergut wegbringen
+E         - img "Tom": T
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - button "Neuer Eintrag": +
+E       - status:
+E         - text: "Neue Version verfügbar: Lamm-Lampe"
+E         - button "Später"
+E         - button "Aktualisieren"
+
+tests/test_oberflaeche.py:3861: AssertionError
+______ test_mehr_erfahren_klappt_die_punkte_im_hinweis_auf_und_zu[webkit] ______
+
+versionen = (<Page url='http://127.0.0.1:61184/e/TwC6kHoG-I9TBPKLCTOATg'>, <function versionen.<locals>.ausliefern at 0x10973b1c0>)
+
+    async def test_mehr_erfahren_klappt_die_punkte_im_hinweis_auf_und_zu(versionen):
+        # AC-06, Test 2: GIVEN der Hinweis mit einer Notiz / WHEN Ida „Mehr erfahren“ tippt / THEN steht der Knopf auf
+        # aria-expanded="true" mit „Weniger“, die zwei Punkte stehen als Liste unter dem Satz (der Satz bleibt, nicht
+        # doppelt), der Fokus bleibt auf dem Knopf; „Weniger“ stellt den Anfangszustand wieder her.
+        seite, ausliefern = versionen
+        h = hoechste_notiz()
+        notizen = probe_notizen(h, 1)
+        satz, punkte = notizen[h + 1]["de"]
+        hinweis = await version_wartet(seite, ausliefern, "Lamm-Lampe", notizen)
+        knopf, mehr = seite.locator("#neuMehrKnopf"), seite.locator("#neuMehr")
+        anfang = {"titel": "Neue Version verfügbar: Lamm-Lampe", "satz": satz, "kurz": None, "rest": None,
+                  "knopf": [N_MEHR, "false"], "gruppen": None}
+>       await expect(knopf).to_have_text(N_MEHR)
+E       AssertionError: Locator expected to have text 'Mehr erfahren'
+E       Actual value: None
+E       Error: element(s) not found 
+E       Call log:
+E         - Expect "to_have_text" locator("#neuMehrKnopf") with timeout 5000ms
+E         - waiting for locator("#neuMehrKnopf")
+E       
+E       Aria snapshot:
+E       - banner:
+E         - heading "Weihnachtstage" [level=1]
+E         - paragraph: Mi 23. bis So 27. Dezember · Paula plant
+E         - group "Ansicht":
+E           - button "Zeitraum":
+E             - img
+E           - button "Tag" [pressed]:
+E             - img
+E         - button "Filter"
+E         - button "Einstellungen":
+E           - img "Ida": I
+E       - button "mögl. bald Hier bist du zuständig": mögl. bald
+E       - button "Mi 23" [pressed]
+E       - button "Do 24 Hier bist du zuständig": Do 24
+E       - button "Fr 25 Hier bist du zuständig": Fr 25
+E       - button "Sa 26"
+E       - button "So 27"
+E       - heading "Möglichst bald" [level=2]
+E       - text: 3/6
+E       - paragraph: Ohne festen Tag. Auf Wunsch mit „spätestens bis“.
+E       - button "Baum besorgen erledigt" [pressed]
+E       - button "🎄 Baum besorgen"
+E       - button "Getränke bestellen erledigt" [pressed]
+E       - button "🛒 Getränke bestellen"
+E       - button "Gästezimmer herrichten erledigt" [pressed]
+E       - button "📌 Gästezimmer herrichten"
+E       - button "Geschenke einpacken erledigt"
+E       - button "spätestens 24.12. 📌 Geschenke einpacken Ida Lea 3/5":
+E         - text: spätestens 24.12. 📌 Geschenke einpacken
+E         - img "Ida": I
+E         - img "Lea": L
+E         - text: 3/5
+E       - button "Leihstühle zurückbringen erledigt"
+E       - button "spätestens 27.12. 📌 Leihstühle zurückbringen Gemeindehaus Tom":
+E         - text: spätestens 27.12. 📌 Leihstühle zurückbringen Gemeindehaus
+E         - img "Tom": T
+E       - button "Tischkarten basteln erledigt"
+E       - button "📌 Tischkarten basteln Lea":
+E         - text: 📌 Tischkarten basteln
+E         - img "Lea": L
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag
+E       - heading "Mittwoch, 23. Dezember" [level=2]
+E       - text: 3/3 Vormittag
+E       - button "Großeinkauf erledigt" [pressed]
+E       - button "🛒 Großeinkauf"
+E       - text: Nachmittag 16:00 2 Std.
+E       - button "Baum aufstellen und schmücken erledigt" [pressed]
+E       - button "🎉 Baum aufstellen und schmücken"
+E       - text: Abend
+E       - button "Plätzchen backen erledigt" [pressed]
+E       - button "🍽️ Plätzchen backen"
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Donnerstag, 24. Dezember" [level=2]
+E       - text: 1/6
+E       - 'button "Spätestens an diesem Tag: 📌 Geschenke einpacken"'
+E       - text: Früh
+E       - button "Frische Brötchen holen erledigt" [pressed]
+E       - button "🛒 Frische Brötchen holen"
+E       - text: Vormittag
+E       - button "Kartoffelsalat vorbereiten erledigt"
+E       - button "🍽️ Kartoffelsalat vorbereiten Nach Omas Rezept, ohne Mayonnaise. Ida 2/4":
+E         - text: 🍽️ Kartoffelsalat vorbereiten Nach Omas Rezept, ohne Mayonnaise.
+E         - img "Ida": I
+E         - text: 2/4
+E       - text: Nachmittag 14:00 1,5 Std.
+E       - button "Spaziergang am See erledigt"
+E       - button "🎉 Spaziergang am See Treffpunkt am Bootssteg Thermoskanne mit Punsch mitnehmen. Alle"
+E       - button "Tisch decken erledigt"
+E       - button "📌 Tisch decken Lea":
+E         - text: 📌 Tisch decken
+E         - img "Lea": L
+E       - text: 17:30 1 Std.
+E       - button "Bescherung erledigt"
+E       - button "🎁 Bescherung Wohnzimmer Alle"
+E       - text: Abend 19:00 1,5 Std.
+E       - button "Würstchen und Kartoffelsalat erledigt"
+E       - button "🍽️ Würstchen und Kartoffelsalat Karl":
+E         - text: 🍽️ Würstchen und Kartoffelsalat
+E         - img "Karl": K
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Freitag, 25. Dezember" [level=2]
+E       - text: 0/5 Vormittag
+E       - button "Rotkohl und Klöße erledigt"
+E       - button "🍽️ Rotkohl und Klöße Ida":
+E         - text: 🍽️ Rotkohl und Klöße
+E         - img "Ida": I
+E       - text: 10:00 4 Std.
+E       - button "Gans in den Ofen erledigt"
+E       - button "🍽️ Gans in den Ofen Karl 1/3":
+E         - text: 🍽️ Gans in den Ofen
+E         - img "Karl": K
+E         - text: 1/3
+E       - text: Nachmittag 14:00 2 Std.
+E       - button "Festessen erledigt"
+E       - button "🎉 Festessen Alle"
+E       - text: Abend
+E       - button "Spieleabend erledigt"
+E       - button "🎲 Spieleabend Alle Wer bringt mit Tom bringt die Spiele mit"
+E       - text: Irgendwann
+E       - button "Abwasch erledigt"
+E       - button "📌 Abwasch Tom Lea":
+E         - text: 📌 Abwasch
+E         - img "Tom": T
+E         - img "Lea": L
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Samstag, 26. Dezember" [level=2]
+E       - text: 0/3 Vormittag 10:30 2 Std.
+E       - button "Brunch erledigt"
+E       - button "🍽️ Brunch Lea Kosten 25 €":
+E         - text: 🍽️ Brunch
+E         - img "Lea": L
+E         - text: Kosten 25 €
+E       - text: Nachmittag 15:00 3 Std.
+E       - button "Besuch bei Tante Greta erledigt"
+E       - button "🎉 Besuch bei Tante Greta Lindenweg 4 Alle Wer bringt mit Ida bringt Stollen mit"
+E       - text: Abend
+E       - button "Reste-Essen erledigt"
+E       - button "🍽️ Reste-Essen"
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Sonntag, 27. Dezember" [level=2]
+E       - text: 0/3
+E       - 'button "Spätestens an diesem Tag: 📌 Leihstühle zurückbringen"'
+E       - text: Vormittag
+E       - button "Aufräumen erledigt"
+E       - button "📌 Aufräumen Alle 0/4"
+E       - text: Nachmittag 15:00 1 Std.
+E       - button "Lea zum Bahnhof bringen erledigt"
+E       - button "🎉 Lea zum Bahnhof bringen Hauptbahnhof Karl Lea":
+E         - text: 🎉 Lea zum Bahnhof bringen Hauptbahnhof
+E         - img "Karl": K
+E         - img "Lea": L
+E       - text: Irgendwann
+E       - button "Leergut wegbringen erledigt"
+E       - button "🛒 Leergut wegbringen Tom":
+E         - text: 🛒 Leergut wegbringen
+E         - img "Tom": T
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - button "Neuer Eintrag": +
+E       - status:
+E         - text: "Neue Version verfügbar: Lamm-Lampe"
+E         - button "Später"
+E         - button "Aktualisieren"
+
+tests/test_oberflaeche.py:3861: AssertionError
+_____ test_mehrere_notizen_werden_zusammengefasst_neueste_zuerst[chromium] _____
+
+versionen = (<Page url='http://127.0.0.1:61221/e/SGI0mqWSLlG7j7yVOYVYxQ'>, <function versionen.<locals>.ausliefern at 0x10a776560>)
+
+    async def test_mehrere_notizen_werden_zusammengefasst_neueste_zuerst(versionen):
+        # AC-07, Test 3: GIVEN die wartende Version bringt die Notizen h+1 bis h+3 / WHEN der Hinweis erscheint / THEN
+        # lautet die Zeile „3 Aktualisierungen auf einmal:“, darunter die drei Sätze, neueste zuerst, ohne „und … weitere“;
+        # aufgeklappt stehen statt der Satzliste drei Gruppen: Satz in fett, darunter seine Punkte; kein Satz doppelt.
+        seite, ausliefern = versionen
+        notizen = probe_notizen(hoechste_notiz(), 3)
+        hinweis = await version_wartet(seite, ausliefern, "Lamm-Lampe", notizen)
+        knopf = seite.locator("#neuMehrKnopf")
+>       await expect(seite.locator("#neuSatz")).to_have_text(n_mehrere(3))
+E       AssertionError: Locator expected to have text '3 Aktualisierungen auf einmal:'
+E       Actual value: None
+E       Error: element(s) not found 
+E       Call log:
+E         - Expect "to_have_text" locator("#neuSatz") with timeout 5000ms
+E         - waiting for locator("#neuSatz")
+E       
+E       Aria snapshot:
+E       - banner:
+E         - heading "Weihnachtstage" [level=1]
+E         - paragraph: Mi 23. bis So 27. Dezember · Paula plant
+E         - group "Ansicht":
+E           - button "Zeitraum":
+E             - img
+E           - button "Tag" [pressed]:
+E             - img
+E         - button "Filter"
+E         - button "Einstellungen":
+E           - img "Ida": I
+E       - button "mögl. bald Hier bist du zuständig": mögl. bald
+E       - button "Mi 23" [pressed]
+E       - button "Do 24 Hier bist du zuständig": Do 24
+E       - button "Fr 25 Hier bist du zuständig": Fr 25
+E       - button "Sa 26"
+E       - button "So 27"
+E       - heading "Möglichst bald" [level=2]
+E       - text: 3/6
+E       - paragraph: Ohne festen Tag. Auf Wunsch mit „spätestens bis“.
+E       - button "Baum besorgen erledigt" [pressed]
+E       - button "🎄 Baum besorgen"
+E       - button "Getränke bestellen erledigt" [pressed]
+E       - button "🛒 Getränke bestellen"
+E       - button "Gästezimmer herrichten erledigt" [pressed]
+E       - button "📌 Gästezimmer herrichten"
+E       - button "Geschenke einpacken erledigt"
+E       - button "spätestens 24.12. 📌 Geschenke einpacken Ida Lea 3/5":
+E         - text: spätestens 24.12. 📌 Geschenke einpacken
+E         - img "Ida": I
+E         - img "Lea": L
+E         - text: 3/5
+E       - button "Leihstühle zurückbringen erledigt"
+E       - button "spätestens 27.12. 📌 Leihstühle zurückbringen Gemeindehaus Tom":
+E         - text: spätestens 27.12. 📌 Leihstühle zurückbringen Gemeindehaus
+E         - img "Tom": T
+E       - button "Tischkarten basteln erledigt"
+E       - button "📌 Tischkarten basteln Lea":
+E         - text: 📌 Tischkarten basteln
+E         - img "Lea": L
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag
+E       - heading "Mittwoch, 23. Dezember" [level=2]
+E       - text: 3/3 Vormittag
+E       - button "Großeinkauf erledigt" [pressed]
+E       - button "🛒 Großeinkauf"
+E       - text: Nachmittag 16:00 2 Std.
+E       - button "Baum aufstellen und schmücken erledigt" [pressed]
+E       - button "🎉 Baum aufstellen und schmücken"
+E       - text: Abend
+E       - button "Plätzchen backen erledigt" [pressed]
+E       - button "🍽️ Plätzchen backen"
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Donnerstag, 24. Dezember" [level=2]
+E       - text: 1/6
+E       - 'button "Spätestens an diesem Tag: 📌 Geschenke einpacken"'
+E       - text: Früh
+E       - button "Frische Brötchen holen erledigt" [pressed]
+E       - button "🛒 Frische Brötchen holen"
+E       - text: Vormittag
+E       - button "Kartoffelsalat vorbereiten erledigt"
+E       - button "🍽️ Kartoffelsalat vorbereiten Nach Omas Rezept, ohne Mayonnaise. Ida 2/4":
+E         - text: 🍽️ Kartoffelsalat vorbereiten Nach Omas Rezept, ohne Mayonnaise.
+E         - img "Ida": I
+E         - text: 2/4
+E       - text: Nachmittag 14:00 1,5 Std.
+E       - button "Spaziergang am See erledigt"
+E       - button "🎉 Spaziergang am See Treffpunkt am Bootssteg Thermoskanne mit Punsch mitnehmen. Alle"
+E       - button "Tisch decken erledigt"
+E       - button "📌 Tisch decken Lea":
+E         - text: 📌 Tisch decken
+E         - img "Lea": L
+E       - text: 17:30 1 Std.
+E       - button "Bescherung erledigt"
+E       - button "🎁 Bescherung Wohnzimmer Alle"
+E       - text: Abend 19:00 1,5 Std.
+E       - button "Würstchen und Kartoffelsalat erledigt"
+E       - button "🍽️ Würstchen und Kartoffelsalat Karl":
+E         - text: 🍽️ Würstchen und Kartoffelsalat
+E         - img "Karl": K
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Freitag, 25. Dezember" [level=2]
+E       - text: 0/5 Vormittag
+E       - button "Rotkohl und Klöße erledigt"
+E       - button "🍽️ Rotkohl und Klöße Ida":
+E         - text: 🍽️ Rotkohl und Klöße
+E         - img "Ida": I
+E       - text: 10:00 4 Std.
+E       - button "Gans in den Ofen erledigt"
+E       - button "🍽️ Gans in den Ofen Karl 1/3":
+E         - text: 🍽️ Gans in den Ofen
+E         - img "Karl": K
+E         - text: 1/3
+E       - text: Nachmittag 14:00 2 Std.
+E       - button "Festessen erledigt"
+E       - button "🎉 Festessen Alle"
+E       - text: Abend
+E       - button "Spieleabend erledigt"
+E       - button "🎲 Spieleabend Alle Wer bringt mit Tom bringt die Spiele mit"
+E       - text: Irgendwann
+E       - button "Abwasch erledigt"
+E       - button "📌 Abwasch Tom Lea":
+E         - text: 📌 Abwasch
+E         - img "Tom": T
+E         - img "Lea": L
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Samstag, 26. Dezember" [level=2]
+E       - text: 0/3 Vormittag 10:30 2 Std.
+E       - button "Brunch erledigt"
+E       - button "🍽️ Brunch Lea Kosten 25 €":
+E         - text: 🍽️ Brunch
+E         - img "Lea": L
+E         - text: Kosten 25 €
+E       - text: Nachmittag 15:00 3 Std.
+E       - button "Besuch bei Tante Greta erledigt"
+E       - button "🎉 Besuch bei Tante Greta Lindenweg 4 Alle Wer bringt mit Ida bringt Stollen mit"
+E       - text: Abend
+E       - button "Reste-Essen erledigt"
+E       - button "🍽️ Reste-Essen"
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Sonntag, 27. Dezember" [level=2]
+E       - text: 0/3
+E       - 'button "Spätestens an diesem Tag: 📌 Leihstühle zurückbringen"'
+E       - text: Vormittag
+E       - button "Aufräumen erledigt"
+E       - button "📌 Aufräumen Alle 0/4"
+E       - text: Nachmittag 15:00 1 Std.
+E       - button "Lea zum Bahnhof bringen erledigt"
+E       - button "🎉 Lea zum Bahnhof bringen Hauptbahnhof Karl Lea":
+E         - text: 🎉 Lea zum Bahnhof bringen Hauptbahnhof
+E         - img "Karl": K
+E         - img "Lea": L
+E       - text: Irgendwann
+E       - button "Leergut wegbringen erledigt"
+E       - button "🛒 Leergut wegbringen Tom":
+E         - text: 🛒 Leergut wegbringen
+E         - img "Tom": T
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - button "Neuer Eintrag": +
+E       - status:
+E         - text: "Neue Version verfügbar: Lamm-Lampe"
+E         - button "Später"
+E         - button "Aktualisieren"
+
+tests/test_oberflaeche.py:3901: AssertionError
+______ test_mehrere_notizen_werden_zusammengefasst_neueste_zuerst[webkit] ______
+
+versionen = (<Page url='http://127.0.0.1:61238/e/dg2eMSgOF340tWNAim538g'>, <function versionen.<locals>.ausliefern at 0x10876a610>)
+
+    async def test_mehrere_notizen_werden_zusammengefasst_neueste_zuerst(versionen):
+        # AC-07, Test 3: GIVEN die wartende Version bringt die Notizen h+1 bis h+3 / WHEN der Hinweis erscheint / THEN
+        # lautet die Zeile „3 Aktualisierungen auf einmal:“, darunter die drei Sätze, neueste zuerst, ohne „und … weitere“;
+        # aufgeklappt stehen statt der Satzliste drei Gruppen: Satz in fett, darunter seine Punkte; kein Satz doppelt.
+        seite, ausliefern = versionen
+        notizen = probe_notizen(hoechste_notiz(), 3)
+        hinweis = await version_wartet(seite, ausliefern, "Lamm-Lampe", notizen)
+        knopf = seite.locator("#neuMehrKnopf")
+>       await expect(seite.locator("#neuSatz")).to_have_text(n_mehrere(3))
+E       AssertionError: Locator expected to have text '3 Aktualisierungen auf einmal:'
+E       Actual value: None
+E       Error: element(s) not found 
+E       Call log:
+E         - Expect "to_have_text" locator("#neuSatz") with timeout 5000ms
+E         - waiting for locator("#neuSatz")
+E       
+E       Aria snapshot:
+E       - banner:
+E         - heading "Weihnachtstage" [level=1]
+E         - paragraph: Mi 23. bis So 27. Dezember · Paula plant
+E         - group "Ansicht":
+E           - button "Zeitraum":
+E             - img
+E           - button "Tag" [pressed]:
+E             - img
+E         - button "Filter"
+E         - button "Einstellungen":
+E           - img "Ida": I
+E       - button "mögl. bald Hier bist du zuständig": mögl. bald
+E       - button "Mi 23" [pressed]
+E       - button "Do 24 Hier bist du zuständig": Do 24
+E       - button "Fr 25 Hier bist du zuständig": Fr 25
+E       - button "Sa 26"
+E       - button "So 27"
+E       - heading "Möglichst bald" [level=2]
+E       - text: 3/6
+E       - paragraph: Ohne festen Tag. Auf Wunsch mit „spätestens bis“.
+E       - button "Baum besorgen erledigt" [pressed]
+E       - button "🎄 Baum besorgen"
+E       - button "Getränke bestellen erledigt" [pressed]
+E       - button "🛒 Getränke bestellen"
+E       - button "Gästezimmer herrichten erledigt" [pressed]
+E       - button "📌 Gästezimmer herrichten"
+E       - button "Geschenke einpacken erledigt"
+E       - button "spätestens 24.12. 📌 Geschenke einpacken Ida Lea 3/5":
+E         - text: spätestens 24.12. 📌 Geschenke einpacken
+E         - img "Ida": I
+E         - img "Lea": L
+E         - text: 3/5
+E       - button "Leihstühle zurückbringen erledigt"
+E       - button "spätestens 27.12. 📌 Leihstühle zurückbringen Gemeindehaus Tom":
+E         - text: spätestens 27.12. 📌 Leihstühle zurückbringen Gemeindehaus
+E         - img "Tom": T
+E       - button "Tischkarten basteln erledigt"
+E       - button "📌 Tischkarten basteln Lea":
+E         - text: 📌 Tischkarten basteln
+E         - img "Lea": L
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag
+E       - heading "Mittwoch, 23. Dezember" [level=2]
+E       - text: 3/3 Vormittag
+E       - button "Großeinkauf erledigt" [pressed]
+E       - button "🛒 Großeinkauf"
+E       - text: Nachmittag 16:00 2 Std.
+E       - button "Baum aufstellen und schmücken erledigt" [pressed]
+E       - button "🎉 Baum aufstellen und schmücken"
+E       - text: Abend
+E       - button "Plätzchen backen erledigt" [pressed]
+E       - button "🍽️ Plätzchen backen"
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Donnerstag, 24. Dezember" [level=2]
+E       - text: 1/6
+E       - 'button "Spätestens an diesem Tag: 📌 Geschenke einpacken"'
+E       - text: Früh
+E       - button "Frische Brötchen holen erledigt" [pressed]
+E       - button "🛒 Frische Brötchen holen"
+E       - text: Vormittag
+E       - button "Kartoffelsalat vorbereiten erledigt"
+E       - button "🍽️ Kartoffelsalat vorbereiten Nach Omas Rezept, ohne Mayonnaise. Ida 2/4":
+E         - text: 🍽️ Kartoffelsalat vorbereiten Nach Omas Rezept, ohne Mayonnaise.
+E         - img "Ida": I
+E         - text: 2/4
+E       - text: Nachmittag 14:00 1,5 Std.
+E       - button "Spaziergang am See erledigt"
+E       - button "🎉 Spaziergang am See Treffpunkt am Bootssteg Thermoskanne mit Punsch mitnehmen. Alle"
+E       - button "Tisch decken erledigt"
+E       - button "📌 Tisch decken Lea":
+E         - text: 📌 Tisch decken
+E         - img "Lea": L
+E       - text: 17:30 1 Std.
+E       - button "Bescherung erledigt"
+E       - button "🎁 Bescherung Wohnzimmer Alle"
+E       - text: Abend 19:00 1,5 Std.
+E       - button "Würstchen und Kartoffelsalat erledigt"
+E       - button "🍽️ Würstchen und Kartoffelsalat Karl":
+E         - text: 🍽️ Würstchen und Kartoffelsalat
+E         - img "Karl": K
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Freitag, 25. Dezember" [level=2]
+E       - text: 0/5 Vormittag
+E       - button "Rotkohl und Klöße erledigt"
+E       - button "🍽️ Rotkohl und Klöße Ida":
+E         - text: 🍽️ Rotkohl und Klöße
+E         - img "Ida": I
+E       - text: 10:00 4 Std.
+E       - button "Gans in den Ofen erledigt"
+E       - button "🍽️ Gans in den Ofen Karl 1/3":
+E         - text: 🍽️ Gans in den Ofen
+E         - img "Karl": K
+E         - text: 1/3
+E       - text: Nachmittag 14:00 2 Std.
+E       - button "Festessen erledigt"
+E       - button "🎉 Festessen Alle"
+E       - text: Abend
+E       - button "Spieleabend erledigt"
+E       - button "🎲 Spieleabend Alle Wer bringt mit Tom bringt die Spiele mit"
+E       - text: Irgendwann
+E       - button "Abwasch erledigt"
+E       - button "📌 Abwasch Tom Lea":
+E         - text: 📌 Abwasch
+E         - img "Tom": T
+E         - img "Lea": L
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Samstag, 26. Dezember" [level=2]
+E       - text: 0/3 Vormittag 10:30 2 Std.
+E       - button "Brunch erledigt"
+E       - button "🍽️ Brunch Lea Kosten 25 €":
+E         - text: 🍽️ Brunch
+E         - img "Lea": L
+E         - text: Kosten 25 €
+E       - text: Nachmittag 15:00 3 Std.
+E       - button "Besuch bei Tante Greta erledigt"
+E       - button "🎉 Besuch bei Tante Greta Lindenweg 4 Alle Wer bringt mit Ida bringt Stollen mit"
+E       - text: Abend
+E       - button "Reste-Essen erledigt"
+E       - button "🍽️ Reste-Essen"
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Sonntag, 27. Dezember" [level=2]
+E       - text: 0/3
+E       - 'button "Spätestens an diesem Tag: 📌 Leihstühle zurückbringen"'
+E       - text: Vormittag
+E       - button "Aufräumen erledigt"
+E       - button "📌 Aufräumen Alle 0/4"
+E       - text: Nachmittag 15:00 1 Std.
+E       - button "Lea zum Bahnhof bringen erledigt"
+E       - button "🎉 Lea zum Bahnhof bringen Hauptbahnhof Karl Lea":
+E         - text: 🎉 Lea zum Bahnhof bringen Hauptbahnhof
+E         - img "Karl": K
+E         - img "Lea": L
+E       - text: Irgendwann
+E       - button "Leergut wegbringen erledigt"
+E       - button "🛒 Leergut wegbringen Tom":
+E         - text: 🛒 Leergut wegbringen
+E         - img "Tom": T
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - button "Neuer Eintrag": +
+E       - status:
+E         - text: "Neue Version verfügbar: Lamm-Lampe"
+E         - button "Später"
+E         - button "Aktualisieren"
+
+tests/test_oberflaeche.py:3901: AssertionError
+___ test_mehr_als_vier_notizen_zeigen_den_rest_unter_mehr_erfahren[chromium] ___
+
+versionen = (<Page url='http://127.0.0.1:61256/e/h3g2SWASAEnTb3Esn7E3uw'>, <function versionen.<locals>.ausliefern at 0x109774d50>)
+
+    @NUR_CHROMIUM
+    async def test_mehr_als_vier_notizen_zeigen_den_rest_unter_mehr_erfahren(versionen):
+        # AC-08: GIVEN fünf neue Notizen / WHEN der Hinweis erscheint / THEN „5 Aktualisierungen auf einmal:“, genau vier
+        # Sätze (h+5 bis h+2) und „und 1 weitere, unter „Mehr erfahren““; bei sechs „6 …“ und „und 2 weitere, …“;
+        # aufgeklappt stehen alle Gruppen, und die Zeile „und … weitere“ ist weg.
+        seite, ausliefern = versionen
+        h = hoechste_notiz()
+        knopf = seite.locator("#neuMehrKnopf")
+        for wort, anzahl in (("Lamm-Lampe", 5), ("Lamm-Leiter", 6)):
+            notizen = probe_notizen(h, anzahl)
+            hinweis = await version_wartet(seite, ausliefern, wort, notizen)
+>           await expect(seite.locator("#neuSatz")).to_have_text(n_mehrere(anzahl))
+E           AssertionError: Locator expected to have text '5 Aktualisierungen auf einmal:'
+E           Actual value: None
+E           Error: element(s) not found 
+E           Call log:
+E             - Expect "to_have_text" locator("#neuSatz") with timeout 5000ms
+E             - waiting for locator("#neuSatz")
+E           
+E           Aria snapshot:
+E           - banner:
+E             - heading "Weihnachtstage" [level=1]
+E             - paragraph: Mi 23. bis So 27. Dezember · Paula plant
+E             - group "Ansicht":
+E               - button "Zeitraum":
+E                 - img
+E               - button "Tag" [pressed]:
+E                 - img
+E             - button "Filter"
+E             - button "Einstellungen":
+E               - img "Ida": I
+E           - button "mögl. bald Hier bist du zuständig": mögl. bald
+E           - button "Mi 23" [pressed]
+E           - button "Do 24 Hier bist du zuständig": Do 24
+E           - button "Fr 25 Hier bist du zuständig": Fr 25
+E           - button "Sa 26"
+E           - button "So 27"
+E           - heading "Möglichst bald" [level=2]
+E           - text: 3/6
+E           - paragraph: Ohne festen Tag. Auf Wunsch mit „spätestens bis“.
+E           - button "Baum besorgen erledigt" [pressed]
+E           - button "🎄 Baum besorgen"
+E           - button "Getränke bestellen erledigt" [pressed]
+E           - button "🛒 Getränke bestellen"
+E           - button "Gästezimmer herrichten erledigt" [pressed]
+E           - button "📌 Gästezimmer herrichten"
+E           - button "Geschenke einpacken erledigt"
+E           - button "spätestens 24.12. 📌 Geschenke einpacken Ida Lea 3/5":
+E             - text: spätestens 24.12. 📌 Geschenke einpacken
+E             - img "Ida": I
+E             - img "Lea": L
+E             - text: 3/5
+E           - button "Leihstühle zurückbringen erledigt"
+E           - button "spätestens 27.12. 📌 Leihstühle zurückbringen Gemeindehaus Tom":
+E             - text: spätestens 27.12. 📌 Leihstühle zurückbringen Gemeindehaus
+E             - img "Tom": T
+E           - button "Tischkarten basteln erledigt"
+E           - button "📌 Tischkarten basteln Lea":
+E             - text: 📌 Tischkarten basteln
+E             - img "Lea": L
+E           - textbox "Neuer Eintrag":
+E             - /placeholder: + Eintrag
+E           - heading "Mittwoch, 23. Dezember" [level=2]
+E           - text: 3/3 Vormittag
+E           - button "Großeinkauf erledigt" [pressed]
+E           - button "🛒 Großeinkauf"
+E           - text: Nachmittag 16:00 2 Std.
+E           - button "Baum aufstellen und schmücken erledigt" [pressed]
+E           - button "🎉 Baum aufstellen und schmücken"
+E           - text: Abend
+E           - button "Plätzchen backen erledigt" [pressed]
+E           - button "🍽️ Plätzchen backen"
+E           - textbox "Neuer Eintrag":
+E             - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E           - heading "Donnerstag, 24. Dezember" [level=2]
+E           - text: 1/6
+E           - 'button "Spätestens an diesem Tag: 📌 Geschenke einpacken"'
+E           - text: Früh
+E           - button "Frische Brötchen holen erledigt" [pressed]
+E           - button "🛒 Frische Brötchen holen"
+E           - text: Vormittag
+E           - button "Kartoffelsalat vorbereiten erledigt"
+E           - button "🍽️ Kartoffelsalat vorbereiten Nach Omas Rezept, ohne Mayonnaise. Ida 2/4":
+E             - text: 🍽️ Kartoffelsalat vorbereiten Nach Omas Rezept, ohne Mayonnaise.
+E             - img "Ida": I
+E             - text: 2/4
+E           - text: Nachmittag 14:00 1,5 Std.
+E           - button "Spaziergang am See erledigt"
+E           - button "🎉 Spaziergang am See Treffpunkt am Bootssteg Thermoskanne mit Punsch mitnehmen. Alle"
+E           - button "Tisch decken erledigt"
+E           - button "📌 Tisch decken Lea":
+E             - text: 📌 Tisch decken
+E             - img "Lea": L
+E           - text: 17:30 1 Std.
+E           - button "Bescherung erledigt"
+E           - button "🎁 Bescherung Wohnzimmer Alle"
+E           - text: Abend 19:00 1,5 Std.
+E           - button "Würstchen und Kartoffelsalat erledigt"
+E           - button "🍽️ Würstchen und Kartoffelsalat Karl":
+E             - text: 🍽️ Würstchen und Kartoffelsalat
+E             - img "Karl": K
+E           - textbox "Neuer Eintrag":
+E             - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E           - heading "Freitag, 25. Dezember" [level=2]
+E           - text: 0/5 Vormittag
+E           - button "Rotkohl und Klöße erledigt"
+E           - button "🍽️ Rotkohl und Klöße Ida":
+E             - text: 🍽️ Rotkohl und Klöße
+E             - img "Ida": I
+E           - text: 10:00 4 Std.
+E           - button "Gans in den Ofen erledigt"
+E           - button "🍽️ Gans in den Ofen Karl 1/3":
+E             - text: 🍽️ Gans in den Ofen
+E             - img "Karl": K
+E             - text: 1/3
+E           - text: Nachmittag 14:00 2 Std.
+E           - button "Festessen erledigt"
+E           - button "🎉 Festessen Alle"
+E           - text: Abend
+E           - button "Spieleabend erledigt"
+E           - button "🎲 Spieleabend Alle Wer bringt mit Tom bringt die Spiele mit"
+E           - text: Irgendwann
+E           - button "Abwasch erledigt"
+E           - button "📌 Abwasch Tom Lea":
+E             - text: 📌 Abwasch
+E             - img "Tom": T
+E             - img "Lea": L
+E           - textbox "Neuer Eintrag":
+E             - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E           - heading "Samstag, 26. Dezember" [level=2]
+E           - text: 0/3 Vormittag 10:30 2 Std.
+E           - button "Brunch erledigt"
+E           - button "🍽️ Brunch Lea Kosten 25 €":
+E             - text: 🍽️ Brunch
+E             - img "Lea": L
+E             - text: Kosten 25 €
+E           - text: Nachmittag 15:00 3 Std.
+E           - button "Besuch bei Tante Greta erledigt"
+E           - button "🎉 Besuch bei Tante Greta Lindenweg 4 Alle Wer bringt mit Ida bringt Stollen mit"
+E           - text: Abend
+E           - button "Reste-Essen erledigt"
+E           - button "🍽️ Reste-Essen"
+E           - textbox "Neuer Eintrag":
+E             - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E           - heading "Sonntag, 27. Dezember" [level=2]
+E           - text: 0/3
+E           - 'button "Spätestens an diesem Tag: 📌 Leihstühle zurückbringen"'
+E           - text: Vormittag
+E           - button "Aufräumen erledigt"
+E           - button "📌 Aufräumen Alle 0/4"
+E           - text: Nachmittag 15:00 1 Std.
+E           - button "Lea zum Bahnhof bringen erledigt"
+E           - button "🎉 Lea zum Bahnhof bringen Hauptbahnhof Karl Lea":
+E             - text: 🎉 Lea zum Bahnhof bringen Hauptbahnhof
+E             - img "Karl": K
+E             - img "Lea": L
+E           - text: Irgendwann
+E           - button "Leergut wegbringen erledigt"
+E           - button "🛒 Leergut wegbringen Tom":
+E             - text: 🛒 Leergut wegbringen
+E             - img "Tom": T
+E           - textbox "Neuer Eintrag":
+E             - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E           - button "Neuer Eintrag": +
+E           - status:
+E             - text: "Neue Version verfügbar: Lamm-Lampe"
+E             - button "Später"
+E             - button "Aktualisieren"
+
+tests/test_oberflaeche.py:3934: AssertionError
+_ test_hinweis_ohne_neue_notiz_oder_mit_altem_helfer_zeigt_den_standardsatz[chromium] _
+
+versionen = (<Page url='http://127.0.0.1:61274/e/39vqFZoczoco04BU8WS4iQ'>, <function versionen.<locals>.ausliefern at 0x1098e8460>)
+
+    async def test_hinweis_ohne_neue_notiz_oder_mit_altem_helfer_zeigt_den_standardsatz(versionen):
+        # AC-09, Test 4: GIVEN (a) die wartende Version hat keine neuere Notiz als die laufende, oder (b) sie ist ein
+        # Helfer, der nicht auf `kennung` antwortet (mit neuer Notiz im Katalog) / WHEN der Hinweis erscheint / THEN steht
+        # dort „Kleine Fehlerbehebungen und Verbesserungen.“, ohne „Mehr erfahren“, mit genau „Später“ und „Aktualisieren“.
+        seite, ausliefern = versionen
+        h = hoechste_notiz()
+    
+        async def standard(wort):
+            await expect(seite.locator("#neuTitel")).to_have_text("Neue Version verfügbar: " + wort)
+            await expect(seite.locator("#neuSatz")).to_have_text(N_STANDARD)
+            await expect(seite.locator("#neuMehrKnopf")).to_be_hidden()
+            await expect(seite.locator("#neu button")).to_have_text(["Später", "Aktualisieren"])
+            lage = await seite.evaluate(LAGE_NEU)
+            assert lage == {"titel": "Neue Version verfügbar: " + wort, "satz": N_STANDARD, "kurz": None, "rest": None,
+                            "knopf": None, "gruppen": None}, lage
+            assert N_MEHR not in await seite.locator("#neu").inner_text()
+    
+        # (a) ohne neue Notiz
+        await version_wartet(seite, ausliefern, "Lamm-Lampe")
+>       await standard("Lamm-Lampe")
+
+tests/test_oberflaeche.py:3970: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+wort = 'Lamm-Lampe'
+
+    async def standard(wort):
+>       await expect(seite.locator("#neuTitel")).to_have_text("Neue Version verfügbar: " + wort)
+E       AssertionError: Locator expected to have text 'Neue Version verfügbar: Lamm-Lampe'
+E       Actual value: None
+E       Error: element(s) not found 
+E       Call log:
+E         - Expect "to_have_text" locator("#neuTitel") with timeout 5000ms
+E         - waiting for locator("#neuTitel")
+E       
+E       Aria snapshot:
+E       - banner:
+E         - heading "Weihnachtstage" [level=1]
+E         - paragraph: Mi 23. bis So 27. Dezember · Paula plant
+E         - group "Ansicht":
+E           - button "Zeitraum":
+E             - img
+E           - button "Tag" [pressed]:
+E             - img
+E         - button "Filter"
+E         - button "Einstellungen":
+E           - img "Ida": I
+E       - button "mögl. bald Hier bist du zuständig": mögl. bald
+E       - button "Mi 23" [pressed]
+E       - button "Do 24 Hier bist du zuständig": Do 24
+E       - button "Fr 25 Hier bist du zuständig": Fr 25
+E       - button "Sa 26"
+E       - button "So 27"
+E       - heading "Möglichst bald" [level=2]
+E       - text: 3/6
+E       - paragraph: Ohne festen Tag. Auf Wunsch mit „spätestens bis“.
+E       - button "Baum besorgen erledigt" [pressed]
+E       - button "🎄 Baum besorgen"
+E       - button "Getränke bestellen erledigt" [pressed]
+E       - button "🛒 Getränke bestellen"
+E       - button "Gästezimmer herrichten erledigt" [pressed]
+E       - button "📌 Gästezimmer herrichten"
+E       - button "Geschenke einpacken erledigt"
+E       - button "spätestens 24.12. 📌 Geschenke einpacken Ida Lea 3/5":
+E         - text: spätestens 24.12. 📌 Geschenke einpacken
+E         - img "Ida": I
+E         - img "Lea": L
+E         - text: 3/5
+E       - button "Leihstühle zurückbringen erledigt"
+E       - button "spätestens 27.12. 📌 Leihstühle zurückbringen Gemeindehaus Tom":
+E         - text: spätestens 27.12. 📌 Leihstühle zurückbringen Gemeindehaus
+E         - img "Tom": T
+E       - button "Tischkarten basteln erledigt"
+E       - button "📌 Tischkarten basteln Lea":
+E         - text: 📌 Tischkarten basteln
+E         - img "Lea": L
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag
+E       - heading "Mittwoch, 23. Dezember" [level=2]
+E       - text: 3/3 Vormittag
+E       - button "Großeinkauf erledigt" [pressed]
+E       - button "🛒 Großeinkauf"
+E       - text: Nachmittag 16:00 2 Std.
+E       - button "Baum aufstellen und schmücken erledigt" [pressed]
+E       - button "🎉 Baum aufstellen und schmücken"
+E       - text: Abend
+E       - button "Plätzchen backen erledigt" [pressed]
+E       - button "🍽️ Plätzchen backen"
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Donnerstag, 24. Dezember" [level=2]
+E       - text: 1/6
+E       - 'button "Spätestens an diesem Tag: 📌 Geschenke einpacken"'
+E       - text: Früh
+E       - button "Frische Brötchen holen erledigt" [pressed]
+E       - button "🛒 Frische Brötchen holen"
+E       - text: Vormittag
+E       - button "Kartoffelsalat vorbereiten erledigt"
+E       - button "🍽️ Kartoffelsalat vorbereiten Nach Omas Rezept, ohne Mayonnaise. Ida 2/4":
+E         - text: 🍽️ Kartoffelsalat vorbereiten Nach Omas Rezept, ohne Mayonnaise.
+E         - img "Ida": I
+E         - text: 2/4
+E       - text: Nachmittag 14:00 1,5 Std.
+E       - button "Spaziergang am See erledigt"
+E       - button "🎉 Spaziergang am See Treffpunkt am Bootssteg Thermoskanne mit Punsch mitnehmen. Alle"
+E       - button "Tisch decken erledigt"
+E       - button "📌 Tisch decken Lea":
+E         - text: 📌 Tisch decken
+E         - img "Lea": L
+E       - text: 17:30 1 Std.
+E       - button "Bescherung erledigt"
+E       - button "🎁 Bescherung Wohnzimmer Alle"
+E       - text: Abend 19:00 1,5 Std.
+E       - button "Würstchen und Kartoffelsalat erledigt"
+E       - button "🍽️ Würstchen und Kartoffelsalat Karl":
+E         - text: 🍽️ Würstchen und Kartoffelsalat
+E         - img "Karl": K
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Freitag, 25. Dezember" [level=2]
+E       - text: 0/5 Vormittag
+E       - button "Rotkohl und Klöße erledigt"
+E       - button "🍽️ Rotkohl und Klöße Ida":
+E         - text: 🍽️ Rotkohl und Klöße
+E         - img "Ida": I
+E       - text: 10:00 4 Std.
+E       - button "Gans in den Ofen erledigt"
+E       - button "🍽️ Gans in den Ofen Karl 1/3":
+E         - text: 🍽️ Gans in den Ofen
+E         - img "Karl": K
+E         - text: 1/3
+E       - text: Nachmittag 14:00 2 Std.
+E       - button "Festessen erledigt"
+E       - button "🎉 Festessen Alle"
+E       - text: Abend
+E       - button "Spieleabend erledigt"
+E       - button "🎲 Spieleabend Alle Wer bringt mit Tom bringt die Spiele mit"
+E       - text: Irgendwann
+E       - button "Abwasch erledigt"
+E       - button "📌 Abwasch Tom Lea":
+E         - text: 📌 Abwasch
+E         - img "Tom": T
+E         - img "Lea": L
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Samstag, 26. Dezember" [level=2]
+E       - text: 0/3 Vormittag 10:30 2 Std.
+E       - button "Brunch erledigt"
+E       - button "🍽️ Brunch Lea Kosten 25 €":
+E         - text: 🍽️ Brunch
+E         - img "Lea": L
+E         - text: Kosten 25 €
+E       - text: Nachmittag 15:00 3 Std.
+E       - button "Besuch bei Tante Greta erledigt"
+E       - button "🎉 Besuch bei Tante Greta Lindenweg 4 Alle Wer bringt mit Ida bringt Stollen mit"
+E       - text: Abend
+E       - button "Reste-Essen erledigt"
+E       - button "🍽️ Reste-Essen"
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Sonntag, 27. Dezember" [level=2]
+E       - text: 0/3
+E       - 'button "Spätestens an diesem Tag: 📌 Leihstühle zurückbringen"'
+E       - text: Vormittag
+E       - button "Aufräumen erledigt"
+E       - button "📌 Aufräumen Alle 0/4"
+E       - text: Nachmittag 15:00 1 Std.
+E       - button "Lea zum Bahnhof bringen erledigt"
+E       - button "🎉 Lea zum Bahnhof bringen Hauptbahnhof Karl Lea":
+E         - text: 🎉 Lea zum Bahnhof bringen Hauptbahnhof
+E         - img "Karl": K
+E         - img "Lea": L
+E       - text: Irgendwann
+E       - button "Leergut wegbringen erledigt"
+E       - button "🛒 Leergut wegbringen Tom":
+E         - text: 🛒 Leergut wegbringen
+E         - img "Tom": T
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - button "Neuer Eintrag": +
+E       - status:
+E         - text: "Neue Version verfügbar: Lamm-Lampe"
+E         - button "Später"
+E         - button "Aktualisieren"
+
+tests/test_oberflaeche.py:3959: AssertionError
+_ test_hinweis_ohne_neue_notiz_oder_mit_altem_helfer_zeigt_den_standardsatz[webkit] _
+
+versionen = (<Page url='http://127.0.0.1:61289/e/Rr8IBm7I9rbzbwR6Pvy77Q'>, <function versionen.<locals>.ausliefern at 0x1097d9170>)
+
+    async def test_hinweis_ohne_neue_notiz_oder_mit_altem_helfer_zeigt_den_standardsatz(versionen):
+        # AC-09, Test 4: GIVEN (a) die wartende Version hat keine neuere Notiz als die laufende, oder (b) sie ist ein
+        # Helfer, der nicht auf `kennung` antwortet (mit neuer Notiz im Katalog) / WHEN der Hinweis erscheint / THEN steht
+        # dort „Kleine Fehlerbehebungen und Verbesserungen.“, ohne „Mehr erfahren“, mit genau „Später“ und „Aktualisieren“.
+        seite, ausliefern = versionen
+        h = hoechste_notiz()
+    
+        async def standard(wort):
+            await expect(seite.locator("#neuTitel")).to_have_text("Neue Version verfügbar: " + wort)
+            await expect(seite.locator("#neuSatz")).to_have_text(N_STANDARD)
+            await expect(seite.locator("#neuMehrKnopf")).to_be_hidden()
+            await expect(seite.locator("#neu button")).to_have_text(["Später", "Aktualisieren"])
+            lage = await seite.evaluate(LAGE_NEU)
+            assert lage == {"titel": "Neue Version verfügbar: " + wort, "satz": N_STANDARD, "kurz": None, "rest": None,
+                            "knopf": None, "gruppen": None}, lage
+            assert N_MEHR not in await seite.locator("#neu").inner_text()
+    
+        # (a) ohne neue Notiz
+        await version_wartet(seite, ausliefern, "Lamm-Lampe")
+>       await standard("Lamm-Lampe")
+
+tests/test_oberflaeche.py:3970: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+wort = 'Lamm-Lampe'
+
+    async def standard(wort):
+>       await expect(seite.locator("#neuTitel")).to_have_text("Neue Version verfügbar: " + wort)
+E       AssertionError: Locator expected to have text 'Neue Version verfügbar: Lamm-Lampe'
+E       Actual value: None
+E       Error: element(s) not found 
+E       Call log:
+E         - Expect "to_have_text" locator("#neuTitel") with timeout 5000ms
+E         - waiting for locator("#neuTitel")
+E       
+E       Aria snapshot:
+E       - banner:
+E         - heading "Weihnachtstage" [level=1]
+E         - paragraph: Mi 23. bis So 27. Dezember · Paula plant
+E         - group "Ansicht":
+E           - button "Zeitraum":
+E             - img
+E           - button "Tag" [pressed]:
+E             - img
+E         - button "Filter"
+E         - button "Einstellungen":
+E           - img "Ida": I
+E       - button "mögl. bald Hier bist du zuständig": mögl. bald
+E       - button "Mi 23" [pressed]
+E       - button "Do 24 Hier bist du zuständig": Do 24
+E       - button "Fr 25 Hier bist du zuständig": Fr 25
+E       - button "Sa 26"
+E       - button "So 27"
+E       - heading "Möglichst bald" [level=2]
+E       - text: 3/6
+E       - paragraph: Ohne festen Tag. Auf Wunsch mit „spätestens bis“.
+E       - button "Baum besorgen erledigt" [pressed]
+E       - button "🎄 Baum besorgen"
+E       - button "Getränke bestellen erledigt" [pressed]
+E       - button "🛒 Getränke bestellen"
+E       - button "Gästezimmer herrichten erledigt" [pressed]
+E       - button "📌 Gästezimmer herrichten"
+E       - button "Geschenke einpacken erledigt"
+E       - button "spätestens 24.12. 📌 Geschenke einpacken Ida Lea 3/5":
+E         - text: spätestens 24.12. 📌 Geschenke einpacken
+E         - img "Ida": I
+E         - img "Lea": L
+E         - text: 3/5
+E       - button "Leihstühle zurückbringen erledigt"
+E       - button "spätestens 27.12. 📌 Leihstühle zurückbringen Gemeindehaus Tom":
+E         - text: spätestens 27.12. 📌 Leihstühle zurückbringen Gemeindehaus
+E         - img "Tom": T
+E       - button "Tischkarten basteln erledigt"
+E       - button "📌 Tischkarten basteln Lea":
+E         - text: 📌 Tischkarten basteln
+E         - img "Lea": L
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag
+E       - heading "Mittwoch, 23. Dezember" [level=2]
+E       - text: 3/3 Vormittag
+E       - button "Großeinkauf erledigt" [pressed]
+E       - button "🛒 Großeinkauf"
+E       - text: Nachmittag 16:00 2 Std.
+E       - button "Baum aufstellen und schmücken erledigt" [pressed]
+E       - button "🎉 Baum aufstellen und schmücken"
+E       - text: Abend
+E       - button "Plätzchen backen erledigt" [pressed]
+E       - button "🍽️ Plätzchen backen"
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Donnerstag, 24. Dezember" [level=2]
+E       - text: 1/6
+E       - 'button "Spätestens an diesem Tag: 📌 Geschenke einpacken"'
+E       - text: Früh
+E       - button "Frische Brötchen holen erledigt" [pressed]
+E       - button "🛒 Frische Brötchen holen"
+E       - text: Vormittag
+E       - button "Kartoffelsalat vorbereiten erledigt"
+E       - button "🍽️ Kartoffelsalat vorbereiten Nach Omas Rezept, ohne Mayonnaise. Ida 2/4":
+E         - text: 🍽️ Kartoffelsalat vorbereiten Nach Omas Rezept, ohne Mayonnaise.
+E         - img "Ida": I
+E         - text: 2/4
+E       - text: Nachmittag 14:00 1,5 Std.
+E       - button "Spaziergang am See erledigt"
+E       - button "🎉 Spaziergang am See Treffpunkt am Bootssteg Thermoskanne mit Punsch mitnehmen. Alle"
+E       - button "Tisch decken erledigt"
+E       - button "📌 Tisch decken Lea":
+E         - text: 📌 Tisch decken
+E         - img "Lea": L
+E       - text: 17:30 1 Std.
+E       - button "Bescherung erledigt"
+E       - button "🎁 Bescherung Wohnzimmer Alle"
+E       - text: Abend 19:00 1,5 Std.
+E       - button "Würstchen und Kartoffelsalat erledigt"
+E       - button "🍽️ Würstchen und Kartoffelsalat Karl":
+E         - text: 🍽️ Würstchen und Kartoffelsalat
+E         - img "Karl": K
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Freitag, 25. Dezember" [level=2]
+E       - text: 0/5 Vormittag
+E       - button "Rotkohl und Klöße erledigt"
+E       - button "🍽️ Rotkohl und Klöße Ida":
+E         - text: 🍽️ Rotkohl und Klöße
+E         - img "Ida": I
+E       - text: 10:00 4 Std.
+E       - button "Gans in den Ofen erledigt"
+E       - button "🍽️ Gans in den Ofen Karl 1/3":
+E         - text: 🍽️ Gans in den Ofen
+E         - img "Karl": K
+E         - text: 1/3
+E       - text: Nachmittag 14:00 2 Std.
+E       - button "Festessen erledigt"
+E       - button "🎉 Festessen Alle"
+E       - text: Abend
+E       - button "Spieleabend erledigt"
+E       - button "🎲 Spieleabend Alle Wer bringt mit Tom bringt die Spiele mit"
+E       - text: Irgendwann
+E       - button "Abwasch erledigt"
+E       - button "📌 Abwasch Tom Lea":
+E         - text: 📌 Abwasch
+E         - img "Tom": T
+E         - img "Lea": L
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Samstag, 26. Dezember" [level=2]
+E       - text: 0/3 Vormittag 10:30 2 Std.
+E       - button "Brunch erledigt"
+E       - button "🍽️ Brunch Lea Kosten 25 €":
+E         - text: 🍽️ Brunch
+E         - img "Lea": L
+E         - text: Kosten 25 €
+E       - text: Nachmittag 15:00 3 Std.
+E       - button "Besuch bei Tante Greta erledigt"
+E       - button "🎉 Besuch bei Tante Greta Lindenweg 4 Alle Wer bringt mit Ida bringt Stollen mit"
+E       - text: Abend
+E       - button "Reste-Essen erledigt"
+E       - button "🍽️ Reste-Essen"
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Sonntag, 27. Dezember" [level=2]
+E       - text: 0/3
+E       - 'button "Spätestens an diesem Tag: 📌 Leihstühle zurückbringen"'
+E       - text: Vormittag
+E       - button "Aufräumen erledigt"
+E       - button "📌 Aufräumen Alle 0/4"
+E       - text: Nachmittag 15:00 1 Std.
+E       - button "Lea zum Bahnhof bringen erledigt"
+E       - button "🎉 Lea zum Bahnhof bringen Hauptbahnhof Karl Lea":
+E         - text: 🎉 Lea zum Bahnhof bringen Hauptbahnhof
+E         - img "Karl": K
+E         - img "Lea": L
+E       - text: Irgendwann
+E       - button "Leergut wegbringen erledigt"
+E       - button "🛒 Leergut wegbringen Tom":
+E         - text: 🛒 Leergut wegbringen
+E         - img "Tom": T
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - button "Neuer Eintrag": +
+E       - status:
+E         - text: "Neue Version verfügbar: Lamm-Lampe"
+E         - button "Später"
+E         - button "Aktualisieren"
+
+tests/test_oberflaeche.py:3959: AssertionError
+_____ test_hinweis_bei_unlesbarem_vorrat_zeigt_den_standardsatz[chromium] ______
+
+versionen = (<Page url='http://127.0.0.1:61299/e/6F4xirPuPHWU7j3hedv6BQ'>, <function versionen.<locals>.ausliefern at 0x10893d010>)
+
+    async def test_hinweis_bei_unlesbarem_vorrat_zeigt_den_standardsatz(versionen):
+        # AC-10: GIVEN die wartende Version bringt eine neue Notiz, aber ihr Vorrat hat `/api/texte/de` nicht mehr / WHEN
+        # die Seite neu geladen wird und der Hinweis wieder erscheint / THEN steht dort der Standardsatz ohne „Mehr
+        # erfahren“, ohne Skriptfehler, und „Aktualisieren“ lädt die neue Version trotzdem.
+        seite, ausliefern = versionen
+        h = hoechste_notiz()
+        notizen = probe_notizen(h, 1)
+        hinweis = await version_wartet(seite, ausliefern, "Lamm-Lampe", notizen)
+>       await expect(seite.locator("#neuSatz")).to_have_text(notizen[h + 1]["de"][0])  # Gegenprobe: lesbar zeigt er die Notiz
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: Locator expected to have text 'Der Kalender zeigt jetzt die Feiertage.'
+E       Actual value: None
+E       Error: element(s) not found 
+E       Call log:
+E         - Expect "to_have_text" locator("#neuSatz") with timeout 5000ms
+E         - waiting for locator("#neuSatz")
+E       
+E       Aria snapshot:
+E       - banner:
+E         - heading "Weihnachtstage" [level=1]
+E         - paragraph: Mi 23. bis So 27. Dezember · Paula plant
+E         - group "Ansicht":
+E           - button "Zeitraum":
+E             - img
+E           - button "Tag" [pressed]:
+E             - img
+E         - button "Filter"
+E         - button "Einstellungen":
+E           - img "Ida": I
+E       - button "mögl. bald Hier bist du zuständig": mögl. bald
+E       - button "Mi 23" [pressed]
+E       - button "Do 24 Hier bist du zuständig": Do 24
+E       - button "Fr 25 Hier bist du zuständig": Fr 25
+E       - button "Sa 26"
+E       - button "So 27"
+E       - heading "Möglichst bald" [level=2]
+E       - text: 3/6
+E       - paragraph: Ohne festen Tag. Auf Wunsch mit „spätestens bis“.
+E       - button "Baum besorgen erledigt" [pressed]
+E       - button "🎄 Baum besorgen"
+E       - button "Getränke bestellen erledigt" [pressed]
+E       - button "🛒 Getränke bestellen"
+E       - button "Gästezimmer herrichten erledigt" [pressed]
+E       - button "📌 Gästezimmer herrichten"
+E       - button "Geschenke einpacken erledigt"
+E       - button "spätestens 24.12. 📌 Geschenke einpacken Ida Lea 3/5":
+E         - text: spätestens 24.12. 📌 Geschenke einpacken
+E         - img "Ida": I
+E         - img "Lea": L
+E         - text: 3/5
+E       - button "Leihstühle zurückbringen erledigt"
+E       - button "spätestens 27.12. 📌 Leihstühle zurückbringen Gemeindehaus Tom":
+E         - text: spätestens 27.12. 📌 Leihstühle zurückbringen Gemeindehaus
+E         - img "Tom": T
+E       - button "Tischkarten basteln erledigt"
+E       - button "📌 Tischkarten basteln Lea":
+E         - text: 📌 Tischkarten basteln
+E         - img "Lea": L
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag
+E       - heading "Mittwoch, 23. Dezember" [level=2]
+E       - text: 3/3 Vormittag
+E       - button "Großeinkauf erledigt" [pressed]
+E       - button "🛒 Großeinkauf"
+E       - text: Nachmittag 16:00 2 Std.
+E       - button "Baum aufstellen und schmücken erledigt" [pressed]
+E       - button "🎉 Baum aufstellen und schmücken"
+E       - text: Abend
+E       - button "Plätzchen backen erledigt" [pressed]
+E       - button "🍽️ Plätzchen backen"
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Donnerstag, 24. Dezember" [level=2]
+E       - text: 1/6
+E       - 'button "Spätestens an diesem Tag: 📌 Geschenke einpacken"'
+E       - text: Früh
+E       - button "Frische Brötchen holen erledigt" [pressed]
+E       - button "🛒 Frische Brötchen holen"
+E       - text: Vormittag
+E       - button "Kartoffelsalat vorbereiten erledigt"
+E       - button "🍽️ Kartoffelsalat vorbereiten Nach Omas Rezept, ohne Mayonnaise. Ida 2/4":
+E         - text: 🍽️ Kartoffelsalat vorbereiten Nach Omas Rezept, ohne Mayonnaise.
+E         - img "Ida": I
+E         - text: 2/4
+E       - text: Nachmittag 14:00 1,5 Std.
+E       - button "Spaziergang am See erledigt"
+E       - button "🎉 Spaziergang am See Treffpunkt am Bootssteg Thermoskanne mit Punsch mitnehmen. Alle"
+E       - button "Tisch decken erledigt"
+E       - button "📌 Tisch decken Lea":
+E         - text: 📌 Tisch decken
+E         - img "Lea": L
+E       - text: 17:30 1 Std.
+E       - button "Bescherung erledigt"
+E       - button "🎁 Bescherung Wohnzimmer Alle"
+E       - text: Abend 19:00 1,5 Std.
+E       - button "Würstchen und Kartoffelsalat erledigt"
+E       - button "🍽️ Würstchen und Kartoffelsalat Karl":
+E         - text: 🍽️ Würstchen und Kartoffelsalat
+E         - img "Karl": K
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Freitag, 25. Dezember" [level=2]
+E       - text: 0/5 Vormittag
+E       - button "Rotkohl und Klöße erledigt"
+E       - button "🍽️ Rotkohl und Klöße Ida":
+E         - text: 🍽️ Rotkohl und Klöße
+E         - img "Ida": I
+E       - text: 10:00 4 Std.
+E       - button "Gans in den Ofen erledigt"
+E       - button "🍽️ Gans in den Ofen Karl 1/3":
+E         - text: 🍽️ Gans in den Ofen
+E         - img "Karl": K
+E         - text: 1/3
+E       - text: Nachmittag 14:00 2 Std.
+E       - button "Festessen erledigt"
+E       - button "🎉 Festessen Alle"
+E       - text: Abend
+E       - button "Spieleabend erledigt"
+E       - button "🎲 Spieleabend Alle Wer bringt mit Tom bringt die Spiele mit"
+E       - text: Irgendwann
+E       - button "Abwasch erledigt"
+E       - button "📌 Abwasch Tom Lea":
+E         - text: 📌 Abwasch
+E         - img "Tom": T
+E         - img "Lea": L
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Samstag, 26. Dezember" [level=2]
+E       - text: 0/3 Vormittag 10:30 2 Std.
+E       - button "Brunch erledigt"
+E       - button "🍽️ Brunch Lea Kosten 25 €":
+E         - text: 🍽️ Brunch
+E         - img "Lea": L
+E         - text: Kosten 25 €
+E       - text: Nachmittag 15:00 3 Std.
+E       - button "Besuch bei Tante Greta erledigt"
+E       - button "🎉 Besuch bei Tante Greta Lindenweg 4 Alle Wer bringt mit Ida bringt Stollen mit"
+E       - text: Abend
+E       - button "Reste-Essen erledigt"
+E       - button "🍽️ Reste-Essen"
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Sonntag, 27. Dezember" [level=2]
+E       - text: 0/3
+E       - 'button "Spätestens an diesem Tag: 📌 Leihstühle zurückbringen"'
+E       - text: Vormittag
+E       - button "Aufräumen erledigt"
+E       - button "📌 Aufräumen Alle 0/4"
+E       - text: Nachmittag 15:00 1 Std.
+E       - button "Lea zum Bahnhof bringen erledigt"
+E       - button "🎉 Lea zum Bahnhof bringen Hauptbahnhof Karl Lea":
+E         - text: 🎉 Lea zum Bahnhof bringen Hauptbahnhof
+E         - img "Karl": K
+E         - img "Lea": L
+E       - text: Irgendwann
+E       - button "Leergut wegbringen erledigt"
+E       - button "🛒 Leergut wegbringen Tom":
+E         - text: 🛒 Leergut wegbringen
+E         - img "Tom": T
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - button "Neuer Eintrag": +
+E       - status:
+E         - text: "Neue Version verfügbar: Lamm-Lampe"
+E         - button "Später"
+E         - button "Aktualisieren"
+
+tests/test_oberflaeche.py:3993: AssertionError
+______ test_hinweis_bei_unlesbarem_vorrat_zeigt_den_standardsatz[webkit] _______
+
+versionen = (<Page url='http://127.0.0.1:61307/e/gQgT5IEOFkhNBI7wT-LIig'>, <function versionen.<locals>.ausliefern at 0x1097a9d20>)
+
+    async def test_hinweis_bei_unlesbarem_vorrat_zeigt_den_standardsatz(versionen):
+        # AC-10: GIVEN die wartende Version bringt eine neue Notiz, aber ihr Vorrat hat `/api/texte/de` nicht mehr / WHEN
+        # die Seite neu geladen wird und der Hinweis wieder erscheint / THEN steht dort der Standardsatz ohne „Mehr
+        # erfahren“, ohne Skriptfehler, und „Aktualisieren“ lädt die neue Version trotzdem.
+        seite, ausliefern = versionen
+        h = hoechste_notiz()
+        notizen = probe_notizen(h, 1)
+        hinweis = await version_wartet(seite, ausliefern, "Lamm-Lampe", notizen)
+>       await expect(seite.locator("#neuSatz")).to_have_text(notizen[h + 1]["de"][0])  # Gegenprobe: lesbar zeigt er die Notiz
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: Locator expected to have text 'Der Kalender zeigt jetzt die Feiertage.'
+E       Actual value: None
+E       Error: element(s) not found 
+E       Call log:
+E         - Expect "to_have_text" locator("#neuSatz") with timeout 5000ms
+E         - waiting for locator("#neuSatz")
+E       
+E       Aria snapshot:
+E       - banner:
+E         - heading "Weihnachtstage" [level=1]
+E         - paragraph: Mi 23. bis So 27. Dezember · Paula plant
+E         - group "Ansicht":
+E           - button "Zeitraum":
+E             - img
+E           - button "Tag" [pressed]:
+E             - img
+E         - button "Filter"
+E         - button "Einstellungen":
+E           - img "Ida": I
+E       - button "mögl. bald Hier bist du zuständig": mögl. bald
+E       - button "Mi 23" [pressed]
+E       - button "Do 24 Hier bist du zuständig": Do 24
+E       - button "Fr 25 Hier bist du zuständig": Fr 25
+E       - button "Sa 26"
+E       - button "So 27"
+E       - heading "Möglichst bald" [level=2]
+E       - text: 3/6
+E       - paragraph: Ohne festen Tag. Auf Wunsch mit „spätestens bis“.
+E       - button "Baum besorgen erledigt" [pressed]
+E       - button "🎄 Baum besorgen"
+E       - button "Getränke bestellen erledigt" [pressed]
+E       - button "🛒 Getränke bestellen"
+E       - button "Gästezimmer herrichten erledigt" [pressed]
+E       - button "📌 Gästezimmer herrichten"
+E       - button "Geschenke einpacken erledigt"
+E       - button "spätestens 24.12. 📌 Geschenke einpacken Ida Lea 3/5":
+E         - text: spätestens 24.12. 📌 Geschenke einpacken
+E         - img "Ida": I
+E         - img "Lea": L
+E         - text: 3/5
+E       - button "Leihstühle zurückbringen erledigt"
+E       - button "spätestens 27.12. 📌 Leihstühle zurückbringen Gemeindehaus Tom":
+E         - text: spätestens 27.12. 📌 Leihstühle zurückbringen Gemeindehaus
+E         - img "Tom": T
+E       - button "Tischkarten basteln erledigt"
+E       - button "📌 Tischkarten basteln Lea":
+E         - text: 📌 Tischkarten basteln
+E         - img "Lea": L
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag
+E       - heading "Mittwoch, 23. Dezember" [level=2]
+E       - text: 3/3 Vormittag
+E       - button "Großeinkauf erledigt" [pressed]
+E       - button "🛒 Großeinkauf"
+E       - text: Nachmittag 16:00 2 Std.
+E       - button "Baum aufstellen und schmücken erledigt" [pressed]
+E       - button "🎉 Baum aufstellen und schmücken"
+E       - text: Abend
+E       - button "Plätzchen backen erledigt" [pressed]
+E       - button "🍽️ Plätzchen backen"
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Donnerstag, 24. Dezember" [level=2]
+E       - text: 1/6
+E       - 'button "Spätestens an diesem Tag: 📌 Geschenke einpacken"'
+E       - text: Früh
+E       - button "Frische Brötchen holen erledigt" [pressed]
+E       - button "🛒 Frische Brötchen holen"
+E       - text: Vormittag
+E       - button "Kartoffelsalat vorbereiten erledigt"
+E       - button "🍽️ Kartoffelsalat vorbereiten Nach Omas Rezept, ohne Mayonnaise. Ida 2/4":
+E         - text: 🍽️ Kartoffelsalat vorbereiten Nach Omas Rezept, ohne Mayonnaise.
+E         - img "Ida": I
+E         - text: 2/4
+E       - text: Nachmittag 14:00 1,5 Std.
+E       - button "Spaziergang am See erledigt"
+E       - button "🎉 Spaziergang am See Treffpunkt am Bootssteg Thermoskanne mit Punsch mitnehmen. Alle"
+E       - button "Tisch decken erledigt"
+E       - button "📌 Tisch decken Lea":
+E         - text: 📌 Tisch decken
+E         - img "Lea": L
+E       - text: 17:30 1 Std.
+E       - button "Bescherung erledigt"
+E       - button "🎁 Bescherung Wohnzimmer Alle"
+E       - text: Abend 19:00 1,5 Std.
+E       - button "Würstchen und Kartoffelsalat erledigt"
+E       - button "🍽️ Würstchen und Kartoffelsalat Karl":
+E         - text: 🍽️ Würstchen und Kartoffelsalat
+E         - img "Karl": K
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Freitag, 25. Dezember" [level=2]
+E       - text: 0/5 Vormittag
+E       - button "Rotkohl und Klöße erledigt"
+E       - button "🍽️ Rotkohl und Klöße Ida":
+E         - text: 🍽️ Rotkohl und Klöße
+E         - img "Ida": I
+E       - text: 10:00 4 Std.
+E       - button "Gans in den Ofen erledigt"
+E       - button "🍽️ Gans in den Ofen Karl 1/3":
+E         - text: 🍽️ Gans in den Ofen
+E         - img "Karl": K
+E         - text: 1/3
+E       - text: Nachmittag 14:00 2 Std.
+E       - button "Festessen erledigt"
+E       - button "🎉 Festessen Alle"
+E       - text: Abend
+E       - button "Spieleabend erledigt"
+E       - button "🎲 Spieleabend Alle Wer bringt mit Tom bringt die Spiele mit"
+E       - text: Irgendwann
+E       - button "Abwasch erledigt"
+E       - button "📌 Abwasch Tom Lea":
+E         - text: 📌 Abwasch
+E         - img "Tom": T
+E         - img "Lea": L
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Samstag, 26. Dezember" [level=2]
+E       - text: 0/3 Vormittag 10:30 2 Std.
+E       - button "Brunch erledigt"
+E       - button "🍽️ Brunch Lea Kosten 25 €":
+E         - text: 🍽️ Brunch
+E         - img "Lea": L
+E         - text: Kosten 25 €
+E       - text: Nachmittag 15:00 3 Std.
+E       - button "Besuch bei Tante Greta erledigt"
+E       - button "🎉 Besuch bei Tante Greta Lindenweg 4 Alle Wer bringt mit Ida bringt Stollen mit"
+E       - text: Abend
+E       - button "Reste-Essen erledigt"
+E       - button "🍽️ Reste-Essen"
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Sonntag, 27. Dezember" [level=2]
+E       - text: 0/3
+E       - 'button "Spätestens an diesem Tag: 📌 Leihstühle zurückbringen"'
+E       - text: Vormittag
+E       - button "Aufräumen erledigt"
+E       - button "📌 Aufräumen Alle 0/4"
+E       - text: Nachmittag 15:00 1 Std.
+E       - button "Lea zum Bahnhof bringen erledigt"
+E       - button "🎉 Lea zum Bahnhof bringen Hauptbahnhof Karl Lea":
+E         - text: 🎉 Lea zum Bahnhof bringen Hauptbahnhof
+E         - img "Karl": K
+E         - img "Lea": L
+E       - text: Irgendwann
+E       - button "Leergut wegbringen erledigt"
+E       - button "🛒 Leergut wegbringen Tom":
+E         - text: 🛒 Leergut wegbringen
+E         - img "Tom": T
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - button "Neuer Eintrag": +
+E       - status:
+E         - text: "Neue Version verfügbar: Lamm-Lampe"
+E         - button "Später"
+E         - button "Aktualisieren"
+
+tests/test_oberflaeche.py:3993: AssertionError
+_ test_laufende_app_ohne_notiznummer_zeigt_alle_notizen_der_wartenden[chromium] _
+
+ohne_notizen = None
+versionen = (<Page url='http://127.0.0.1:61316/e/YWhxzzol-GnRp7nDq2EH2A'>, <function versionen.<locals>.ausliefern at 0x109665a60>)
+
+    @NUR_CHROMIUM
+    async def test_laufende_app_ohne_notiznummer_zeigt_alle_notizen_der_wartenden(ohne_notizen, versionen):
+        # AC-11: GIVEN die laufende App hat keine Notiz im Katalog („von“ gilt als 0), und die wartende Version bringt die
+        # Notizen 1 und 2 / WHEN der Hinweis erscheint / THEN zeigt er „2 Aktualisierungen auf einmal:“ mit den Sätzen der
+        # Notizen 2 und 1.
+        seite, ausliefern = versionen
+        assert hoechste_notiz() == 0
+        assert not [s for s in await seite.evaluate("fetch('/api/texte/de').then(a => a.json())") if s.startswith("app.notiz.")]
+        notizen = probe_notizen(0, 2)
+        assert sorted(notizen) == [1, 2]
+        await version_wartet(seite, ausliefern, "Lamm-Lampe", notizen)
+>       await expect(seite.locator("#neuSatz")).to_have_text(n_mehrere(2))
+E       AssertionError: Locator expected to have text '2 Aktualisierungen auf einmal:'
+E       Actual value: None
+E       Error: element(s) not found 
+E       Call log:
+E         - Expect "to_have_text" locator("#neuSatz") with timeout 5000ms
+E         - waiting for locator("#neuSatz")
+E       
+E       Aria snapshot:
+E       - banner:
+E         - heading "Weihnachtstage" [level=1]
+E         - paragraph: Mi 23. bis So 27. Dezember · Paula plant
+E         - group "Ansicht":
+E           - button "Zeitraum":
+E             - img
+E           - button "Tag" [pressed]:
+E             - img
+E         - button "Filter"
+E         - button "Einstellungen":
+E           - img "Ida": I
+E       - button "mögl. bald Hier bist du zuständig": mögl. bald
+E       - button "Mi 23" [pressed]
+E       - button "Do 24 Hier bist du zuständig": Do 24
+E       - button "Fr 25 Hier bist du zuständig": Fr 25
+E       - button "Sa 26"
+E       - button "So 27"
+E       - heading "Möglichst bald" [level=2]
+E       - text: 3/6
+E       - paragraph: Ohne festen Tag. Auf Wunsch mit „spätestens bis“.
+E       - button "Baum besorgen erledigt" [pressed]
+E       - button "🎄 Baum besorgen"
+E       - button "Getränke bestellen erledigt" [pressed]
+E       - button "🛒 Getränke bestellen"
+E       - button "Gästezimmer herrichten erledigt" [pressed]
+E       - button "📌 Gästezimmer herrichten"
+E       - button "Geschenke einpacken erledigt"
+E       - button "spätestens 24.12. 📌 Geschenke einpacken Ida Lea 3/5":
+E         - text: spätestens 24.12. 📌 Geschenke einpacken
+E         - img "Ida": I
+E         - img "Lea": L
+E         - text: 3/5
+E       - button "Leihstühle zurückbringen erledigt"
+E       - button "spätestens 27.12. 📌 Leihstühle zurückbringen Gemeindehaus Tom":
+E         - text: spätestens 27.12. 📌 Leihstühle zurückbringen Gemeindehaus
+E         - img "Tom": T
+E       - button "Tischkarten basteln erledigt"
+E       - button "📌 Tischkarten basteln Lea":
+E         - text: 📌 Tischkarten basteln
+E         - img "Lea": L
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag
+E       - heading "Mittwoch, 23. Dezember" [level=2]
+E       - text: 3/3 Vormittag
+E       - button "Großeinkauf erledigt" [pressed]
+E       - button "🛒 Großeinkauf"
+E       - text: Nachmittag 16:00 2 Std.
+E       - button "Baum aufstellen und schmücken erledigt" [pressed]
+E       - button "🎉 Baum aufstellen und schmücken"
+E       - text: Abend
+E       - button "Plätzchen backen erledigt" [pressed]
+E       - button "🍽️ Plätzchen backen"
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Donnerstag, 24. Dezember" [level=2]
+E       - text: 1/6
+E       - 'button "Spätestens an diesem Tag: 📌 Geschenke einpacken"'
+E       - text: Früh
+E       - button "Frische Brötchen holen erledigt" [pressed]
+E       - button "🛒 Frische Brötchen holen"
+E       - text: Vormittag
+E       - button "Kartoffelsalat vorbereiten erledigt"
+E       - button "🍽️ Kartoffelsalat vorbereiten Nach Omas Rezept, ohne Mayonnaise. Ida 2/4":
+E         - text: 🍽️ Kartoffelsalat vorbereiten Nach Omas Rezept, ohne Mayonnaise.
+E         - img "Ida": I
+E         - text: 2/4
+E       - text: Nachmittag 14:00 1,5 Std.
+E       - button "Spaziergang am See erledigt"
+E       - button "🎉 Spaziergang am See Treffpunkt am Bootssteg Thermoskanne mit Punsch mitnehmen. Alle"
+E       - button "Tisch decken erledigt"
+E       - button "📌 Tisch decken Lea":
+E         - text: 📌 Tisch decken
+E         - img "Lea": L
+E       - text: 17:30 1 Std.
+E       - button "Bescherung erledigt"
+E       - button "🎁 Bescherung Wohnzimmer Alle"
+E       - text: Abend 19:00 1,5 Std.
+E       - button "Würstchen und Kartoffelsalat erledigt"
+E       - button "🍽️ Würstchen und Kartoffelsalat Karl":
+E         - text: 🍽️ Würstchen und Kartoffelsalat
+E         - img "Karl": K
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Freitag, 25. Dezember" [level=2]
+E       - text: 0/5 Vormittag
+E       - button "Rotkohl und Klöße erledigt"
+E       - button "🍽️ Rotkohl und Klöße Ida":
+E         - text: 🍽️ Rotkohl und Klöße
+E         - img "Ida": I
+E       - text: 10:00 4 Std.
+E       - button "Gans in den Ofen erledigt"
+E       - button "🍽️ Gans in den Ofen Karl 1/3":
+E         - text: 🍽️ Gans in den Ofen
+E         - img "Karl": K
+E         - text: 1/3
+E       - text: Nachmittag 14:00 2 Std.
+E       - button "Festessen erledigt"
+E       - button "🎉 Festessen Alle"
+E       - text: Abend
+E       - button "Spieleabend erledigt"
+E       - button "🎲 Spieleabend Alle Wer bringt mit Tom bringt die Spiele mit"
+E       - text: Irgendwann
+E       - button "Abwasch erledigt"
+E       - button "📌 Abwasch Tom Lea":
+E         - text: 📌 Abwasch
+E         - img "Tom": T
+E         - img "Lea": L
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Samstag, 26. Dezember" [level=2]
+E       - text: 0/3 Vormittag 10:30 2 Std.
+E       - button "Brunch erledigt"
+E       - button "🍽️ Brunch Lea Kosten 25 €":
+E         - text: 🍽️ Brunch
+E         - img "Lea": L
+E         - text: Kosten 25 €
+E       - text: Nachmittag 15:00 3 Std.
+E       - button "Besuch bei Tante Greta erledigt"
+E       - button "🎉 Besuch bei Tante Greta Lindenweg 4 Alle Wer bringt mit Ida bringt Stollen mit"
+E       - text: Abend
+E       - button "Reste-Essen erledigt"
+E       - button "🍽️ Reste-Essen"
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Sonntag, 27. Dezember" [level=2]
+E       - text: 0/3
+E       - 'button "Spätestens an diesem Tag: 📌 Leihstühle zurückbringen"'
+E       - text: Vormittag
+E       - button "Aufräumen erledigt"
+E       - button "📌 Aufräumen Alle 0/4"
+E       - text: Nachmittag 15:00 1 Std.
+E       - button "Lea zum Bahnhof bringen erledigt"
+E       - button "🎉 Lea zum Bahnhof bringen Hauptbahnhof Karl Lea":
+E         - text: 🎉 Lea zum Bahnhof bringen Hauptbahnhof
+E         - img "Karl": K
+E         - img "Lea": L
+E       - text: Irgendwann
+E       - button "Leergut wegbringen erledigt"
+E       - button "🛒 Leergut wegbringen Tom":
+E         - text: 🛒 Leergut wegbringen
+E         - img "Tom": T
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - button "Neuer Eintrag": +
+E       - status:
+E         - text: "Neue Version verfügbar: Lamm-Lampe"
+E         - button "Später"
+E         - button "Aktualisieren"
+
+tests/test_oberflaeche.py:4023: AssertionError
+_____ test_aufklappzustand_gehoert_zum_erscheinen_des_hinweises[chromium] ______
+
+versionen = (<Page url='http://127.0.0.1:61320/e/_tLz_EVeMHjrHRGUPzs9PA'>, <function versionen.<locals>.ausliefern at 0x1085b6350>)
+
+    async def test_aufklappzustand_gehoert_zum_erscheinen_des_hinweises(versionen):
+        # AC-12: GIVEN der Hinweis ist aufgeklappt / WHEN (a) ein Ereignis im leeren Schnellfeld ihn nur neu aufbaut, THEN
+        # bleibt er aufgeklappt; WHEN (c) ein Eintrag geöffnet und geschlossen oder das Schnellfeld angefangen und wieder
+        # geleert wird, THEN ist er dazwischen verborgen und danach zugeklappt wieder da; WHEN (b) „Später“ getippt wird,
+        # THEN ist er verborgen und erscheint nach dem Neuladen zugeklappt.
+        seite, ausliefern = versionen
+        h = hoechste_notiz()
+        notizen = probe_notizen(h, 1)
+        satz, punkte = notizen[h + 1]["de"]
+        hinweis = await version_wartet(seite, ausliefern, "Lamm-Lampe", notizen)
+        knopf, mehr = seite.locator("#neuMehrKnopf"), seite.locator("#neuMehr")
+        feld = seite.locator("#pager .quick").first
+    
+        async def aufklappen():
+            await expect(knopf).to_have_attribute("aria-expanded", "false")
+            await knopf.click()
+            await expect(knopf).to_have_attribute("aria-expanded", "true")
+            await expect(mehr.locator("li")).to_have_text(punkte)
+    
+        async def zugeklappt_da():
+            await expect(hinweis).to_be_visible(timeout=15000)
+            await expect(seite.locator("#neuSatz")).to_have_text(satz)
+            await expect(knopf).to_have_attribute("aria-expanded", "false")
+            await expect(knopf).to_have_text(N_MEHR)
+            await expect(mehr).to_be_hidden()
+    
+>       await aufklappen()
+
+tests/test_oberflaeche.py:4057: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    async def aufklappen():
+>       await expect(knopf).to_have_attribute("aria-expanded", "false")
+E       AssertionError: Locator expected to have attribute 'false'
+E       Actual value: None
+E       Error: element(s) not found 
+E       Call log:
+E         - Expect "to_have_attribute" locator("#neuMehrKnopf") with timeout 5000ms
+E         - waiting for locator("#neuMehrKnopf")
+E       
+E       Aria snapshot:
+E       - banner:
+E         - heading "Weihnachtstage" [level=1]
+E         - paragraph: Mi 23. bis So 27. Dezember · Paula plant
+E         - group "Ansicht":
+E           - button "Zeitraum":
+E             - img
+E           - button "Tag" [pressed]:
+E             - img
+E         - button "Filter"
+E         - button "Einstellungen":
+E           - img "Ida": I
+E       - button "mögl. bald Hier bist du zuständig": mögl. bald
+E       - button "Mi 23" [pressed]
+E       - button "Do 24 Hier bist du zuständig": Do 24
+E       - button "Fr 25 Hier bist du zuständig": Fr 25
+E       - button "Sa 26"
+E       - button "So 27"
+E       - heading "Möglichst bald" [level=2]
+E       - text: 3/6
+E       - paragraph: Ohne festen Tag. Auf Wunsch mit „spätestens bis“.
+E       - button "Baum besorgen erledigt" [pressed]
+E       - button "🎄 Baum besorgen"
+E       - button "Getränke bestellen erledigt" [pressed]
+E       - button "🛒 Getränke bestellen"
+E       - button "Gästezimmer herrichten erledigt" [pressed]
+E       - button "📌 Gästezimmer herrichten"
+E       - button "Geschenke einpacken erledigt"
+E       - button "spätestens 24.12. 📌 Geschenke einpacken Ida Lea 3/5":
+E         - text: spätestens 24.12. 📌 Geschenke einpacken
+E         - img "Ida": I
+E         - img "Lea": L
+E         - text: 3/5
+E       - button "Leihstühle zurückbringen erledigt"
+E       - button "spätestens 27.12. 📌 Leihstühle zurückbringen Gemeindehaus Tom":
+E         - text: spätestens 27.12. 📌 Leihstühle zurückbringen Gemeindehaus
+E         - img "Tom": T
+E       - button "Tischkarten basteln erledigt"
+E       - button "📌 Tischkarten basteln Lea":
+E         - text: 📌 Tischkarten basteln
+E         - img "Lea": L
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag
+E       - heading "Mittwoch, 23. Dezember" [level=2]
+E       - text: 3/3 Vormittag
+E       - button "Großeinkauf erledigt" [pressed]
+E       - button "🛒 Großeinkauf"
+E       - text: Nachmittag 16:00 2 Std.
+E       - button "Baum aufstellen und schmücken erledigt" [pressed]
+E       - button "🎉 Baum aufstellen und schmücken"
+E       - text: Abend
+E       - button "Plätzchen backen erledigt" [pressed]
+E       - button "🍽️ Plätzchen backen"
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Donnerstag, 24. Dezember" [level=2]
+E       - text: 1/6
+E       - 'button "Spätestens an diesem Tag: 📌 Geschenke einpacken"'
+E       - text: Früh
+E       - button "Frische Brötchen holen erledigt" [pressed]
+E       - button "🛒 Frische Brötchen holen"
+E       - text: Vormittag
+E       - button "Kartoffelsalat vorbereiten erledigt"
+E       - button "🍽️ Kartoffelsalat vorbereiten Nach Omas Rezept, ohne Mayonnaise. Ida 2/4":
+E         - text: 🍽️ Kartoffelsalat vorbereiten Nach Omas Rezept, ohne Mayonnaise.
+E         - img "Ida": I
+E         - text: 2/4
+E       - text: Nachmittag 14:00 1,5 Std.
+E       - button "Spaziergang am See erledigt"
+E       - button "🎉 Spaziergang am See Treffpunkt am Bootssteg Thermoskanne mit Punsch mitnehmen. Alle"
+E       - button "Tisch decken erledigt"
+E       - button "📌 Tisch decken Lea":
+E         - text: 📌 Tisch decken
+E         - img "Lea": L
+E       - text: 17:30 1 Std.
+E       - button "Bescherung erledigt"
+E       - button "🎁 Bescherung Wohnzimmer Alle"
+E       - text: Abend 19:00 1,5 Std.
+E       - button "Würstchen und Kartoffelsalat erledigt"
+E       - button "🍽️ Würstchen und Kartoffelsalat Karl":
+E         - text: 🍽️ Würstchen und Kartoffelsalat
+E         - img "Karl": K
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Freitag, 25. Dezember" [level=2]
+E       - text: 0/5 Vormittag
+E       - button "Rotkohl und Klöße erledigt"
+E       - button "🍽️ Rotkohl und Klöße Ida":
+E         - text: 🍽️ Rotkohl und Klöße
+E         - img "Ida": I
+E       - text: 10:00 4 Std.
+E       - button "Gans in den Ofen erledigt"
+E       - button "🍽️ Gans in den Ofen Karl 1/3":
+E         - text: 🍽️ Gans in den Ofen
+E         - img "Karl": K
+E         - text: 1/3
+E       - text: Nachmittag 14:00 2 Std.
+E       - button "Festessen erledigt"
+E       - button "🎉 Festessen Alle"
+E       - text: Abend
+E       - button "Spieleabend erledigt"
+E       - button "🎲 Spieleabend Alle Wer bringt mit Tom bringt die Spiele mit"
+E       - text: Irgendwann
+E       - button "Abwasch erledigt"
+E       - button "📌 Abwasch Tom Lea":
+E         - text: 📌 Abwasch
+E         - img "Tom": T
+E         - img "Lea": L
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Samstag, 26. Dezember" [level=2]
+E       - text: 0/3 Vormittag 10:30 2 Std.
+E       - button "Brunch erledigt"
+E       - button "🍽️ Brunch Lea Kosten 25 €":
+E         - text: 🍽️ Brunch
+E         - img "Lea": L
+E         - text: Kosten 25 €
+E       - text: Nachmittag 15:00 3 Std.
+E       - button "Besuch bei Tante Greta erledigt"
+E       - button "🎉 Besuch bei Tante Greta Lindenweg 4 Alle Wer bringt mit Ida bringt Stollen mit"
+E       - text: Abend
+E       - button "Reste-Essen erledigt"
+E       - button "🍽️ Reste-Essen"
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Sonntag, 27. Dezember" [level=2]
+E       - text: 0/3
+E       - 'button "Spätestens an diesem Tag: 📌 Leihstühle zurückbringen"'
+E       - text: Vormittag
+E       - button "Aufräumen erledigt"
+E       - button "📌 Aufräumen Alle 0/4"
+E       - text: Nachmittag 15:00 1 Std.
+E       - button "Lea zum Bahnhof bringen erledigt"
+E       - button "🎉 Lea zum Bahnhof bringen Hauptbahnhof Karl Lea":
+E         - text: 🎉 Lea zum Bahnhof bringen Hauptbahnhof
+E         - img "Karl": K
+E         - img "Lea": L
+E       - text: Irgendwann
+E       - button "Leergut wegbringen erledigt"
+E       - button "🛒 Leergut wegbringen Tom":
+E         - text: 🛒 Leergut wegbringen
+E         - img "Tom": T
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - button "Neuer Eintrag": +
+E       - status:
+E         - text: "Neue Version verfügbar: Lamm-Lampe"
+E         - button "Später"
+E         - button "Aktualisieren"
+
+tests/test_oberflaeche.py:4045: AssertionError
+______ test_aufklappzustand_gehoert_zum_erscheinen_des_hinweises[webkit] _______
+
+versionen = (<Page url='http://127.0.0.1:61326/e/XA4SFmWdeGc-i4OBhg5dQA'>, <function versionen.<locals>.ausliefern at 0x1095dcca0>)
+
+    async def test_aufklappzustand_gehoert_zum_erscheinen_des_hinweises(versionen):
+        # AC-12: GIVEN der Hinweis ist aufgeklappt / WHEN (a) ein Ereignis im leeren Schnellfeld ihn nur neu aufbaut, THEN
+        # bleibt er aufgeklappt; WHEN (c) ein Eintrag geöffnet und geschlossen oder das Schnellfeld angefangen und wieder
+        # geleert wird, THEN ist er dazwischen verborgen und danach zugeklappt wieder da; WHEN (b) „Später“ getippt wird,
+        # THEN ist er verborgen und erscheint nach dem Neuladen zugeklappt.
+        seite, ausliefern = versionen
+        h = hoechste_notiz()
+        notizen = probe_notizen(h, 1)
+        satz, punkte = notizen[h + 1]["de"]
+        hinweis = await version_wartet(seite, ausliefern, "Lamm-Lampe", notizen)
+        knopf, mehr = seite.locator("#neuMehrKnopf"), seite.locator("#neuMehr")
+        feld = seite.locator("#pager .quick").first
+    
+        async def aufklappen():
+            await expect(knopf).to_have_attribute("aria-expanded", "false")
+            await knopf.click()
+            await expect(knopf).to_have_attribute("aria-expanded", "true")
+            await expect(mehr.locator("li")).to_have_text(punkte)
+    
+        async def zugeklappt_da():
+            await expect(hinweis).to_be_visible(timeout=15000)
+            await expect(seite.locator("#neuSatz")).to_have_text(satz)
+            await expect(knopf).to_have_attribute("aria-expanded", "false")
+            await expect(knopf).to_have_text(N_MEHR)
+            await expect(mehr).to_be_hidden()
+    
+>       await aufklappen()
+
+tests/test_oberflaeche.py:4057: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    async def aufklappen():
+>       await expect(knopf).to_have_attribute("aria-expanded", "false")
+E       AssertionError: Locator expected to have attribute 'false'
+E       Actual value: None
+E       Error: element(s) not found 
+E       Call log:
+E         - Expect "to_have_attribute" locator("#neuMehrKnopf") with timeout 5000ms
+E         - waiting for locator("#neuMehrKnopf")
+E       
+E       Aria snapshot:
+E       - banner:
+E         - heading "Weihnachtstage" [level=1]
+E         - paragraph: Mi 23. bis So 27. Dezember · Paula plant
+E         - group "Ansicht":
+E           - button "Zeitraum":
+E             - img
+E           - button "Tag" [pressed]:
+E             - img
+E         - button "Filter"
+E         - button "Einstellungen":
+E           - img "Ida": I
+E       - button "mögl. bald Hier bist du zuständig": mögl. bald
+E       - button "Mi 23" [pressed]
+E       - button "Do 24 Hier bist du zuständig": Do 24
+E       - button "Fr 25 Hier bist du zuständig": Fr 25
+E       - button "Sa 26"
+E       - button "So 27"
+E       - heading "Möglichst bald" [level=2]
+E       - text: 3/6
+E       - paragraph: Ohne festen Tag. Auf Wunsch mit „spätestens bis“.
+E       - button "Baum besorgen erledigt" [pressed]
+E       - button "🎄 Baum besorgen"
+E       - button "Getränke bestellen erledigt" [pressed]
+E       - button "🛒 Getränke bestellen"
+E       - button "Gästezimmer herrichten erledigt" [pressed]
+E       - button "📌 Gästezimmer herrichten"
+E       - button "Geschenke einpacken erledigt"
+E       - button "spätestens 24.12. 📌 Geschenke einpacken Ida Lea 3/5":
+E         - text: spätestens 24.12. 📌 Geschenke einpacken
+E         - img "Ida": I
+E         - img "Lea": L
+E         - text: 3/5
+E       - button "Leihstühle zurückbringen erledigt"
+E       - button "spätestens 27.12. 📌 Leihstühle zurückbringen Gemeindehaus Tom":
+E         - text: spätestens 27.12. 📌 Leihstühle zurückbringen Gemeindehaus
+E         - img "Tom": T
+E       - button "Tischkarten basteln erledigt"
+E       - button "📌 Tischkarten basteln Lea":
+E         - text: 📌 Tischkarten basteln
+E         - img "Lea": L
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag
+E       - heading "Mittwoch, 23. Dezember" [level=2]
+E       - text: 3/3 Vormittag
+E       - button "Großeinkauf erledigt" [pressed]
+E       - button "🛒 Großeinkauf"
+E       - text: Nachmittag 16:00 2 Std.
+E       - button "Baum aufstellen und schmücken erledigt" [pressed]
+E       - button "🎉 Baum aufstellen und schmücken"
+E       - text: Abend
+E       - button "Plätzchen backen erledigt" [pressed]
+E       - button "🍽️ Plätzchen backen"
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Donnerstag, 24. Dezember" [level=2]
+E       - text: 1/6
+E       - 'button "Spätestens an diesem Tag: 📌 Geschenke einpacken"'
+E       - text: Früh
+E       - button "Frische Brötchen holen erledigt" [pressed]
+E       - button "🛒 Frische Brötchen holen"
+E       - text: Vormittag
+E       - button "Kartoffelsalat vorbereiten erledigt"
+E       - button "🍽️ Kartoffelsalat vorbereiten Nach Omas Rezept, ohne Mayonnaise. Ida 2/4":
+E         - text: 🍽️ Kartoffelsalat vorbereiten Nach Omas Rezept, ohne Mayonnaise.
+E         - img "Ida": I
+E         - text: 2/4
+E       - text: Nachmittag 14:00 1,5 Std.
+E       - button "Spaziergang am See erledigt"
+E       - button "🎉 Spaziergang am See Treffpunkt am Bootssteg Thermoskanne mit Punsch mitnehmen. Alle"
+E       - button "Tisch decken erledigt"
+E       - button "📌 Tisch decken Lea":
+E         - text: 📌 Tisch decken
+E         - img "Lea": L
+E       - text: 17:30 1 Std.
+E       - button "Bescherung erledigt"
+E       - button "🎁 Bescherung Wohnzimmer Alle"
+E       - text: Abend 19:00 1,5 Std.
+E       - button "Würstchen und Kartoffelsalat erledigt"
+E       - button "🍽️ Würstchen und Kartoffelsalat Karl":
+E         - text: 🍽️ Würstchen und Kartoffelsalat
+E         - img "Karl": K
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Freitag, 25. Dezember" [level=2]
+E       - text: 0/5 Vormittag
+E       - button "Rotkohl und Klöße erledigt"
+E       - button "🍽️ Rotkohl und Klöße Ida":
+E         - text: 🍽️ Rotkohl und Klöße
+E         - img "Ida": I
+E       - text: 10:00 4 Std.
+E       - button "Gans in den Ofen erledigt"
+E       - button "🍽️ Gans in den Ofen Karl 1/3":
+E         - text: 🍽️ Gans in den Ofen
+E         - img "Karl": K
+E         - text: 1/3
+E       - text: Nachmittag 14:00 2 Std.
+E       - button "Festessen erledigt"
+E       - button "🎉 Festessen Alle"
+E       - text: Abend
+E       - button "Spieleabend erledigt"
+E       - button "🎲 Spieleabend Alle Wer bringt mit Tom bringt die Spiele mit"
+E       - text: Irgendwann
+E       - button "Abwasch erledigt"
+E       - button "📌 Abwasch Tom Lea":
+E         - text: 📌 Abwasch
+E         - img "Tom": T
+E         - img "Lea": L
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Samstag, 26. Dezember" [level=2]
+E       - text: 0/3 Vormittag 10:30 2 Std.
+E       - button "Brunch erledigt"
+E       - button "🍽️ Brunch Lea Kosten 25 €":
+E         - text: 🍽️ Brunch
+E         - img "Lea": L
+E         - text: Kosten 25 €
+E       - text: Nachmittag 15:00 3 Std.
+E       - button "Besuch bei Tante Greta erledigt"
+E       - button "🎉 Besuch bei Tante Greta Lindenweg 4 Alle Wer bringt mit Ida bringt Stollen mit"
+E       - text: Abend
+E       - button "Reste-Essen erledigt"
+E       - button "🍽️ Reste-Essen"
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Sonntag, 27. Dezember" [level=2]
+E       - text: 0/3
+E       - 'button "Spätestens an diesem Tag: 📌 Leihstühle zurückbringen"'
+E       - text: Vormittag
+E       - button "Aufräumen erledigt"
+E       - button "📌 Aufräumen Alle 0/4"
+E       - text: Nachmittag 15:00 1 Std.
+E       - button "Lea zum Bahnhof bringen erledigt"
+E       - button "🎉 Lea zum Bahnhof bringen Hauptbahnhof Karl Lea":
+E         - text: 🎉 Lea zum Bahnhof bringen Hauptbahnhof
+E         - img "Karl": K
+E         - img "Lea": L
+E       - text: Irgendwann
+E       - button "Leergut wegbringen erledigt"
+E       - button "🛒 Leergut wegbringen Tom":
+E         - text: 🛒 Leergut wegbringen
+E         - img "Tom": T
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - button "Neuer Eintrag": +
+E       - status:
+E         - text: "Neue Version verfügbar: Lamm-Lampe"
+E         - button "Später"
+E         - button "Aktualisieren"
+
+tests/test_oberflaeche.py:4045: AssertionError
+______ test_einstellungen_zeigen_den_satz_der_wartenden_version[chromium] ______
+
+versionen = (<Page url='http://127.0.0.1:61335/e/d2DGVxoAgHQKGsUup2urDg'>, <function versionen.<locals>.ausliefern at 0x109b58ca0>)
+
+    async def test_einstellungen_zeigen_den_satz_der_wartenden_version(versionen):
+        # AC-13: GIVEN eine Version wartet / WHEN Ida die Einstellungen öffnet / THEN steht unter der Statuszeile in
+        # `#versionSatz` derselbe Satz wie im Hinweis, ohne „Mehr erfahren“ und ohne Aufklappen: ohne neue Notiz der
+        # Standardsatz, bei einer Notiz ihr Satz, bei dreien „3 Aktualisierungen auf einmal:“ mit den drei Sätzen; in Ruhe
+        # und bei „Aktuell“ ist die Zeile leer und nicht sichtbar. „Später“ auf dem Plan ändert daran nichts.
+        seite, ausliefern = versionen
+        h = hoechste_notiz()
+        status, knopf = await versionsblock(seite)
+        satz, block = seite.locator("#versionSatz"), seite.locator("#versionBlock")
+        leer = "(document.querySelector('#versionSatz')?.textContent ?? '').trim() === ''"
+    
+        async def wartet(wort, text):
+            await expect(status).to_have_text(V_DA + wort, timeout=15000)
+            await expect(knopf).to_have_text(V_LADEN)
+            await expect(satz).to_be_visible()
+            await expect(satz).to_contain_text(text)
+            assert "hint" in (await satz.get_attribute("class")).split()
+            assert await seite.evaluate("!!(document.querySelector('#versionStatus').compareDocumentPosition(document.querySelector('#versionSatz')) & 4)"
+                                        " && document.querySelector('#versionBlock').contains(document.querySelector('#versionSatz'))")
+            # Die Einstellungen klappen nichts auf.
+            await expect(block.locator("button")).to_have_count(1)
+            await expect(block.locator("[aria-expanded]")).to_have_count(0)
+            sichtbar = await block.inner_text()
+            assert N_MEHR not in sichtbar and "weitere" not in sichtbar, sichtbar
+            return sichtbar
+    
+        # Ruhe und „Aktuell“: leer und nicht sichtbar.
+        await expect(knopf).to_have_text(V_PRUEFEN)
+        await expect(satz).to_be_hidden()
+        assert await seite.evaluate(leer)
+        await knopf.click()
+        await expect(status).to_have_text(V_AKTUELL, timeout=15000)
+        await expect(satz).to_be_hidden()
+        assert await seite.evaluate(leer)
+        # Ohne neue Notiz: der Standardsatz.
+        ausliefern("Lamm-Lampe")
+        await knopf.click()
+>       await wartet("Lamm-Lampe", N_STANDARD)
+
+tests/test_oberflaeche.py:4124: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+wort = 'Lamm-Lampe', text = 'Kleine Fehlerbehebungen und Verbesserungen.'
+
+    async def wartet(wort, text):
+        await expect(status).to_have_text(V_DA + wort, timeout=15000)
+        await expect(knopf).to_have_text(V_LADEN)
+>       await expect(satz).to_be_visible()
+E       AssertionError: Locator expected to be visible
+E       Actual value: None
+E       Error: element(s) not found 
+E       Call log:
+E         - Expect "to_be_visible" locator("#versionSatz") with timeout 5000ms
+E         - waiting for locator("#versionSatz")
+E       
+E       Aria snapshot:
+E       - banner:
+E         - heading "Weihnachtstage" [level=1]
+E         - paragraph: Mi 23. bis So 27. Dezember · Paula plant
+E         - group "Ansicht":
+E           - button "Zeitraum":
+E             - img
+E           - button "Tag" [pressed]:
+E             - img
+E         - button "Filter"
+E         - button "Einstellungen":
+E           - img "Ida": I
+E       - button "mögl. bald Hier bist du zuständig": mögl. bald
+E       - button "Mi 23" [pressed]
+E       - button "Do 24 Hier bist du zuständig": Do 24
+E       - button "Fr 25 Hier bist du zuständig": Fr 25
+E       - button "Sa 26"
+E       - button "So 27"
+E       - heading "Möglichst bald" [level=2]
+E       - text: 3/6
+E       - paragraph: Ohne festen Tag. Auf Wunsch mit „spätestens bis“.
+E       - button "Baum besorgen erledigt" [pressed]
+E       - button "🎄 Baum besorgen"
+E       - button "Getränke bestellen erledigt" [pressed]
+E       - button "🛒 Getränke bestellen"
+E       - button "Gästezimmer herrichten erledigt" [pressed]
+E       - button "📌 Gästezimmer herrichten"
+E       - button "Geschenke einpacken erledigt"
+E       - button "spätestens 24.12. 📌 Geschenke einpacken Ida Lea 3/5":
+E         - text: spätestens 24.12. 📌 Geschenke einpacken
+E         - img "Ida": I
+E         - img "Lea": L
+E         - text: 3/5
+E       - button "Leihstühle zurückbringen erledigt"
+E       - button "spätestens 27.12. 📌 Leihstühle zurückbringen Gemeindehaus Tom":
+E         - text: spätestens 27.12. 📌 Leihstühle zurückbringen Gemeindehaus
+E         - img "Tom": T
+E       - button "Tischkarten basteln erledigt"
+E       - button "📌 Tischkarten basteln Lea":
+E         - text: 📌 Tischkarten basteln
+E         - img "Lea": L
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag
+E       - heading "Mittwoch, 23. Dezember" [level=2]
+E       - text: 3/3 Vormittag
+E       - button "Großeinkauf erledigt" [pressed]
+E       - button "🛒 Großeinkauf"
+E       - text: Nachmittag 16:00 2 Std.
+E       - button "Baum aufstellen und schmücken erledigt" [pressed]
+E       - button "🎉 Baum aufstellen und schmücken"
+E       - text: Abend
+E       - button "Plätzchen backen erledigt" [pressed]
+E       - button "🍽️ Plätzchen backen"
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Donnerstag, 24. Dezember" [level=2]
+E       - text: 1/6
+E       - 'button "Spätestens an diesem Tag: 📌 Geschenke einpacken"'
+E       - text: Früh
+E       - button "Frische Brötchen holen erledigt" [pressed]
+E       - button "🛒 Frische Brötchen holen"
+E       - text: Vormittag
+E       - button "Kartoffelsalat vorbereiten erledigt"
+E       - button "🍽️ Kartoffelsalat vorbereiten Nach Omas Rezept, ohne Mayonnaise. Ida 2/4":
+E         - text: 🍽️ Kartoffelsalat vorbereiten Nach Omas Rezept, ohne Mayonnaise.
+E         - img "Ida": I
+E         - text: 2/4
+E       - text: Nachmittag 14:00 1,5 Std.
+E       - button "Spaziergang am See erledigt"
+E       - button "🎉 Spaziergang am See Treffpunkt am Bootssteg Thermoskanne mit Punsch mitnehmen. Alle"
+E       - button "Tisch decken erledigt"
+E       - button "📌 Tisch decken Lea":
+E         - text: 📌 Tisch decken
+E         - img "Lea": L
+E       - text: 17:30 1 Std.
+E       - button "Bescherung erledigt"
+E       - button "🎁 Bescherung Wohnzimmer Alle"
+E       - text: Abend 19:00 1,5 Std.
+E       - button "Würstchen und Kartoffelsalat erledigt"
+E       - button "🍽️ Würstchen und Kartoffelsalat Karl":
+E         - text: 🍽️ Würstchen und Kartoffelsalat
+E         - img "Karl": K
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Freitag, 25. Dezember" [level=2]
+E       - text: 0/5 Vormittag
+E       - button "Rotkohl und Klöße erledigt"
+E       - button "🍽️ Rotkohl und Klöße Ida":
+E         - text: 🍽️ Rotkohl und Klöße
+E         - img "Ida": I
+E       - text: 10:00 4 Std.
+E       - button "Gans in den Ofen erledigt"
+E       - button "🍽️ Gans in den Ofen Karl 1/3":
+E         - text: 🍽️ Gans in den Ofen
+E         - img "Karl": K
+E         - text: 1/3
+E       - text: Nachmittag 14:00 2 Std.
+E       - button "Festessen erledigt"
+E       - button "🎉 Festessen Alle"
+E       - text: Abend
+E       - button "Spieleabend erledigt"
+E       - button "🎲 Spieleabend Alle Wer bringt mit Tom bringt die Spiele mit"
+E       - text: Irgendwann
+E       - button "Abwasch erledigt"
+E       - button "📌 Abwasch Tom Lea":
+E         - text: 📌 Abwasch
+E         - img "Tom": T
+E         - img "Lea": L
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Samstag, 26. Dezember" [level=2]
+E       - text: 0/3 Vormittag 10:30 2 Std.
+E       - button "Brunch erledigt"
+E       - button "🍽️ Brunch Lea Kosten 25 €":
+E         - text: 🍽️ Brunch
+E         - img "Lea": L
+E         - text: Kosten 25 €
+E       - text: Nachmittag 15:00 3 Std.
+E       - button "Besuch bei Tante Greta erledigt"
+E       - button "🎉 Besuch bei Tante Greta Lindenweg 4 Alle Wer bringt mit Ida bringt Stollen mit"
+E       - text: Abend
+E       - button "Reste-Essen erledigt"
+E       - button "🍽️ Reste-Essen"
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Sonntag, 27. Dezember" [level=2]
+E       - text: 0/3
+E       - 'button "Spätestens an diesem Tag: 📌 Leihstühle zurückbringen"'
+E       - text: Vormittag
+E       - button "Aufräumen erledigt"
+E       - button "📌 Aufräumen Alle 0/4"
+E       - text: Nachmittag 15:00 1 Std.
+E       - button "Lea zum Bahnhof bringen erledigt"
+E       - button "🎉 Lea zum Bahnhof bringen Hauptbahnhof Karl Lea":
+E         - text: 🎉 Lea zum Bahnhof bringen Hauptbahnhof
+E         - img "Karl": K
+E         - img "Lea": L
+E       - text: Irgendwann
+E       - button "Leergut wegbringen erledigt"
+E       - button "🛒 Leergut wegbringen Tom":
+E         - text: 🛒 Leergut wegbringen
+E         - img "Tom": T
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - button "Neuer Eintrag": +
+E       - dialog:
+E         - heading "Einstellungen" [level=2]
+E         - button "Schließen": ×
+E         - button "Ida Namen wechseln"
+E         - button "Kalender abonnieren Das Event in der eigenen Kalender-App sehen"
+E         - button "Mit Claude verbinden Den Planer im Gespräch bedienen"
+E         - button "Erinnerungen Hinweise auf dem Handy"
+E         - button "Sprache Deutsch"
+E         - text: Dieses Event
+E         - button "Titel und Zeitraum Weihnachtstage · Mi 23. bis So 27. Dezember"
+E         - button "Personen Ida, Karl, Tom, Lea"
+E         - button "Arten Programm, Essen, Einkauf, Aufgabe"
+E         - button "Zusatzfelder Kosten, Wer bringt mit"
+E         - button "Event löschen Das kann nur der Admin"
+E         - text: Meine Events
+E         - button "Event wechseln Weihnachtstage"
+E         - button "Neues Event Ein eigenes Event anlegen"
+E         - button "App installieren Paula plant auf den Startbildschirm legen"
+E         - paragraph: Version Rose-Sonne · 6.12.2026
+E         - status: "Neue Version verfügbar: Lamm-Lampe"
+E         - button "Aktualisieren"
+
+tests/test_oberflaeche.py:4101: AssertionError
+_______ test_einstellungen_zeigen_den_satz_der_wartenden_version[webkit] _______
+
+versionen = (<Page url='http://127.0.0.1:61352/e/VjbvTRuzzpKFdm_RZwIwDA'>, <function versionen.<locals>.ausliefern at 0x10898a560>)
+
+    async def test_einstellungen_zeigen_den_satz_der_wartenden_version(versionen):
+        # AC-13: GIVEN eine Version wartet / WHEN Ida die Einstellungen öffnet / THEN steht unter der Statuszeile in
+        # `#versionSatz` derselbe Satz wie im Hinweis, ohne „Mehr erfahren“ und ohne Aufklappen: ohne neue Notiz der
+        # Standardsatz, bei einer Notiz ihr Satz, bei dreien „3 Aktualisierungen auf einmal:“ mit den drei Sätzen; in Ruhe
+        # und bei „Aktuell“ ist die Zeile leer und nicht sichtbar. „Später“ auf dem Plan ändert daran nichts.
+        seite, ausliefern = versionen
+        h = hoechste_notiz()
+        status, knopf = await versionsblock(seite)
+        satz, block = seite.locator("#versionSatz"), seite.locator("#versionBlock")
+        leer = "(document.querySelector('#versionSatz')?.textContent ?? '').trim() === ''"
+    
+        async def wartet(wort, text):
+            await expect(status).to_have_text(V_DA + wort, timeout=15000)
+            await expect(knopf).to_have_text(V_LADEN)
+            await expect(satz).to_be_visible()
+            await expect(satz).to_contain_text(text)
+            assert "hint" in (await satz.get_attribute("class")).split()
+            assert await seite.evaluate("!!(document.querySelector('#versionStatus').compareDocumentPosition(document.querySelector('#versionSatz')) & 4)"
+                                        " && document.querySelector('#versionBlock').contains(document.querySelector('#versionSatz'))")
+            # Die Einstellungen klappen nichts auf.
+            await expect(block.locator("button")).to_have_count(1)
+            await expect(block.locator("[aria-expanded]")).to_have_count(0)
+            sichtbar = await block.inner_text()
+            assert N_MEHR not in sichtbar and "weitere" not in sichtbar, sichtbar
+            return sichtbar
+    
+        # Ruhe und „Aktuell“: leer und nicht sichtbar.
+        await expect(knopf).to_have_text(V_PRUEFEN)
+        await expect(satz).to_be_hidden()
+        assert await seite.evaluate(leer)
+        await knopf.click()
+        await expect(status).to_have_text(V_AKTUELL, timeout=15000)
+        await expect(satz).to_be_hidden()
+        assert await seite.evaluate(leer)
+        # Ohne neue Notiz: der Standardsatz.
+        ausliefern("Lamm-Lampe")
+        await knopf.click()
+>       await wartet("Lamm-Lampe", N_STANDARD)
+
+tests/test_oberflaeche.py:4124: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+wort = 'Lamm-Lampe', text = 'Kleine Fehlerbehebungen und Verbesserungen.'
+
+    async def wartet(wort, text):
+        await expect(status).to_have_text(V_DA + wort, timeout=15000)
+        await expect(knopf).to_have_text(V_LADEN)
+>       await expect(satz).to_be_visible()
+E       AssertionError: Locator expected to be visible
+E       Actual value: None
+E       Error: element(s) not found 
+E       Call log:
+E         - Expect "to_be_visible" locator("#versionSatz") with timeout 5000ms
+E         - waiting for locator("#versionSatz")
+E       
+E       Aria snapshot:
+E       - banner:
+E         - heading "Weihnachtstage" [level=1]
+E         - paragraph: Mi 23. bis So 27. Dezember · Paula plant
+E         - group "Ansicht":
+E           - button "Zeitraum":
+E             - img
+E           - button "Tag" [pressed]:
+E             - img
+E         - button "Filter"
+E         - button "Einstellungen":
+E           - img "Ida": I
+E       - button "mögl. bald Hier bist du zuständig": mögl. bald
+E       - button "Mi 23" [pressed]
+E       - button "Do 24 Hier bist du zuständig": Do 24
+E       - button "Fr 25 Hier bist du zuständig": Fr 25
+E       - button "Sa 26"
+E       - button "So 27"
+E       - heading "Möglichst bald" [level=2]
+E       - text: 3/6
+E       - paragraph: Ohne festen Tag. Auf Wunsch mit „spätestens bis“.
+E       - button "Baum besorgen erledigt" [pressed]
+E       - button "🎄 Baum besorgen"
+E       - button "Getränke bestellen erledigt" [pressed]
+E       - button "🛒 Getränke bestellen"
+E       - button "Gästezimmer herrichten erledigt" [pressed]
+E       - button "📌 Gästezimmer herrichten"
+E       - button "Geschenke einpacken erledigt"
+E       - button "spätestens 24.12. 📌 Geschenke einpacken Ida Lea 3/5":
+E         - text: spätestens 24.12. 📌 Geschenke einpacken
+E         - img "Ida": I
+E         - img "Lea": L
+E         - text: 3/5
+E       - button "Leihstühle zurückbringen erledigt"
+E       - button "spätestens 27.12. 📌 Leihstühle zurückbringen Gemeindehaus Tom":
+E         - text: spätestens 27.12. 📌 Leihstühle zurückbringen Gemeindehaus
+E         - img "Tom": T
+E       - button "Tischkarten basteln erledigt"
+E       - button "📌 Tischkarten basteln Lea":
+E         - text: 📌 Tischkarten basteln
+E         - img "Lea": L
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag
+E       - heading "Mittwoch, 23. Dezember" [level=2]
+E       - text: 3/3 Vormittag
+E       - button "Großeinkauf erledigt" [pressed]
+E       - button "🛒 Großeinkauf"
+E       - text: Nachmittag 16:00 2 Std.
+E       - button "Baum aufstellen und schmücken erledigt" [pressed]
+E       - button "🎉 Baum aufstellen und schmücken"
+E       - text: Abend
+E       - button "Plätzchen backen erledigt" [pressed]
+E       - button "🍽️ Plätzchen backen"
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Donnerstag, 24. Dezember" [level=2]
+E       - text: 1/6
+E       - 'button "Spätestens an diesem Tag: 📌 Geschenke einpacken"'
+E       - text: Früh
+E       - button "Frische Brötchen holen erledigt" [pressed]
+E       - button "🛒 Frische Brötchen holen"
+E       - text: Vormittag
+E       - button "Kartoffelsalat vorbereiten erledigt"
+E       - button "🍽️ Kartoffelsalat vorbereiten Nach Omas Rezept, ohne Mayonnaise. Ida 2/4":
+E         - text: 🍽️ Kartoffelsalat vorbereiten Nach Omas Rezept, ohne Mayonnaise.
+E         - img "Ida": I
+E         - text: 2/4
+E       - text: Nachmittag 14:00 1,5 Std.
+E       - button "Spaziergang am See erledigt"
+E       - button "🎉 Spaziergang am See Treffpunkt am Bootssteg Thermoskanne mit Punsch mitnehmen. Alle"
+E       - button "Tisch decken erledigt"
+E       - button "📌 Tisch decken Lea":
+E         - text: 📌 Tisch decken
+E         - img "Lea": L
+E       - text: 17:30 1 Std.
+E       - button "Bescherung erledigt"
+E       - button "🎁 Bescherung Wohnzimmer Alle"
+E       - text: Abend 19:00 1,5 Std.
+E       - button "Würstchen und Kartoffelsalat erledigt"
+E       - button "🍽️ Würstchen und Kartoffelsalat Karl":
+E         - text: 🍽️ Würstchen und Kartoffelsalat
+E         - img "Karl": K
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Freitag, 25. Dezember" [level=2]
+E       - text: 0/5 Vormittag
+E       - button "Rotkohl und Klöße erledigt"
+E       - button "🍽️ Rotkohl und Klöße Ida":
+E         - text: 🍽️ Rotkohl und Klöße
+E         - img "Ida": I
+E       - text: 10:00 4 Std.
+E       - button "Gans in den Ofen erledigt"
+E       - button "🍽️ Gans in den Ofen Karl 1/3":
+E         - text: 🍽️ Gans in den Ofen
+E         - img "Karl": K
+E         - text: 1/3
+E       - text: Nachmittag 14:00 2 Std.
+E       - button "Festessen erledigt"
+E       - button "🎉 Festessen Alle"
+E       - text: Abend
+E       - button "Spieleabend erledigt"
+E       - button "🎲 Spieleabend Alle Wer bringt mit Tom bringt die Spiele mit"
+E       - text: Irgendwann
+E       - button "Abwasch erledigt"
+E       - button "📌 Abwasch Tom Lea":
+E         - text: 📌 Abwasch
+E         - img "Tom": T
+E         - img "Lea": L
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Samstag, 26. Dezember" [level=2]
+E       - text: 0/3 Vormittag 10:30 2 Std.
+E       - button "Brunch erledigt"
+E       - button "🍽️ Brunch Lea Kosten 25 €":
+E         - text: 🍽️ Brunch
+E         - img "Lea": L
+E         - text: Kosten 25 €
+E       - text: Nachmittag 15:00 3 Std.
+E       - button "Besuch bei Tante Greta erledigt"
+E       - button "🎉 Besuch bei Tante Greta Lindenweg 4 Alle Wer bringt mit Ida bringt Stollen mit"
+E       - text: Abend
+E       - button "Reste-Essen erledigt"
+E       - button "🍽️ Reste-Essen"
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Sonntag, 27. Dezember" [level=2]
+E       - text: 0/3
+E       - 'button "Spätestens an diesem Tag: 📌 Leihstühle zurückbringen"'
+E       - text: Vormittag
+E       - button "Aufräumen erledigt"
+E       - button "📌 Aufräumen Alle 0/4"
+E       - text: Nachmittag 15:00 1 Std.
+E       - button "Lea zum Bahnhof bringen erledigt"
+E       - button "🎉 Lea zum Bahnhof bringen Hauptbahnhof Karl Lea":
+E         - text: 🎉 Lea zum Bahnhof bringen Hauptbahnhof
+E         - img "Karl": K
+E         - img "Lea": L
+E       - text: Irgendwann
+E       - button "Leergut wegbringen erledigt"
+E       - button "🛒 Leergut wegbringen Tom":
+E         - text: 🛒 Leergut wegbringen
+E         - img "Tom": T
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - button "Neuer Eintrag": +
+E       - dialog:
+E         - heading "Einstellungen" [level=2]
+E         - button "Schließen": ×
+E         - button "Ida Namen wechseln"
+E         - button "Kalender abonnieren Das Event in der eigenen Kalender-App sehen"
+E         - button "Mit Claude verbinden Den Planer im Gespräch bedienen"
+E         - button "Erinnerungen Hinweise auf dem Handy"
+E         - button "Sprache Deutsch"
+E         - text: Dieses Event
+E         - button "Titel und Zeitraum Weihnachtstage · Mi 23. bis So 27. Dezember"
+E         - button "Personen Ida, Karl, Tom, Lea"
+E         - button "Arten Programm, Essen, Einkauf, Aufgabe"
+E         - button "Zusatzfelder Kosten, Wer bringt mit"
+E         - button "Event löschen Das kann nur der Admin"
+E         - text: Meine Events
+E         - button "Event wechseln Weihnachtstage"
+E         - button "Neues Event Ein eigenes Event anlegen"
+E         - button "App installieren Paula plant auf den Startbildschirm legen"
+E         - paragraph: Version Rose-Sonne · 6.12.2026
+E         - status: "Neue Version verfügbar: Lamm-Lampe"
+E         - button "Aktualisieren"
+
+tests/test_oberflaeche.py:4101: AssertionError
+____________ test_hinweis_zeigt_die_notizen_auf_englisch[chromium] _____________
+
+versionen = (<Page url='http://127.0.0.1:61365/e/QwvTzsKNqrS_CYBPSyM6rw'>, <function versionen.<locals>.ausliefern at 0x10b3cd4e0>)
+planer = <paula.speicher.Planer object at 0x10a75c0a0>
+
+    @NUR_CHROMIUM
+    async def test_hinweis_zeigt_die_notizen_auf_englisch(versionen, planer):
+        # AC-14: GIVEN Idas Sprache ist Englisch / WHEN der Hinweis erscheint / THEN ohne neue Notiz „Small fixes and
+        # improvements.“; bei drei Notizen „3 updates at once:“, die englischen Sätze neueste zuerst, „More info“ und
+        # aufgeklappt „Less“; bei fünf „and 1 more, under “More info””. Die Notizen stammen aus dem englischen Katalog
+        # der wartenden Version.
+        seite, ausliefern = versionen
+        h = hoechste_notiz()
+        nr = planer.event_zu_schluessel(seite.url.rstrip("/").rsplit("/", 1)[1])
+        ida = next(p["id"] for p in planer.personen(nr) if p["name"] == "Ida")
+        planer.person_aendern(nr, ida, {"sprache": "en"})
+        await seite.reload()
+        await expect(seite.locator("#titel")).to_have_text("Weihnachtstage")
+        await helfer_bereit(seite)
+        await expect(seite.locator("html")).to_have_attribute("lang", "en")
+        knopf, da = seite.locator("#neuMehrKnopf"), "New version available: "
+        # Ohne neue Notiz.
+        await version_wartet(seite, ausliefern, "Lamm-Lampe", da=da)
+>       await expect(seite.locator("#neuTitel")).to_have_text(da + "Lamm-Lampe")
+E       AssertionError: Locator expected to have text 'New version available: Lamm-Lampe'
+E       Actual value: None
+E       Error: element(s) not found 
+E       Call log:
+E         - Expect "to_have_text" locator("#neuTitel") with timeout 5000ms
+E         - waiting for locator("#neuTitel")
+E       
+E       Aria snapshot:
+E       - banner:
+E         - heading "Weihnachtstage" [level=1]
+E         - paragraph: Wed 23 to Sun 27 December · Paula plant
+E         - group "View":
+E           - button "Overview":
+E             - img
+E           - button "Day" [pressed]:
+E             - img
+E         - button "Filter"
+E         - button "Settings":
+E           - img "Ida": I
+E       - button "soon ASAP You have something to do on this day": soon ASAP
+E       - button "Wed 23" [pressed]
+E       - button "Thu 24 You have something to do on this day": Thu 24
+E       - button "Fri 25 You have something to do on this day": Fri 25
+E       - button "Sat 26"
+E       - button "Sun 27"
+E       - heading "As soon as possible" [level=2]
+E       - text: 3/6
+E       - paragraph: No fixed day. Add a “due by” date if you like.
+E       - button "Baum besorgen done" [pressed]
+E       - button "🎄 Baum besorgen"
+E       - button "Getränke bestellen done" [pressed]
+E       - button "🛒 Getränke bestellen"
+E       - button "Gästezimmer herrichten done" [pressed]
+E       - button "📌 Gästezimmer herrichten"
+E       - button "Geschenke einpacken done"
+E       - button "due by 24/12 📌 Geschenke einpacken Ida Lea 3/5":
+E         - text: due by 24/12 📌 Geschenke einpacken
+E         - img "Ida": I
+E         - img "Lea": L
+E         - text: 3/5
+E       - button "Leihstühle zurückbringen done"
+E       - button "due by 27/12 📌 Leihstühle zurückbringen Gemeindehaus Tom":
+E         - text: due by 27/12 📌 Leihstühle zurückbringen Gemeindehaus
+E         - img "Tom": T
+E       - button "Tischkarten basteln done"
+E       - button "📌 Tischkarten basteln Lea":
+E         - text: 📌 Tischkarten basteln
+E         - img "Lea": L
+E       - textbox "New entry":
+E         - /placeholder: + Add entry
+E       - heading "Wednesday, 23 December" [level=2]
+E       - text: 3/3 Morning
+E       - button "Großeinkauf done" [pressed]
+E       - button "🛒 Großeinkauf"
+E       - text: Afternoon 16:00 2 h
+E       - button "Baum aufstellen und schmücken done" [pressed]
+E       - button "🎉 Baum aufstellen und schmücken"
+E       - text: Evening
+E       - button "Plätzchen backen done" [pressed]
+E       - button "🍽️ Plätzchen backen"
+E       - textbox "New entry":
+E         - /placeholder: + Add entry, e.g. “15:00 coffee”
+E       - heading "Thursday, 24 December" [level=2]
+E       - text: 1/6
+E       - 'button "Due on this day: 📌 Geschenke einpacken"'
+E       - text: Early
+E       - button "Frische Brötchen holen done" [pressed]
+E       - button "🛒 Frische Brötchen holen"
+E       - text: Morning
+E       - button "Kartoffelsalat vorbereiten done"
+E       - button "🍽️ Kartoffelsalat vorbereiten Nach Omas Rezept, ohne Mayonnaise. Ida 2/4":
+E         - text: 🍽️ Kartoffelsalat vorbereiten Nach Omas Rezept, ohne Mayonnaise.
+E         - img "Ida": I
+E         - text: 2/4
+E       - text: Afternoon 14:00 1.5 h
+E       - button "Spaziergang am See done"
+E       - button "🎉 Spaziergang am See Treffpunkt am Bootssteg Thermoskanne mit Punsch mitnehmen. Everyone"
+E       - button "Tisch decken done"
+E       - button "📌 Tisch decken Lea":
+E         - text: 📌 Tisch decken
+E         - img "Lea": L
+E       - text: 17:30 1 h
+E       - button "Bescherung done"
+E       - button "🎁 Bescherung Wohnzimmer Everyone"
+E       - text: Evening 19:00 1.5 h
+E       - button "Würstchen und Kartoffelsalat done"
+E       - button "🍽️ Würstchen und Kartoffelsalat Karl":
+E         - text: 🍽️ Würstchen und Kartoffelsalat
+E         - img "Karl": K
+E       - textbox "New entry":
+E         - /placeholder: + Add entry, e.g. “15:00 coffee”
+E       - heading "Friday, 25 December" [level=2]
+E       - text: 0/5 Morning
+E       - button "Rotkohl und Klöße done"
+E       - button "🍽️ Rotkohl und Klöße Ida":
+E         - text: 🍽️ Rotkohl und Klöße
+E         - img "Ida": I
+E       - text: 10:00 4 h
+E       - button "Gans in den Ofen done"
+E       - button "🍽️ Gans in den Ofen Karl 1/3":
+E         - text: 🍽️ Gans in den Ofen
+E         - img "Karl": K
+E         - text: 1/3
+E       - text: Afternoon 14:00 2 h
+E       - button "Festessen done"
+E       - button "🎉 Festessen Everyone"
+E       - text: Evening
+E       - button "Spieleabend done"
+E       - button "🎲 Spieleabend Everyone Wer bringt mit Tom bringt die Spiele mit"
+E       - text: Any time
+E       - button "Abwasch done"
+E       - button "📌 Abwasch Tom Lea":
+E         - text: 📌 Abwasch
+E         - img "Tom": T
+E         - img "Lea": L
+E       - textbox "New entry":
+E         - /placeholder: + Add entry, e.g. “15:00 coffee”
+E       - heading "Saturday, 26 December" [level=2]
+E       - text: 0/3 Morning 10:30 2 h
+E       - button "Brunch done"
+E       - button "🍽️ Brunch Lea Kosten 25 €":
+E         - text: 🍽️ Brunch
+E         - img "Lea": L
+E         - text: Kosten 25 €
+E       - text: Afternoon 15:00 3 h
+E       - button "Besuch bei Tante Greta done"
+E       - button "🎉 Besuch bei Tante Greta Lindenweg 4 Everyone Wer bringt mit Ida bringt Stollen mit"
+E       - text: Evening
+E       - button "Reste-Essen done"
+E       - button "🍽️ Reste-Essen"
+E       - textbox "New entry":
+E         - /placeholder: + Add entry, e.g. “15:00 coffee”
+E       - heading "Sunday, 27 December" [level=2]
+E       - text: 0/3
+E       - 'button "Due on this day: 📌 Leihstühle zurückbringen"'
+E       - text: Morning
+E       - button "Aufräumen done"
+E       - button "📌 Aufräumen Everyone 0/4"
+E       - text: Afternoon 15:00 1 h
+E       - button "Lea zum Bahnhof bringen done"
+E       - button "🎉 Lea zum Bahnhof bringen Hauptbahnhof Karl Lea":
+E         - text: 🎉 Lea zum Bahnhof bringen Hauptbahnhof
+E         - img "Karl": K
+E         - img "Lea": L
+E       - text: Any time
+E       - button "Leergut wegbringen done"
+E       - button "🛒 Leergut wegbringen Tom":
+E         - text: 🛒 Leergut wegbringen
+E         - img "Tom": T
+E       - textbox "New entry":
+E         - /placeholder: + Add entry, e.g. “15:00 coffee”
+E       - button "New entry": +
+E       - status:
+E         - text: "New version available: Lamm-Lampe"
+E         - button "Later"
+E         - button "Update"
+
+tests/test_oberflaeche.py:4172: AssertionError
+______ test_aenderungsnotizen_zugaenglich_hell_und_dunkel[False-chromium] ______
+
+versionen = (<Page url='http://127.0.0.1:61369/e/YcuK7loqMt4_2W8LI1uPjQ'>, <function versionen.<locals>.ausliefern at 0x10b36ac40>)
+dunkel = False
+
+    @NUR_CHROMIUM
+    @pytest.mark.parametrize("dunkel", [False, True])
+    async def test_aenderungsnotizen_zugaenglich_hell_und_dunkel(versionen, dunkel):
+        # AC-15: GIVEN der Hinweis zugeklappt (eine Notiz), aufgeklappt (mehrere Notizen) und die Einstellungen mit
+        # `#versionSatz`, hell und dunkel, auf Handybreite / WHEN geprüft / THEN trägt der Knopf aria-expanded und
+        # aria-controls auf `#neuMehr`; die Knöpfe sind mindestens 44 px hoch; axe meldet keinen Verstoß gegen
+        # color-contrast und, aufgeklappt, keinen gegen scrollable-region-focusable; die Seite rollt nicht seitlich; im
+        # HTML von `#neu` und `#dlg` steht kein style="…".
+        seite, ausliefern = versionen
+        await seite.emulate_media(color_scheme="dark" if dunkel else "light")
+        h = hoechste_notiz()
+        knopf = seite.locator("#neuMehrKnopf")
+    
+        async def pruefen(zustand, auf):
+            await expect(knopf).to_have_attribute("aria-expanded", auf)
+            await expect(knopf).to_have_attribute("aria-controls", "neuMehr")
+            assert await seite.evaluate("!!document.getElementById('neuMehr') && document.querySelector('#neu').contains(document.getElementById('neuMehr'))"), zustand
+            for wer in ("#neuMehrKnopf", "#neuSpaeter", "#neuLaden"):
+                assert (await seite.locator(wer).bounding_box())["height"] >= 44, (zustand, wer)
+            assert await axe(seite, "color-contrast") == [], zustand
+            await kein_seitliches_rollen(seite)
+            assert "style=" not in await seite.evaluate("document.querySelector('#neu').outerHTML"), zustand
+    
+        # Zugeklappt, eine Notiz.
+        eine = probe_notizen(h, 1)
+        await version_wartet(seite, ausliefern, "Lamm-Lampe", eine)
+>       await expect(seite.locator("#neuSatz")).to_have_text(eine[h + 1]["de"][0])
+E       AssertionError: Locator expected to have text 'Der Kalender zeigt jetzt die Feiertage.'
+E       Actual value: None
+E       Error: element(s) not found 
+E       Call log:
+E         - Expect "to_have_text" locator("#neuSatz") with timeout 5000ms
+E         - waiting for locator("#neuSatz")
+E       
+E       Aria snapshot:
+E       - banner:
+E         - heading "Weihnachtstage" [level=1]
+E         - paragraph: Mi 23. bis So 27. Dezember · Paula plant
+E         - group "Ansicht":
+E           - button "Zeitraum":
+E             - img
+E           - button "Tag" [pressed]:
+E             - img
+E         - button "Filter"
+E         - button "Einstellungen":
+E           - img "Ida": I
+E       - button "mögl. bald Hier bist du zuständig": mögl. bald
+E       - button "Mi 23" [pressed]
+E       - button "Do 24 Hier bist du zuständig": Do 24
+E       - button "Fr 25 Hier bist du zuständig": Fr 25
+E       - button "Sa 26"
+E       - button "So 27"
+E       - heading "Möglichst bald" [level=2]
+E       - text: 3/6
+E       - paragraph: Ohne festen Tag. Auf Wunsch mit „spätestens bis“.
+E       - button "Baum besorgen erledigt" [pressed]
+E       - button "🎄 Baum besorgen"
+E       - button "Getränke bestellen erledigt" [pressed]
+E       - button "🛒 Getränke bestellen"
+E       - button "Gästezimmer herrichten erledigt" [pressed]
+E       - button "📌 Gästezimmer herrichten"
+E       - button "Geschenke einpacken erledigt"
+E       - button "spätestens 24.12. 📌 Geschenke einpacken Ida Lea 3/5":
+E         - text: spätestens 24.12. 📌 Geschenke einpacken
+E         - img "Ida": I
+E         - img "Lea": L
+E         - text: 3/5
+E       - button "Leihstühle zurückbringen erledigt"
+E       - button "spätestens 27.12. 📌 Leihstühle zurückbringen Gemeindehaus Tom":
+E         - text: spätestens 27.12. 📌 Leihstühle zurückbringen Gemeindehaus
+E         - img "Tom": T
+E       - button "Tischkarten basteln erledigt"
+E       - button "📌 Tischkarten basteln Lea":
+E         - text: 📌 Tischkarten basteln
+E         - img "Lea": L
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag
+E       - heading "Mittwoch, 23. Dezember" [level=2]
+E       - text: 3/3 Vormittag
+E       - button "Großeinkauf erledigt" [pressed]
+E       - button "🛒 Großeinkauf"
+E       - text: Nachmittag 16:00 2 Std.
+E       - button "Baum aufstellen und schmücken erledigt" [pressed]
+E       - button "🎉 Baum aufstellen und schmücken"
+E       - text: Abend
+E       - button "Plätzchen backen erledigt" [pressed]
+E       - button "🍽️ Plätzchen backen"
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Donnerstag, 24. Dezember" [level=2]
+E       - text: 1/6
+E       - 'button "Spätestens an diesem Tag: 📌 Geschenke einpacken"'
+E       - text: Früh
+E       - button "Frische Brötchen holen erledigt" [pressed]
+E       - button "🛒 Frische Brötchen holen"
+E       - text: Vormittag
+E       - button "Kartoffelsalat vorbereiten erledigt"
+E       - button "🍽️ Kartoffelsalat vorbereiten Nach Omas Rezept, ohne Mayonnaise. Ida 2/4":
+E         - text: 🍽️ Kartoffelsalat vorbereiten Nach Omas Rezept, ohne Mayonnaise.
+E         - img "Ida": I
+E         - text: 2/4
+E       - text: Nachmittag 14:00 1,5 Std.
+E       - button "Spaziergang am See erledigt"
+E       - button "🎉 Spaziergang am See Treffpunkt am Bootssteg Thermoskanne mit Punsch mitnehmen. Alle"
+E       - button "Tisch decken erledigt"
+E       - button "📌 Tisch decken Lea":
+E         - text: 📌 Tisch decken
+E         - img "Lea": L
+E       - text: 17:30 1 Std.
+E       - button "Bescherung erledigt"
+E       - button "🎁 Bescherung Wohnzimmer Alle"
+E       - text: Abend 19:00 1,5 Std.
+E       - button "Würstchen und Kartoffelsalat erledigt"
+E       - button "🍽️ Würstchen und Kartoffelsalat Karl":
+E         - text: 🍽️ Würstchen und Kartoffelsalat
+E         - img "Karl": K
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Freitag, 25. Dezember" [level=2]
+E       - text: 0/5 Vormittag
+E       - button "Rotkohl und Klöße erledigt"
+E       - button "🍽️ Rotkohl und Klöße Ida":
+E         - text: 🍽️ Rotkohl und Klöße
+E         - img "Ida": I
+E       - text: 10:00 4 Std.
+E       - button "Gans in den Ofen erledigt"
+E       - button "🍽️ Gans in den Ofen Karl 1/3":
+E         - text: 🍽️ Gans in den Ofen
+E         - img "Karl": K
+E         - text: 1/3
+E       - text: Nachmittag 14:00 2 Std.
+E       - button "Festessen erledigt"
+E       - button "🎉 Festessen Alle"
+E       - text: Abend
+E       - button "Spieleabend erledigt"
+E       - button "🎲 Spieleabend Alle Wer bringt mit Tom bringt die Spiele mit"
+E       - text: Irgendwann
+E       - button "Abwasch erledigt"
+E       - button "📌 Abwasch Tom Lea":
+E         - text: 📌 Abwasch
+E         - img "Tom": T
+E         - img "Lea": L
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Samstag, 26. Dezember" [level=2]
+E       - text: 0/3 Vormittag 10:30 2 Std.
+E       - button "Brunch erledigt"
+E       - button "🍽️ Brunch Lea Kosten 25 €":
+E         - text: 🍽️ Brunch
+E         - img "Lea": L
+E         - text: Kosten 25 €
+E       - text: Nachmittag 15:00 3 Std.
+E       - button "Besuch bei Tante Greta erledigt"
+E       - button "🎉 Besuch bei Tante Greta Lindenweg 4 Alle Wer bringt mit Ida bringt Stollen mit"
+E       - text: Abend
+E       - button "Reste-Essen erledigt"
+E       - button "🍽️ Reste-Essen"
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Sonntag, 27. Dezember" [level=2]
+E       - text: 0/3
+E       - 'button "Spätestens an diesem Tag: 📌 Leihstühle zurückbringen"'
+E       - text: Vormittag
+E       - button "Aufräumen erledigt"
+E       - button "📌 Aufräumen Alle 0/4"
+E       - text: Nachmittag 15:00 1 Std.
+E       - button "Lea zum Bahnhof bringen erledigt"
+E       - button "🎉 Lea zum Bahnhof bringen Hauptbahnhof Karl Lea":
+E         - text: 🎉 Lea zum Bahnhof bringen Hauptbahnhof
+E         - img "Karl": K
+E         - img "Lea": L
+E       - text: Irgendwann
+E       - button "Leergut wegbringen erledigt"
+E       - button "🛒 Leergut wegbringen Tom":
+E         - text: 🛒 Leergut wegbringen
+E         - img "Tom": T
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - button "Neuer Eintrag": +
+E       - status:
+E         - text: "Neue Version verfügbar: Lamm-Lampe"
+E         - button "Später"
+E         - button "Aktualisieren"
+
+tests/test_oberflaeche.py:4225: AssertionError
+______ test_aenderungsnotizen_zugaenglich_hell_und_dunkel[True-chromium] _______
+
+versionen = (<Page url='http://127.0.0.1:61387/e/Z8o9hz7bNUBdUI_2GPb8Hw'>, <function versionen.<locals>.ausliefern at 0x10b259170>)
+dunkel = True
+
+    @NUR_CHROMIUM
+    @pytest.mark.parametrize("dunkel", [False, True])
+    async def test_aenderungsnotizen_zugaenglich_hell_und_dunkel(versionen, dunkel):
+        # AC-15: GIVEN der Hinweis zugeklappt (eine Notiz), aufgeklappt (mehrere Notizen) und die Einstellungen mit
+        # `#versionSatz`, hell und dunkel, auf Handybreite / WHEN geprüft / THEN trägt der Knopf aria-expanded und
+        # aria-controls auf `#neuMehr`; die Knöpfe sind mindestens 44 px hoch; axe meldet keinen Verstoß gegen
+        # color-contrast und, aufgeklappt, keinen gegen scrollable-region-focusable; die Seite rollt nicht seitlich; im
+        # HTML von `#neu` und `#dlg` steht kein style="…".
+        seite, ausliefern = versionen
+        await seite.emulate_media(color_scheme="dark" if dunkel else "light")
+        h = hoechste_notiz()
+        knopf = seite.locator("#neuMehrKnopf")
+    
+        async def pruefen(zustand, auf):
+            await expect(knopf).to_have_attribute("aria-expanded", auf)
+            await expect(knopf).to_have_attribute("aria-controls", "neuMehr")
+            assert await seite.evaluate("!!document.getElementById('neuMehr') && document.querySelector('#neu').contains(document.getElementById('neuMehr'))"), zustand
+            for wer in ("#neuMehrKnopf", "#neuSpaeter", "#neuLaden"):
+                assert (await seite.locator(wer).bounding_box())["height"] >= 44, (zustand, wer)
+            assert await axe(seite, "color-contrast") == [], zustand
+            await kein_seitliches_rollen(seite)
+            assert "style=" not in await seite.evaluate("document.querySelector('#neu').outerHTML"), zustand
+    
+        # Zugeklappt, eine Notiz.
+        eine = probe_notizen(h, 1)
+        await version_wartet(seite, ausliefern, "Lamm-Lampe", eine)
+>       await expect(seite.locator("#neuSatz")).to_have_text(eine[h + 1]["de"][0])
+E       AssertionError: Locator expected to have text 'Der Kalender zeigt jetzt die Feiertage.'
+E       Actual value: None
+E       Error: element(s) not found 
+E       Call log:
+E         - Expect "to_have_text" locator("#neuSatz") with timeout 5000ms
+E         - waiting for locator("#neuSatz")
+E       
+E       Aria snapshot:
+E       - banner:
+E         - heading "Weihnachtstage" [level=1]
+E         - paragraph: Mi 23. bis So 27. Dezember · Paula plant
+E         - group "Ansicht":
+E           - button "Zeitraum":
+E             - img
+E           - button "Tag" [pressed]:
+E             - img
+E         - button "Filter"
+E         - button "Einstellungen":
+E           - img "Ida": I
+E       - button "mögl. bald Hier bist du zuständig": mögl. bald
+E       - button "Mi 23" [pressed]
+E       - button "Do 24 Hier bist du zuständig": Do 24
+E       - button "Fr 25 Hier bist du zuständig": Fr 25
+E       - button "Sa 26"
+E       - button "So 27"
+E       - heading "Möglichst bald" [level=2]
+E       - text: 3/6
+E       - paragraph: Ohne festen Tag. Auf Wunsch mit „spätestens bis“.
+E       - button "Baum besorgen erledigt" [pressed]
+E       - button "🎄 Baum besorgen"
+E       - button "Getränke bestellen erledigt" [pressed]
+E       - button "🛒 Getränke bestellen"
+E       - button "Gästezimmer herrichten erledigt" [pressed]
+E       - button "📌 Gästezimmer herrichten"
+E       - button "Geschenke einpacken erledigt"
+E       - button "spätestens 24.12. 📌 Geschenke einpacken Ida Lea 3/5":
+E         - text: spätestens 24.12. 📌 Geschenke einpacken
+E         - img "Ida": I
+E         - img "Lea": L
+E         - text: 3/5
+E       - button "Leihstühle zurückbringen erledigt"
+E       - button "spätestens 27.12. 📌 Leihstühle zurückbringen Gemeindehaus Tom":
+E         - text: spätestens 27.12. 📌 Leihstühle zurückbringen Gemeindehaus
+E         - img "Tom": T
+E       - button "Tischkarten basteln erledigt"
+E       - button "📌 Tischkarten basteln Lea":
+E         - text: 📌 Tischkarten basteln
+E         - img "Lea": L
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag
+E       - heading "Mittwoch, 23. Dezember" [level=2]
+E       - text: 3/3 Vormittag
+E       - button "Großeinkauf erledigt" [pressed]
+E       - button "🛒 Großeinkauf"
+E       - text: Nachmittag 16:00 2 Std.
+E       - button "Baum aufstellen und schmücken erledigt" [pressed]
+E       - button "🎉 Baum aufstellen und schmücken"
+E       - text: Abend
+E       - button "Plätzchen backen erledigt" [pressed]
+E       - button "🍽️ Plätzchen backen"
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Donnerstag, 24. Dezember" [level=2]
+E       - text: 1/6
+E       - 'button "Spätestens an diesem Tag: 📌 Geschenke einpacken"'
+E       - text: Früh
+E       - button "Frische Brötchen holen erledigt" [pressed]
+E       - button "🛒 Frische Brötchen holen"
+E       - text: Vormittag
+E       - button "Kartoffelsalat vorbereiten erledigt"
+E       - button "🍽️ Kartoffelsalat vorbereiten Nach Omas Rezept, ohne Mayonnaise. Ida 2/4":
+E         - text: 🍽️ Kartoffelsalat vorbereiten Nach Omas Rezept, ohne Mayonnaise.
+E         - img "Ida": I
+E         - text: 2/4
+E       - text: Nachmittag 14:00 1,5 Std.
+E       - button "Spaziergang am See erledigt"
+E       - button "🎉 Spaziergang am See Treffpunkt am Bootssteg Thermoskanne mit Punsch mitnehmen. Alle"
+E       - button "Tisch decken erledigt"
+E       - button "📌 Tisch decken Lea":
+E         - text: 📌 Tisch decken
+E         - img "Lea": L
+E       - text: 17:30 1 Std.
+E       - button "Bescherung erledigt"
+E       - button "🎁 Bescherung Wohnzimmer Alle"
+E       - text: Abend 19:00 1,5 Std.
+E       - button "Würstchen und Kartoffelsalat erledigt"
+E       - button "🍽️ Würstchen und Kartoffelsalat Karl":
+E         - text: 🍽️ Würstchen und Kartoffelsalat
+E         - img "Karl": K
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Freitag, 25. Dezember" [level=2]
+E       - text: 0/5 Vormittag
+E       - button "Rotkohl und Klöße erledigt"
+E       - button "🍽️ Rotkohl und Klöße Ida":
+E         - text: 🍽️ Rotkohl und Klöße
+E         - img "Ida": I
+E       - text: 10:00 4 Std.
+E       - button "Gans in den Ofen erledigt"
+E       - button "🍽️ Gans in den Ofen Karl 1/3":
+E         - text: 🍽️ Gans in den Ofen
+E         - img "Karl": K
+E         - text: 1/3
+E       - text: Nachmittag 14:00 2 Std.
+E       - button "Festessen erledigt"
+E       - button "🎉 Festessen Alle"
+E       - text: Abend
+E       - button "Spieleabend erledigt"
+E       - button "🎲 Spieleabend Alle Wer bringt mit Tom bringt die Spiele mit"
+E       - text: Irgendwann
+E       - button "Abwasch erledigt"
+E       - button "📌 Abwasch Tom Lea":
+E         - text: 📌 Abwasch
+E         - img "Tom": T
+E         - img "Lea": L
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Samstag, 26. Dezember" [level=2]
+E       - text: 0/3 Vormittag 10:30 2 Std.
+E       - button "Brunch erledigt"
+E       - button "🍽️ Brunch Lea Kosten 25 €":
+E         - text: 🍽️ Brunch
+E         - img "Lea": L
+E         - text: Kosten 25 €
+E       - text: Nachmittag 15:00 3 Std.
+E       - button "Besuch bei Tante Greta erledigt"
+E       - button "🎉 Besuch bei Tante Greta Lindenweg 4 Alle Wer bringt mit Ida bringt Stollen mit"
+E       - text: Abend
+E       - button "Reste-Essen erledigt"
+E       - button "🍽️ Reste-Essen"
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Sonntag, 27. Dezember" [level=2]
+E       - text: 0/3
+E       - 'button "Spätestens an diesem Tag: 📌 Leihstühle zurückbringen"'
+E       - text: Vormittag
+E       - button "Aufräumen erledigt"
+E       - button "📌 Aufräumen Alle 0/4"
+E       - text: Nachmittag 15:00 1 Std.
+E       - button "Lea zum Bahnhof bringen erledigt"
+E       - button "🎉 Lea zum Bahnhof bringen Hauptbahnhof Karl Lea":
+E         - text: 🎉 Lea zum Bahnhof bringen Hauptbahnhof
+E         - img "Karl": K
+E         - img "Lea": L
+E       - text: Irgendwann
+E       - button "Leergut wegbringen erledigt"
+E       - button "🛒 Leergut wegbringen Tom":
+E         - text: 🛒 Leergut wegbringen
+E         - img "Tom": T
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - button "Neuer Eintrag": +
+E       - status:
+E         - text: "Neue Version verfügbar: Lamm-Lampe"
+E         - button "Später"
+E         - button "Aktualisieren"
+
+tests/test_oberflaeche.py:4225: AssertionError
+______ test_aufgeklappter_hinweis_ueberdeckt_die_kopfzeile_nie[chromium] _______
+
+versionen = (<Page url='http://127.0.0.1:61392/e/TCLvU_0W4zPZfYOzLd2YZg'>, <function versionen.<locals>.ausliefern at 0x10b24b740>)
+
+    async def test_aufgeklappter_hinweis_ueberdeckt_die_kopfzeile_nie(versionen):
+        # AC-16: GIVEN der Hinweis aufgeklappt mit sechs Notizen / WHEN er in 390 × 844 px und in 390 × 560 px angezeigt
+        # wird / THEN liegt seine Oberkante nicht über der Unterkante der Kopfzeile, seine Unterkante nicht unter dem
+        # Fenster, die Einzelheiten rollen bis zum letzten Punkt, und „Weniger“, „Später“ und „Aktualisieren“ sind
+        # sichtbar und anklickbar.
+        seite, ausliefern = versionen
+        sechs = probe_notizen(hoechste_notiz(), 6)
+        hinweis = await version_wartet(seite, ausliefern, "Lamm-Lampe", sechs)
+        knopf = seite.locator("#neuMehrKnopf")
+>       await expect(seite.locator("#neuSatz")).to_have_text(n_mehrere(6))
+E       AssertionError: Locator expected to have text '6 Aktualisierungen auf einmal:'
+E       Actual value: None
+E       Error: element(s) not found 
+E       Call log:
+E         - Expect "to_have_text" locator("#neuSatz") with timeout 5000ms
+E         - waiting for locator("#neuSatz")
+E       
+E       Aria snapshot:
+E       - banner:
+E         - heading "Weihnachtstage" [level=1]
+E         - paragraph: Mi 23. bis So 27. Dezember · Paula plant
+E         - group "Ansicht":
+E           - button "Zeitraum":
+E             - img
+E           - button "Tag" [pressed]:
+E             - img
+E         - button "Filter"
+E         - button "Einstellungen":
+E           - img "Ida": I
+E       - button "mögl. bald Hier bist du zuständig": mögl. bald
+E       - button "Mi 23" [pressed]
+E       - button "Do 24 Hier bist du zuständig": Do 24
+E       - button "Fr 25 Hier bist du zuständig": Fr 25
+E       - button "Sa 26"
+E       - button "So 27"
+E       - heading "Möglichst bald" [level=2]
+E       - text: 3/6
+E       - paragraph: Ohne festen Tag. Auf Wunsch mit „spätestens bis“.
+E       - button "Baum besorgen erledigt" [pressed]
+E       - button "🎄 Baum besorgen"
+E       - button "Getränke bestellen erledigt" [pressed]
+E       - button "🛒 Getränke bestellen"
+E       - button "Gästezimmer herrichten erledigt" [pressed]
+E       - button "📌 Gästezimmer herrichten"
+E       - button "Geschenke einpacken erledigt"
+E       - button "spätestens 24.12. 📌 Geschenke einpacken Ida Lea 3/5":
+E         - text: spätestens 24.12. 📌 Geschenke einpacken
+E         - img "Ida": I
+E         - img "Lea": L
+E         - text: 3/5
+E       - button "Leihstühle zurückbringen erledigt"
+E       - button "spätestens 27.12. 📌 Leihstühle zurückbringen Gemeindehaus Tom":
+E         - text: spätestens 27.12. 📌 Leihstühle zurückbringen Gemeindehaus
+E         - img "Tom": T
+E       - button "Tischkarten basteln erledigt"
+E       - button "📌 Tischkarten basteln Lea":
+E         - text: 📌 Tischkarten basteln
+E         - img "Lea": L
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag
+E       - heading "Mittwoch, 23. Dezember" [level=2]
+E       - text: 3/3 Vormittag
+E       - button "Großeinkauf erledigt" [pressed]
+E       - button "🛒 Großeinkauf"
+E       - text: Nachmittag 16:00 2 Std.
+E       - button "Baum aufstellen und schmücken erledigt" [pressed]
+E       - button "🎉 Baum aufstellen und schmücken"
+E       - text: Abend
+E       - button "Plätzchen backen erledigt" [pressed]
+E       - button "🍽️ Plätzchen backen"
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Donnerstag, 24. Dezember" [level=2]
+E       - text: 1/6
+E       - 'button "Spätestens an diesem Tag: 📌 Geschenke einpacken"'
+E       - text: Früh
+E       - button "Frische Brötchen holen erledigt" [pressed]
+E       - button "🛒 Frische Brötchen holen"
+E       - text: Vormittag
+E       - button "Kartoffelsalat vorbereiten erledigt"
+E       - button "🍽️ Kartoffelsalat vorbereiten Nach Omas Rezept, ohne Mayonnaise. Ida 2/4":
+E         - text: 🍽️ Kartoffelsalat vorbereiten Nach Omas Rezept, ohne Mayonnaise.
+E         - img "Ida": I
+E         - text: 2/4
+E       - text: Nachmittag 14:00 1,5 Std.
+E       - button "Spaziergang am See erledigt"
+E       - button "🎉 Spaziergang am See Treffpunkt am Bootssteg Thermoskanne mit Punsch mitnehmen. Alle"
+E       - button "Tisch decken erledigt"
+E       - button "📌 Tisch decken Lea":
+E         - text: 📌 Tisch decken
+E         - img "Lea": L
+E       - text: 17:30 1 Std.
+E       - button "Bescherung erledigt"
+E       - button "🎁 Bescherung Wohnzimmer Alle"
+E       - text: Abend 19:00 1,5 Std.
+E       - button "Würstchen und Kartoffelsalat erledigt"
+E       - button "🍽️ Würstchen und Kartoffelsalat Karl":
+E         - text: 🍽️ Würstchen und Kartoffelsalat
+E         - img "Karl": K
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Freitag, 25. Dezember" [level=2]
+E       - text: 0/5 Vormittag
+E       - button "Rotkohl und Klöße erledigt"
+E       - button "🍽️ Rotkohl und Klöße Ida":
+E         - text: 🍽️ Rotkohl und Klöße
+E         - img "Ida": I
+E       - text: 10:00 4 Std.
+E       - button "Gans in den Ofen erledigt"
+E       - button "🍽️ Gans in den Ofen Karl 1/3":
+E         - text: 🍽️ Gans in den Ofen
+E         - img "Karl": K
+E         - text: 1/3
+E       - text: Nachmittag 14:00 2 Std.
+E       - button "Festessen erledigt"
+E       - button "🎉 Festessen Alle"
+E       - text: Abend
+E       - button "Spieleabend erledigt"
+E       - button "🎲 Spieleabend Alle Wer bringt mit Tom bringt die Spiele mit"
+E       - text: Irgendwann
+E       - button "Abwasch erledigt"
+E       - button "📌 Abwasch Tom Lea":
+E         - text: 📌 Abwasch
+E         - img "Tom": T
+E         - img "Lea": L
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Samstag, 26. Dezember" [level=2]
+E       - text: 0/3 Vormittag 10:30 2 Std.
+E       - button "Brunch erledigt"
+E       - button "🍽️ Brunch Lea Kosten 25 €":
+E         - text: 🍽️ Brunch
+E         - img "Lea": L
+E         - text: Kosten 25 €
+E       - text: Nachmittag 15:00 3 Std.
+E       - button "Besuch bei Tante Greta erledigt"
+E       - button "🎉 Besuch bei Tante Greta Lindenweg 4 Alle Wer bringt mit Ida bringt Stollen mit"
+E       - text: Abend
+E       - button "Reste-Essen erledigt"
+E       - button "🍽️ Reste-Essen"
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Sonntag, 27. Dezember" [level=2]
+E       - text: 0/3
+E       - 'button "Spätestens an diesem Tag: 📌 Leihstühle zurückbringen"'
+E       - text: Vormittag
+E       - button "Aufräumen erledigt"
+E       - button "📌 Aufräumen Alle 0/4"
+E       - text: Nachmittag 15:00 1 Std.
+E       - button "Lea zum Bahnhof bringen erledigt"
+E       - button "🎉 Lea zum Bahnhof bringen Hauptbahnhof Karl Lea":
+E         - text: 🎉 Lea zum Bahnhof bringen Hauptbahnhof
+E         - img "Karl": K
+E         - img "Lea": L
+E       - text: Irgendwann
+E       - button "Leergut wegbringen erledigt"
+E       - button "🛒 Leergut wegbringen Tom":
+E         - text: 🛒 Leergut wegbringen
+E         - img "Tom": T
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - button "Neuer Eintrag": +
+E       - status:
+E         - text: "Neue Version verfügbar: Lamm-Lampe"
+E         - button "Später"
+E         - button "Aktualisieren"
+
+tests/test_oberflaeche.py:4259: AssertionError
+_______ test_aufgeklappter_hinweis_ueberdeckt_die_kopfzeile_nie[webkit] ________
+
+versionen = (<Page url='http://127.0.0.1:61398/e/FCM-BqqAnmU_yo2mJ-YNIA'>, <function versionen.<locals>.ausliefern at 0x10aca9a60>)
+
+    async def test_aufgeklappter_hinweis_ueberdeckt_die_kopfzeile_nie(versionen):
+        # AC-16: GIVEN der Hinweis aufgeklappt mit sechs Notizen / WHEN er in 390 × 844 px und in 390 × 560 px angezeigt
+        # wird / THEN liegt seine Oberkante nicht über der Unterkante der Kopfzeile, seine Unterkante nicht unter dem
+        # Fenster, die Einzelheiten rollen bis zum letzten Punkt, und „Weniger“, „Später“ und „Aktualisieren“ sind
+        # sichtbar und anklickbar.
+        seite, ausliefern = versionen
+        sechs = probe_notizen(hoechste_notiz(), 6)
+        hinweis = await version_wartet(seite, ausliefern, "Lamm-Lampe", sechs)
+        knopf = seite.locator("#neuMehrKnopf")
+>       await expect(seite.locator("#neuSatz")).to_have_text(n_mehrere(6))
+E       AssertionError: Locator expected to have text '6 Aktualisierungen auf einmal:'
+E       Actual value: None
+E       Error: element(s) not found 
+E       Call log:
+E         - Expect "to_have_text" locator("#neuSatz") with timeout 5000ms
+E         - waiting for locator("#neuSatz")
+E       
+E       Aria snapshot:
+E       - banner:
+E         - heading "Weihnachtstage" [level=1]
+E         - paragraph: Mi 23. bis So 27. Dezember · Paula plant
+E         - group "Ansicht":
+E           - button "Zeitraum":
+E             - img
+E           - button "Tag" [pressed]:
+E             - img
+E         - button "Filter"
+E         - button "Einstellungen":
+E           - img "Ida": I
+E       - button "mögl. bald Hier bist du zuständig": mögl. bald
+E       - button "Mi 23" [pressed]
+E       - button "Do 24 Hier bist du zuständig": Do 24
+E       - button "Fr 25 Hier bist du zuständig": Fr 25
+E       - button "Sa 26"
+E       - button "So 27"
+E       - heading "Möglichst bald" [level=2]
+E       - text: 3/6
+E       - paragraph: Ohne festen Tag. Auf Wunsch mit „spätestens bis“.
+E       - button "Baum besorgen erledigt" [pressed]
+E       - button "🎄 Baum besorgen"
+E       - button "Getränke bestellen erledigt" [pressed]
+E       - button "🛒 Getränke bestellen"
+E       - button "Gästezimmer herrichten erledigt" [pressed]
+E       - button "📌 Gästezimmer herrichten"
+E       - button "Geschenke einpacken erledigt"
+E       - button "spätestens 24.12. 📌 Geschenke einpacken Ida Lea 3/5":
+E         - text: spätestens 24.12. 📌 Geschenke einpacken
+E         - img "Ida": I
+E         - img "Lea": L
+E         - text: 3/5
+E       - button "Leihstühle zurückbringen erledigt"
+E       - button "spätestens 27.12. 📌 Leihstühle zurückbringen Gemeindehaus Tom":
+E         - text: spätestens 27.12. 📌 Leihstühle zurückbringen Gemeindehaus
+E         - img "Tom": T
+E       - button "Tischkarten basteln erledigt"
+E       - button "📌 Tischkarten basteln Lea":
+E         - text: 📌 Tischkarten basteln
+E         - img "Lea": L
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag
+E       - heading "Mittwoch, 23. Dezember" [level=2]
+E       - text: 3/3 Vormittag
+E       - button "Großeinkauf erledigt" [pressed]
+E       - button "🛒 Großeinkauf"
+E       - text: Nachmittag 16:00 2 Std.
+E       - button "Baum aufstellen und schmücken erledigt" [pressed]
+E       - button "🎉 Baum aufstellen und schmücken"
+E       - text: Abend
+E       - button "Plätzchen backen erledigt" [pressed]
+E       - button "🍽️ Plätzchen backen"
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Donnerstag, 24. Dezember" [level=2]
+E       - text: 1/6
+E       - 'button "Spätestens an diesem Tag: 📌 Geschenke einpacken"'
+E       - text: Früh
+E       - button "Frische Brötchen holen erledigt" [pressed]
+E       - button "🛒 Frische Brötchen holen"
+E       - text: Vormittag
+E       - button "Kartoffelsalat vorbereiten erledigt"
+E       - button "🍽️ Kartoffelsalat vorbereiten Nach Omas Rezept, ohne Mayonnaise. Ida 2/4":
+E         - text: 🍽️ Kartoffelsalat vorbereiten Nach Omas Rezept, ohne Mayonnaise.
+E         - img "Ida": I
+E         - text: 2/4
+E       - text: Nachmittag 14:00 1,5 Std.
+E       - button "Spaziergang am See erledigt"
+E       - button "🎉 Spaziergang am See Treffpunkt am Bootssteg Thermoskanne mit Punsch mitnehmen. Alle"
+E       - button "Tisch decken erledigt"
+E       - button "📌 Tisch decken Lea":
+E         - text: 📌 Tisch decken
+E         - img "Lea": L
+E       - text: 17:30 1 Std.
+E       - button "Bescherung erledigt"
+E       - button "🎁 Bescherung Wohnzimmer Alle"
+E       - text: Abend 19:00 1,5 Std.
+E       - button "Würstchen und Kartoffelsalat erledigt"
+E       - button "🍽️ Würstchen und Kartoffelsalat Karl":
+E         - text: 🍽️ Würstchen und Kartoffelsalat
+E         - img "Karl": K
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Freitag, 25. Dezember" [level=2]
+E       - text: 0/5 Vormittag
+E       - button "Rotkohl und Klöße erledigt"
+E       - button "🍽️ Rotkohl und Klöße Ida":
+E         - text: 🍽️ Rotkohl und Klöße
+E         - img "Ida": I
+E       - text: 10:00 4 Std.
+E       - button "Gans in den Ofen erledigt"
+E       - button "🍽️ Gans in den Ofen Karl 1/3":
+E         - text: 🍽️ Gans in den Ofen
+E         - img "Karl": K
+E         - text: 1/3
+E       - text: Nachmittag 14:00 2 Std.
+E       - button "Festessen erledigt"
+E       - button "🎉 Festessen Alle"
+E       - text: Abend
+E       - button "Spieleabend erledigt"
+E       - button "🎲 Spieleabend Alle Wer bringt mit Tom bringt die Spiele mit"
+E       - text: Irgendwann
+E       - button "Abwasch erledigt"
+E       - button "📌 Abwasch Tom Lea":
+E         - text: 📌 Abwasch
+E         - img "Tom": T
+E         - img "Lea": L
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Samstag, 26. Dezember" [level=2]
+E       - text: 0/3 Vormittag 10:30 2 Std.
+E       - button "Brunch erledigt"
+E       - button "🍽️ Brunch Lea Kosten 25 €":
+E         - text: 🍽️ Brunch
+E         - img "Lea": L
+E         - text: Kosten 25 €
+E       - text: Nachmittag 15:00 3 Std.
+E       - button "Besuch bei Tante Greta erledigt"
+E       - button "🎉 Besuch bei Tante Greta Lindenweg 4 Alle Wer bringt mit Ida bringt Stollen mit"
+E       - text: Abend
+E       - button "Reste-Essen erledigt"
+E       - button "🍽️ Reste-Essen"
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - heading "Sonntag, 27. Dezember" [level=2]
+E       - text: 0/3
+E       - 'button "Spätestens an diesem Tag: 📌 Leihstühle zurückbringen"'
+E       - text: Vormittag
+E       - button "Aufräumen erledigt"
+E       - button "📌 Aufräumen Alle 0/4"
+E       - text: Nachmittag 15:00 1 Std.
+E       - button "Lea zum Bahnhof bringen erledigt"
+E       - button "🎉 Lea zum Bahnhof bringen Hauptbahnhof Karl Lea":
+E         - text: 🎉 Lea zum Bahnhof bringen Hauptbahnhof
+E         - img "Karl": K
+E         - img "Lea": L
+E       - text: Irgendwann
+E       - button "Leergut wegbringen erledigt"
+E       - button "🛒 Leergut wegbringen Tom":
+E         - text: 🛒 Leergut wegbringen
+E         - img "Tom": T
+E       - textbox "Neuer Eintrag":
+E         - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E       - button "Neuer Eintrag": +
+E       - status:
+E         - text: "Neue Version verfügbar: Lamm-Lampe"
+E         - button "Später"
+E         - button "Aktualisieren"
+
+tests/test_oberflaeche.py:4259: AssertionError
+__________ test_notizen_in_beiden_katalogen_lueckenlos_und_einzeilig ___________
+
+    def test_notizen_in_beiden_katalogen_lueckenlos_und_einzeilig():
+        # AC-01: GIVEN beide Kataloge / WHEN sie verglichen werden / THEN haben sie genau dieselben Schlüssel; die
+        # Notiznummern laufen lückenlos ab 1; jede Notiz hat einen nicht leeren, einzeiligen Satz und mindestens Punkt 1,
+        # ihre Punkte laufen lückenlos; kein Notiztext enthält { oder }; Deutsch mit korrekten Umlauten.
+        de, en = texte.KATALOGE["de"], texte.KATALOGE["en"]
+        assert set(de) == set(en)
+        for sprache, katalog in (("de", de), ("en", en)):
+            notizen = {}
+            for schluessel, wert in katalog.items():
+                if not schluessel.startswith("app.notiz"):
+                    continue
+                teil = re.fullmatch(r"app\.notiz\.([1-9]\d*)\.(?:(satz)|punkt\.([1-9]\d*))", schluessel)
+                assert teil, f"{sprache}: {schluessel} hat nicht die Form app.notiz.<n>.satz oder app.notiz.<n>.punkt.<k>"
+                notiz = notizen.setdefault(int(teil.group(1)), {"satz": None, "punkte": {}})
+                if teil.group(2):
+                    notiz["satz"] = wert
+                else:
+                    notiz["punkte"][int(teil.group(3))] = wert
+                assert isinstance(wert, str) and wert.strip() and wert == wert.strip(), (sprache, schluessel)
+                assert "{" not in wert and "}" not in wert, (sprache, schluessel)
+                assert "\n" not in wert and "\r" not in wert, (sprache, schluessel)
+                if sprache == "de":
+                    assert not OHNE_UMLAUT.search(wert), (schluessel, wert)
+>           assert notizen, f"{sprache}: Im Katalog steht keine Änderungsnotiz (app.notiz.1.satz, app.notiz.1.punkt.1)"
+E           AssertionError: de: Im Katalog steht keine Änderungsnotiz (app.notiz.1.satz, app.notiz.1.punkt.1)
+E           assert {}
+
+tests/test_auslieferung.py:699: AssertionError
+_____________________ test_wortlaut_der_aenderungsnotizen ______________________
+
+    def test_wortlaut_der_aenderungsnotizen():
+        # AC-02: GIVEN beide Kataloge / WHEN die Texte gelesen werden / THEN haben die fünf neuen Schlüssel und die Notiz 1
+        # den freigegebenen Wortlaut, `app.neu.rest` nennt die Beschriftung von `app.neu.mehr`, die mitbenutzten
+        # `app.neu.…` sind unverändert, und kein neuer sichtbarer Text steht im Code.
+        de, en = texte.KATALOGE["de"], texte.KATALOGE["en"]
+        for schluessel, (deutsch, englisch) in {**TEXTE_AENDERUNGSNOTIZEN, **ERSTE_NOTIZ, **TEXTE_NEUE_VERSION}.items():
+>           assert de.get(schluessel) == deutsch, schluessel
+E           AssertionError: app.neu.mehr
+E           assert None == 'Mehr erfahren'
+E            +  where None = <built-in method get of dict object at 0x1080d08c0>('app.neu.mehr')
+E            +    where <built-in method get of dict object at 0x1080d08c0> = {'art.programm': 'Programm', 'art.essen': 'Essen', 'art.einkauf': 'Einkauf', 'art.aufgabe': 'Aufgabe', ...}.get
+
+tests/test_auslieferung.py:716: AssertionError
+_____________________ test_jede_app_version_hat_eine_notiz _____________________
+
+    def test_jede_app_version_hat_eine_notiz():
+        # AC-03: GIVEN tests/notizen_stand.json / WHEN der Stand geprüft wird / THEN ist der letzte Schlüssel der Stand
+        # der App, die Nummern steigen streng, und die letzte Nummer ist die höchste Notiznummer im Katalog. Wer die App
+        # ändert (Dateien in paula/web/ oder die App-Texte), bekommt hier gesagt, was einzutragen ist.
+        from paula import dienst
+        eintraege = json.loads(NOTIZEN_STAND.read_text(encoding="utf-8")) if NOTIZEN_STAND.exists() else {}
+        assert isinstance(eintraege, dict)
+        meldungen = notizen_stand_pruefen(eintraege, dienst.STAND_DER_APP, hoechste_notiz())
+>       assert not meldungen, "\n".join(meldungen)
+E       AssertionError: Die App hat einen neuen Stand ohne Notiz: Schreibe die Notiz 1 in beide Textkataloge (app.notiz.1.satz und app.notiz.1.punkt.1, einfache Sprache) und trage in tests/notizen_stand.json als letzten Eintrag "863c5b482da10c90": 1 ein. Ist der bisher letzte Eintrag noch nicht ausgeliefert, ersetze ihn stattdessen durch "863c5b482da10c90": 1.
+E       assert not ['Die App hat einen neuen Stand ohne Notiz: Schreibe die Notiz 1 in beide Textkataloge (app.notiz.1.satz und app.notiz...": 1 ein. Ist der bisher letzte Eintrag noch nicht ausgeliefert, ersetze ihn stattdessen durch "863c5b482da10c90": 1.']
+
+tests/test_dienst.py:733: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_oberflaeche.py::test_helfer_antwortet_mit_kennung_und_weiter_mit_dem_wort[chromium]
+FAILED tests/test_oberflaeche.py::test_helfer_antwortet_mit_kennung_und_weiter_mit_dem_wort[webkit]
+FAILED tests/test_oberflaeche.py::test_hinweis_zeigt_den_satz_der_wartenden_version[chromium]
+FAILED tests/test_oberflaeche.py::test_hinweis_zeigt_den_satz_der_wartenden_version[webkit]
+FAILED tests/test_oberflaeche.py::test_mehr_erfahren_klappt_die_punkte_im_hinweis_auf_und_zu[chromium]
+FAILED tests/test_oberflaeche.py::test_mehr_erfahren_klappt_die_punkte_im_hinweis_auf_und_zu[webkit]
+FAILED tests/test_oberflaeche.py::test_mehrere_notizen_werden_zusammengefasst_neueste_zuerst[chromium]
+FAILED tests/test_oberflaeche.py::test_mehrere_notizen_werden_zusammengefasst_neueste_zuerst[webkit]
+FAILED tests/test_oberflaeche.py::test_mehr_als_vier_notizen_zeigen_den_rest_unter_mehr_erfahren[chromium]
+FAILED tests/test_oberflaeche.py::test_hinweis_ohne_neue_notiz_oder_mit_altem_helfer_zeigt_den_standardsatz[chromium]
+FAILED tests/test_oberflaeche.py::test_hinweis_ohne_neue_notiz_oder_mit_altem_helfer_zeigt_den_standardsatz[webkit]
+FAILED tests/test_oberflaeche.py::test_hinweis_bei_unlesbarem_vorrat_zeigt_den_standardsatz[chromium]
+FAILED tests/test_oberflaeche.py::test_hinweis_bei_unlesbarem_vorrat_zeigt_den_standardsatz[webkit]
+FAILED tests/test_oberflaeche.py::test_laufende_app_ohne_notiznummer_zeigt_alle_notizen_der_wartenden[chromium]
+FAILED tests/test_oberflaeche.py::test_aufklappzustand_gehoert_zum_erscheinen_des_hinweises[chromium]
+FAILED tests/test_oberflaeche.py::test_aufklappzustand_gehoert_zum_erscheinen_des_hinweises[webkit]
+FAILED tests/test_oberflaeche.py::test_einstellungen_zeigen_den_satz_der_wartenden_version[chromium]
+FAILED tests/test_oberflaeche.py::test_einstellungen_zeigen_den_satz_der_wartenden_version[webkit]
+FAILED tests/test_oberflaeche.py::test_hinweis_zeigt_die_notizen_auf_englisch[chromium]
+FAILED tests/test_oberflaeche.py::test_aenderungsnotizen_zugaenglich_hell_und_dunkel[False-chromium]
+FAILED tests/test_oberflaeche.py::test_aenderungsnotizen_zugaenglich_hell_und_dunkel[True-chromium]
+FAILED tests/test_oberflaeche.py::test_aufgeklappter_hinweis_ueberdeckt_die_kopfzeile_nie[chromium]
+FAILED tests/test_oberflaeche.py::test_aufgeklappter_hinweis_ueberdeckt_die_kopfzeile_nie[webkit]
+FAILED tests/test_auslieferung.py::test_notizen_in_beiden_katalogen_lueckenlos_und_einzeilig
+FAILED tests/test_auslieferung.py::test_wortlaut_der_aenderungsnotizen - Asse...
+FAILED tests/test_dienst.py::test_jede_app_version_hat_eine_notiz - Assertion...
+26 failed, 231 passed in 663.10s (0:11:03)
