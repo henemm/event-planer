@@ -548,6 +548,7 @@ function zeigen(html, seite) {
   dlg.innerHTML = html;
   if (!dlg.open) dlg.showModal();
   dlg.scrollTop = 0;
+  $('#neu').hidden = true; // ein Formular ist offen: der Hinweis auf eine neue Version wartet (Issue #21)
 }
 function oeffnen(titel, html, seite, zu = true) {
   zeigen(`<div class="dh"><h2>${esc(titel)}</h2>${zu ? `<button class="x" data-zu aria-label="${te('schliessen')}">×</button>` : ''}</div><div class="db">${html}</div>`, seite);
@@ -1254,13 +1255,72 @@ brett.addEventListener('dragend', ziehenEnde);
 dlg.addEventListener('cancel', e => { if (!st.ich) e.preventDefault(); });
 dlg.addEventListener('close', () => { offen = null; if (plan && !st.ich) wer(); });
 
+// ---- Neue Version (Issue #21) -----------------------------------------------------------------------------------
+// Eine neue Version wartet im Hintergrund, bis man auf „Aktualisieren“ tippt (sw.js). Der Hinweis erscheint nur, wenn
+// nichts Ungespeichertes offen ist: kein Dialog, kein angefangenes Schnellfeld. Er kommt wieder, sobald das zu ist.
+let helfer = null, gewollt = false, spaeter = '';
+const wartet = () => (helfer?.waiting && navigator.serviceWorker.controller ? helfer.waiting : null);
+const eingabeOffen = () => dlg.open || [...document.querySelectorAll('.quick')].some(f => f.value.trim());
+const versionVon = w => new Promise(fertig => {
+  const kanal = new MessageChannel();
+  kanal.port1.onmessage = m => fertig(String(m.data || ''));
+  setTimeout(() => fertig(''), 1000);
+  w.postMessage({ typ: 'version' }, [kanal.port2]);
+});
+async function neueVersionZeigen() {
+  const w = wartet(), h = $('#neu');
+  if (!w || !plan || eingabeOffen()) { h.hidden = true; return; }
+  const version = w.version ??= await versionVon(w);
+  if (wartet() !== w || eingabeOffen() || spaeter === (version || '-')) { h.hidden = true; return; }
+  h.firstElementChild.textContent = version ? t('neu.da', { version }) : t('neu.da_ohne');
+  $('#neuSpaeter').textContent = t('neu.spaeter');
+  $('#neuLaden').textContent = t('neu.laden');
+  h.hidden = false;
+}
+function uebernehmen() {
+  gewollt = true;
+  const w = wartet();
+  if (!w) return location.reload();
+  w.postMessage({ typ: 'uebernehmen' });
+  setTimeout(() => location.reload(), 4000); // falls der Wechsel ausbleibt, lädt die Seite trotzdem neu
+}
+function helferAnmelden() {
+  if (!navigator.serviceWorker) return;
+  let neuGeladen = false;
+  // Neu laden nur nach dem Tipp, nicht beim ersten Besuch (da übernimmt der Helfer nur die Seite).
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (gewollt && !neuGeladen) { neuGeladen = true; location.reload(); } });
+  navigator.serviceWorker.register('/sw.js').then(reg => {
+    helfer = reg;
+    neueVersionZeigen();
+    reg.addEventListener('updatefound', () => {
+      const w = reg.installing;
+      w?.addEventListener('statechange', () => { if (w.state === 'installed') neueVersionZeigen(); });
+    });
+    // Als App vom Startbildschirm sieht iOS selten von selbst nach: beim Zurückkehren und jede halbe Stunde,
+    // höchstens einmal je Minute.
+    let zuletzt = Date.now();
+    const nachsehen = () => {
+      if (document.visibilityState !== 'visible' || !navigator.onLine || reg.waiting || Date.now() - zuletzt < 60e3) return;
+      zuletzt = Date.now();
+      reg.update().catch(() => {});
+    };
+    document.addEventListener('visibilitychange', nachsehen);
+    addEventListener('pageshow', nachsehen);
+    setInterval(nachsehen, 30 * 60e3);
+  }).catch(() => {});
+}
+$('#neuLaden').onclick = uebernehmen;
+$('#neuSpaeter').onclick = async () => { spaeter = (await versionVon(wartet()).catch(() => '')) || '-'; $('#neu').hidden = true; };
+dlg.addEventListener('close', () => neueVersionZeigen());
+document.addEventListener('input', e => { if (e.target.closest?.('.quick')) neueVersionZeigen(); });
+
 const frisch = () => {
   if (!plan || document.hidden) return;
   if (Object.keys(vorgemerkt()).length) nachtragen(); else laden({ still: true }).catch(() => {});
 };
 setInterval(frisch, ABFRAGE_MS);
 addEventListener('online', frisch);
-navigator.serviceWorker?.register('/sw.js').catch(() => {}); // ohne ihn läuft die App wie bisher, nur nicht ohne Netz
+helferAnmelden(); // ohne ihn läuft die App wie bisher, nur nicht ohne Netz
 document.addEventListener('visibilitychange', frisch);
 addEventListener('focus', frisch);
 
@@ -1270,6 +1330,7 @@ const gestartet = () => {
   if (!st.ich) wer(); else if (geradeAngelegt()) eventAngelegt();
   if (Object.keys(vorgemerkt()).length) nachtragen();
   geraetAbgleichen().catch(() => {});
+  neueVersionZeigen();
 };
 laden({ ganz: true, still: true }).then(gestartet).catch(async f => {
   if (f.status === 404) eventVergessen(); // das Event gibt es nicht mehr: auch nicht mehr unter „Event wechseln“
@@ -1282,6 +1343,7 @@ laden({ ganz: true, still: true }).then(gestartet).catch(async f => {
     zeichnen();
     netzZeigen(true);
     if (!st.ich) wer();
+    neueVersionZeigen();
     return;
   }
   // Unbekannter Link oder kein Netz: Die Meldung des Dienstes (in der Sprache des Geräts) steht statt des Plans da.

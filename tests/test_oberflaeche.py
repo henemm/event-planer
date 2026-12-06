@@ -2602,3 +2602,127 @@ async def test_alter_eintrag_ohne_verlauf_zeigt_angelegt_am(fest_am_see):
     await expect(dialog.locator(".vliste")).to_have_count(0)
     assert anfragen == []
     assert not seite.fehler
+
+
+# ---- Neue Version ankündigen und auf Tipp übernehmen (Issue #21) -----------------------------------------------------
+# Wie in Frieda (engine/tests/pwa_browser.mjs) und Gregor (e2e/pwa-update-*): Der Dienst liefert unter derselben Adresse
+# einen neuen Helfer aus, die Seite fragt nach (registration.update), und der Test sieht nach, was der Browser tut.
+
+FRAGE_HELFER = """async wer => { const r = await navigator.serviceWorker.getRegistration();
+  const w = wer === 'wartet' ? r && r.waiting : navigator.serviceWorker.controller;
+  if (!w) return null;
+  return await new Promise(fertig => { const k = new MessageChannel(); k.port1.onmessage = m => fertig(m.data);
+    setTimeout(() => fertig('keine Antwort'), 3000); w.postMessage({ typ: 'version' }, [k.port2]); }); }"""
+NACHSEHEN = "navigator.serviceWorker.getRegistration().then(r => r.update()).catch(() => {})"
+GELADEN = "fetch('/app/app.css').then(r => r.text()).then(t => t.includes('/* Probe #21 */'))"
+
+
+@pytest.fixture(params=["chromium", "webkit"])
+async def versionen(request, aiohttp_server, planer, tmp_path, monkeypatch):
+    """Dienst mit Beispiel-Event, eine Seite der App im gewählten Browser und `ausliefern`, das eine neue Version
+    bereitstellt: neue Prüfsumme, neues Versionswort, App-Dateien aus einer Kopie (mit Probe-Zeile, ohne `fehlt`)."""
+    import shutil
+    from paula import dienst
+    daten = beispiel.anlegen(planer)
+    server = await aiohttp_server(app_bauen(Einstellungen(daten=":memory:"), planer))
+    schluessel = daten["event"]["schluessel"]
+    async with async_playwright() as p:
+        b = await (p.chromium.launch(executable_path=os.environ.get("PAULA_CHROMIUM") or None)
+                   if request.param == "chromium" else p.webkit.launch())
+        kontext = await b.new_context(viewport={"width": HANDY[0], "height": HANDY[1]}, locale="de-DE", has_touch=True)
+        await kontext.add_init_script(f"localStorage.setItem('paula.{schluessel}', '{{\"ich\": {daten['personen']['Ida']}}}')")
+        seite = await kontext.new_page()
+        await seite.goto(f"http://{server.host}:{server.port}/e/{schluessel}")
+        await expect(seite.locator("#titel")).to_have_text("Weihnachtstage")
+        await helfer_bereit(seite)
+
+        def ausliefern(wort, fehlt=None):
+            kopie = tmp_path / wort
+            shutil.copytree(dienst.WEB, kopie)
+            with open(kopie / "app.css", "a", encoding="utf-8") as f:
+                f.write("\n/* Probe #21 */\n")
+            if fehlt:
+                (kopie / fehlt).unlink()
+            monkeypatch.setattr(dienst, "WEB", kopie)
+            monkeypatch.setattr(dienst, "STAND_DER_APP", "probe-" + wort)
+            monkeypatch.setattr(dienst, "VERSION", wort + " · 24.12.2026")
+
+        yield seite, ausliefern
+        await b.close()
+
+
+async def test_neue_version_wird_angekuendigt_und_erst_auf_tipp_uebernommen(versionen):
+    seite, ausliefern = versionen
+    alt = await seite.evaluate(FRAGE_HELFER, "laeuft")
+    hinweis = seite.locator("#neu")
+    await expect(hinweis).to_be_hidden()
+    ausliefern("Lamm-Lampe")
+    await seite.evaluate(NACHSEHEN)
+    await expect(hinweis).to_be_visible(timeout=15000)
+    await expect(hinweis).to_contain_text("Neue Version verfügbar: Lamm-Lampe")
+    await expect(hinweis.locator("button")).to_have_text(["Später", "Aktualisieren"])
+    assert await seite.evaluate(FRAGE_HELFER, "wartet") == "Lamm-Lampe"
+    # Ohne Tipp bleibt die alte Version, auch nach dem Neuladen der Seite; der Hinweis kommt wieder.
+    assert not await seite.evaluate(GELADEN)
+    await seite.reload()
+    await expect(hinweis).to_be_visible(timeout=15000)
+    assert await seite.evaluate(FRAGE_HELFER, "laeuft") == alt and not await seite.evaluate(GELADEN)
+    # „Später“ blendet ihn aus.
+    await seite.locator("#neuSpaeter").click()
+    await expect(hinweis).to_be_hidden()
+    await seite.reload()
+    await expect(hinweis).to_be_visible(timeout=15000)
+    # Der Tipp lädt die neue Version: neuer Helfer, neue Dateien, nur noch ihr Vorrat.
+    async with seite.expect_navigation():
+        await seite.locator("#neuLaden").click()
+    await expect(seite.locator("#titel")).to_have_text("Weihnachtstage")
+    await helfer_bereit(seite)
+    assert await seite.evaluate(FRAGE_HELFER, "laeuft") == "Lamm-Lampe"
+    assert await seite.evaluate(GELADEN)
+    await expect(hinweis).to_be_hidden()
+    assert await seite.evaluate("caches.keys().then(k => k.filter(n => n.startsWith('paula-')))") == ["paula-probe-Lamm-Lampe"]
+
+
+async def test_hinweis_wartet_bis_nichts_ungespeichertes_offen_ist(versionen):
+    seite, ausliefern = versionen
+    hinweis = seite.locator("#neu")
+    feld = seite.locator("#pager .quick").first
+    await feld.fill("15:00 Kaffee")  # angefangen, noch nicht gespeichert
+    ausliefern("Lamm-Lampe")
+    await seite.evaluate(NACHSEHEN)
+    await warte_bis_wartet(seite)
+    await expect(hinweis).to_be_hidden()
+    await feld.fill("")
+    await expect(hinweis).to_be_visible()
+    # Ein offenes Formular hält ihn ebenso zurück; nach dem Schließen ist er wieder da.
+    await seite.locator("#pager .card").first.click()
+    await expect(seite.locator("#dlg")).to_be_visible()
+    await expect(hinweis).to_be_hidden()
+    await seite.keyboard.press("Escape")
+    await expect(seite.locator("#dlg")).to_be_hidden()
+    await expect(hinweis).to_be_visible()
+
+
+async def warte_bis_wartet(seite, sekunden=15):
+    for _ in range(sekunden * 10):
+        if await seite.evaluate(FRAGE_HELFER, "wartet"):
+            return
+        await asyncio.sleep(0.1)
+    raise AssertionError("keine neue Version wartet")
+
+
+async def test_unvollstaendiges_update_wird_verworfen(versionen):
+    seite, ausliefern = versionen
+    alt = await seite.evaluate(FRAGE_HELFER, "laeuft")
+    ausliefern("Lamm-Lampe", fehlt="app.css")  # Funkloch: eine Datei kommt nicht an
+    await seite.evaluate(NACHSEHEN)
+    await seite.wait_for_function("navigator.serviceWorker.getRegistration().then(r => !r.installing)")
+    await asyncio.sleep(0.5)
+    assert await seite.evaluate(FRAGE_HELFER, "wartet") is None
+    await expect(seite.locator("#neu")).to_be_hidden()
+    assert await seite.evaluate(FRAGE_HELFER, "laeuft") == alt
+    assert await seite.evaluate("caches.keys().then(k => k.filter(n => n.startsWith('paula-')).length)") == 1
+    # Kommt die Version beim nächsten Nachsehen vollständig an, wird sie angeboten.
+    ausliefern("Lamm-Leiter")
+    await seite.evaluate(NACHSEHEN)
+    await expect(seite.locator("#neu")).to_contain_text("Lamm-Leiter", timeout=15000)

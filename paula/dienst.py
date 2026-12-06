@@ -122,6 +122,23 @@ def _version() -> tuple[str, str]:
 VERSION, KENNUNG = _version()
 
 
+def _stand_der_app() -> str:
+    """Prüfsumme über alles, was der Helfer (sw.js) bevorratet: App-Dateien und Textkataloge.
+
+    Sie und nicht die Commit-Kennung macht einen neuen Helfer. So kündigt die App nur eine neue Version an, wenn sich
+    an ihr etwas geändert hat, nicht schon bei einer neuen Doku oder einer Änderung nur am Dienst (wie Frieda).
+    """
+    summe = hashlib.sha256()
+    for datei in sorted(WEB.rglob("*")):
+        if datei.is_file():
+            summe.update(datei.relative_to(WEB).as_posix().encode() + b"\0" + datei.read_bytes())
+    summe.update(json.dumps([texte.fuer_app(s) for s in sorted(texte.KATALOGE)], sort_keys=True).encode())
+    return summe.hexdigest()[:16]
+
+
+STAND_DER_APP = _stand_der_app()
+
+
 async def gesundheit(anfrage: web.Request) -> web.Response:
     return web.json_response({"ok": True, "version": VERSION, "kennung": KENNUNG}, headers={"Cache-Control": "no-cache"})
 
@@ -165,7 +182,17 @@ async def app_helfer(anfrage: web.Request) -> web.StreamResponse:
     """Der Service Worker der App (ohne Netz, Mitteilungen). Er liegt ganz oben, damit er für alle Events gilt."""
     kopf = {"Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff",
             "Content-Security-Policy": "default-src 'self'"}
-    return web.FileResponse(WEB / "sw.js", headers=kopf)
+    return web.Response(text=helfer_quelltext(), headers=kopf)
+
+
+def helfer_quelltext() -> str:
+    """sw.js mit dem Stand der Software: Jede neue Version ist so ein neuer Helfer, den der Browser als Update erkennt.
+
+    Den Stand liest diese Funktion bei jedem Abruf (STAND_DER_APP, VERSION), damit Tests eine neue Version vorspielen können.
+    """
+    wort = VERSION.split(" · ")[0]
+    quelle = (WEB / "sw.js").read_text(encoding="utf-8")
+    return quelle.replace("'__KENNUNG__'", json.dumps(STAND_DER_APP)).replace("'__VERSION__'", json.dumps(wort))
 
 
 async def push_schluessel(anfrage: web.Request) -> web.Response:

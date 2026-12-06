@@ -499,3 +499,29 @@ async def test_unterpunkt_und_schnelleingabe_nennen_die_person_im_verlauf(fest):
     assert [(a["art"], a["person"], a["name"], a["quelle"]) for a in verlauf["aenderungen"]] == [
         ("geaendert", ida, "Ida", "app"), ("angelegt", None, None, "app")]
     assert verlauf["aenderungen"][0]["angaben"] == [{"feld": "unterpunkt", "text": "Butter", "neu": True}]
+
+
+async def test_helfer_traegt_den_stand_der_app(fest, monkeypatch):
+    """Issue #21: Eine neue Version ist ein neuer Helfer; gleicher Inhalt gibt denselben Helfer (keine Phantom-Updates)."""
+    from paula import dienst
+    dienst_, _, _ = fest
+    erst = await (await dienst_.get("/sw.js")).text()
+    assert "__KENNUNG__" not in erst and "__VERSION__" not in erst
+    assert f"const KENNUNG = \"{dienst.STAND_DER_APP}\"" in erst
+    assert dienst._stand_der_app() == dienst.STAND_DER_APP  # erneut berechnet: derselbe Stand
+    assert await (await dienst_.get("/sw.js")).text() == erst
+    monkeypatch.setattr(dienst, "STAND_DER_APP", "anders")
+    monkeypatch.setattr(dienst, "VERSION", "Lamm-Lampe · 24.12.2026")
+    neu = await (await dienst_.get("/sw.js")).text()
+    assert 'const KENNUNG = "anders"' in neu and 'const VERSION = "Lamm-Lampe"' in neu
+
+
+def test_stand_der_app_folgt_den_dateien(tmp_path, monkeypatch):
+    import shutil
+    from paula import dienst
+    kopie = tmp_path / "web"
+    shutil.copytree(dienst.WEB, kopie)
+    monkeypatch.setattr(dienst, "WEB", kopie)
+    assert dienst._stand_der_app() == dienst.STAND_DER_APP
+    (kopie / "app.css").write_text((kopie / "app.css").read_text(encoding="utf-8") + "\n", encoding="utf-8")
+    assert dienst._stand_der_app() != dienst.STAND_DER_APP
