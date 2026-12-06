@@ -461,6 +461,16 @@ async def test_emoji_wird_geprueft(ida, planer, fest):
     assert fest["eintrag"]("Flagge hissen")["emoji"] == "🇦🇹"
     assert not any(e["titel"] == "Zwei Emojis" for e in planer.eintraege(fest["nr"]))
     assert not any(a["bezeichnung"] == "Deko" for a in planer.arten(fest["nr"]))
+    # GIVEN ein alter Wert, der der Regel nicht genügt / WHEN über den Konnektor anderes geändert wird
+    # THEN bleibt er erhalten (wie über die Web-App).
+    nummer = fest["eintrag"]("Flagge hissen")["id"]
+    art = next(a for a in planer.arten(fest["nr"]) if a["bezeichnung"] == "Ausflug")["id"]
+    planer.db.execute("UPDATE eintraege SET emoji = 'ok' WHERE id = ?", (nummer,))
+    planer.db.execute("UPDATE arten SET emoji = 'ab' WHERE id = ?", (art,))
+    await ida.ruf("eintrag_aendern", nummer=nummer, titel="Flagge einholen")
+    assert fest["eintrag"]("Flagge einholen")["emoji"] == "ok"
+    await ida.ruf("art_aendern", art="Ausflug", bezeichnung="Wanderung")
+    assert next(a for a in planer.arten(fest["nr"]) if a["id"] == art)["emoji"] == "ab"
     # THEN sagt die Beschreibung der Angabe in beiden Sprachen, dass genau ein Emoji erwartet wird.
     assert "genau ein Emoji" in texte.text("de", "konnektor.angabe.emoji.text")
     assert "exactly one emoji" in texte.text("en", "konnektor.angabe.emoji.text")

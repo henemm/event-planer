@@ -33,7 +33,7 @@ Die Grundmechanik folgt Frieda Reist (Konnektor, Kalender-Abo, Web-App zum Insta
 
 - **Jeder Tag des Events ist eine Spalte**, mit Wochentag und Datum im Kopf; es soll wie ein Kalender wirken.
 - **Spalte „Möglichst bald“** vor dem ersten Tag: alles ohne festen Tag, das so früh wie möglich erledigt sein soll, auf Wunsch mit einer Frist („spätestens bis“). Die Frist darf vor dem Event oder an einem Tag des Events liegen. Am Tag der Frist zeigt die Tagesspalte oben einen Hinweis auf den noch offenen Eintrag.
-- **Ansichten:** gesamter Zeitraum (alle Spalten nebeneinander) oder ein einzelner Tag.
+- **Ansichten:** gesamter Zeitraum (die Spalten nebeneinander, die Reihe rollt seitlich) oder ein einzelner Tag.
 - **Filter:** nur meine Einträge; Erledigtes ausblenden; vergangene Tage ausblenden (so voreingestellt).
 - **Verschieben** eines Eintrags auf einen anderen Tag durch Ziehen oder über „Verschieben auf“ im geöffneten Eintrag.
 - **Schnelleingabe** in jeder Spalte: Titel tippen und bestätigen; eine vorangestellte Uhrzeit („15:00 Kaffee“) wird übernommen.
