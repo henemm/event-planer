@@ -139,7 +139,7 @@ button{cursor:pointer}
 .cd{font-size:0.8438rem;color:var(--muted)}
 .cb>.cf{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;font-size:0.7812rem;color:var(--muted);margin-top:4px}
 .who{display:inline-flex}
-.av{width:24px;height:24px;border-radius:50%;background:var(--col);color:var(--ink);font-size:0.6875rem;font-weight:600;display:grid;place-items:center;margin-right:-4px;box-shadow:0 0 0 1.5px var(--surface)}
+.av{width:24px;height:24px;border-radius:50%;background:var(--col);color:var(--ink);font-size:0.6875rem;font-weight:600;display:grid;place-items:center;margin-right:3px;box-shadow:0 0 0 1.5px var(--surface)}
 .who .av:last-child{margin-right:0}
 .all{border-radius:999px;padding:2px 9px;font-weight:600;color:var(--ink);font-size:0.7188rem;background:var(--col)}
 .cnt{display:inline-flex;align-items:center;gap:4px;font-variant-numeric:tabular-nums}
@@ -350,6 +350,8 @@ details>summary{display:list-item}
 .me .av.zw,.people .av.zw,.av.gross.zw{font-size:0.8438rem}
 .me .av.bild,.people .av.bild,.av.gross.bild{font-size:1.25rem}
 .av.me-av{box-shadow:0 0 0 1.5px var(--surface),0 0 0 3px var(--ink)}
+/* Karten: Kreise nebeneinander statt überlappend; der Ring des eigenen Kreises braucht 3px Platz je Seite. */
+.who .av.me-av{margin-left:3px;margin-right:6px}
 /* Kreis als Knopf auf der Personen-Seite (öffnet die Emoji-Wahl) */
 .avk{border:0;background:none;padding:0;border-radius:50%;flex:none;position:relative;line-height:0}
 .avk::after{content:"";position:absolute;inset:-3px}
