@@ -559,6 +559,7 @@ async def test_kalender_wahl_lesen(fest, planer):
     dort = (await anderes.json())["event"]
     mia = planer.personen(dort["id"])[0]["id"]
     for ziel in (f"{pfad}/personen/999/kalender", f"{pfad}/personen/{mia}/kalender", f"{pfad}/personen/abc/kalender",
+                 f"{pfad}/personen/{'9' * 400}/kalender",
                  f"/api/e/{dort['schluessel']}/personen/{ida}/kalender", f"/api/e/gibt-es-nicht/personen/{ida}/kalender"):
         fehlt = await dienst.get(ziel)
         assert fehlt.status == 404 and (await fehlt.json())["fehler"] == "unbekannt", ziel
