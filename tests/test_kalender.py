@@ -1,11 +1,14 @@
 """Das Kalender-Abo: zuerst die Erzeugung ohne HTTP, dann der echte Weg über den Dienst. Alle Daten sind erfunden."""
+import json
 import re
+from pathlib import Path
 
 import pytest
 
 from paula import kalender
 from paula.dienst import app_bauen
 from paula.einstellungen import Einstellungen
+from tests import beispiel
 
 
 def lesen(text: str) -> list[dict]:
@@ -297,3 +300,213 @@ def test_abo_bleibt_ohne_verlauf_und_ohne_personen_emoji(plan, monkeypatch):
     nachher = ausgaben()
     assert [n.encode() for n in nachher] == [v.encode() for v in vorher]
     assert not any(zeichen in text for text in nachher for zeichen in ("🦊", "🐻", "claude", "Claude"))
+
+
+# ---- Arten je Person (Issue #22) -----------------------------------------------------------------------------------
+
+UHR = "2026-12-06T10:00:00Z"
+# Der Vergleichstext für AC-10: mit dem Stand vor der Änderung erzeugt (feste Uhr, nur erfundene Daten) und abgelegt.
+VERGLEICH = Path(__file__).parent / "kalender_vergleich.json"
+
+
+def vergleich_beispiel(planer) -> dict[str, str]:
+    """Die Abos des Beispiel-Events, ohne dass jemand eine Wahl getroffen hat: je Abo sein Text.
+
+    Ida und Karl, je „alles“ und „nur meins“, dazu Idas Abo für alle ihre Events (ein zweites Event mit einem Eintrag
+    einer freigegebenen und einer nicht freigegebenen Art). Ein Eintrag ohne Art steht im Plan und fehlt im Abo.
+    """
+    daten = beispiel.anlegen(planer)
+    nr, wer = daten["event"]["id"], daten["personen"]
+    planer.eintrag_anlegen(nr, {"titel": "Noch ohne Art", "tag": daten["heute"], "alle": True, "emoji": "🧩"})
+    fest = planer.event_anlegen_durch(nr, wer["Ida"], {"titel": "Sommerfest", "erster_tag": "2027-07-03", "letzter_tag": "2027-07-04"})
+    dort = {a["emoji"]: a["id"] for a in planer.arten(fest["id"])}
+    planer.eintrag_anlegen(fest["id"], {"titel": "Grillen", "tag": "2027-07-03", "art": dort["🍽️"], "zustaendig": [fest["ich"]],
+                                        "zeit": {"art": "uhrzeit", "beginn": "18:00"}})
+    planer.eintrag_anlegen(fest["id"], {"titel": "Kohle kaufen", "tag": "2027-07-03", "art": dort["🛒"], "zustaendig": [fest["ich"]]})
+    aus = {f"{name.lower()}_{'meins' if meins else 'alles'}": abo(planer, nr, wer[name], meins)
+           for name in ("Ida", "Karl") for meins in (False, True)}
+    paare, alle = planer.personen_zu_kalender(planer.adressen(nr, wer["Ida"])["kalender_alle"])
+    assert alle and len(paare) == 2
+    aus["ida_alle_alles"] = kalender.erzeugen(planer, paare, False, alle)
+    aus["ida_alle_meins"] = kalender.erzeugen(planer, paare, True, alle)
+    return aus
+
+
+def vergleich_stufe5(pfad: str) -> dict[str, str]:
+    """Die Abos aus einer Datenbankdatei der Stufe 5 (Bestand): Ida und Karl, je „alles“ und „nur meins“."""
+    from paula import speicher
+
+    alt = beispiel.stufe5_datei(pfad)
+    planer = speicher.Planer(pfad)
+    try:
+        return {f"stufe5_{name.lower()}_{'meins' if meins else 'alles'}": abo(planer, alt["nr"], alt["personen"][name], meins)
+                for name in ("Ida", "Karl") for meins in (False, True)}
+    finally:
+        planer.schliessen()
+
+
+def titel_im(text: str) -> list[str]:
+    return [t["SUMMARY"] for t in lesen(text)]
+
+
+def test_abo_ohne_eigene_wahl_bleibt_byte_fuer_byte_gleich(planer, monkeypatch):
+    # AC-10: GIVEN das Beispiel-Event bei fester Uhr und niemand hat eine Wahl getroffen / WHEN die Abos für Ida und
+    # Karl (alles, nur meins) und das Abo für alle Events abgerufen werden / THEN ist jede Ausgabe Byte für Byte gleich
+    # dem Text, der vor der Änderung erzeugt wurde; Einträge ohne Art fehlen weiter.
+    monkeypatch.setattr("paula.speicher._jetzt", lambda: UHR)
+    erwartet = json.loads(VERGLEICH.read_text(encoding="utf-8"))
+    ausgaben = vergleich_beispiel(planer)
+    assert set(ausgaben) == {"ida_alles", "ida_meins", "karl_alles", "karl_meins", "ida_alle_alles", "ida_alle_meins"}
+    for name, text in ausgaben.items():
+        assert text.encode() == erwartet[name].encode(), name
+        assert "Noch ohne Art" not in text and "Kohle kaufen" not in text and "Großeinkauf" not in text, name
+    assert "20261206T100000Z" in ausgaben["ida_alles"] and len(lesen(ausgaben["ida_alles"])) == 14
+    assert "Grillen" in ausgaben["ida_alle_meins"] and ausgaben["ida_alles"] != ausgaben["ida_meins"]
+
+
+def test_abo_aus_dem_bestand_bleibt_byte_fuer_byte_gleich(tmp_path):
+    # Test 1 des Testplans, AC-10: GIVEN eine Datenbank der Stufe 5 mit Personen, Arten und Einträgen / WHEN Paula sie
+    # öffnet / THEN ist jedes Abo Byte für Byte wie vorher (auch nach einem zweiten Start).
+    erwartet = json.loads(VERGLEICH.read_text(encoding="utf-8"))
+    ausgaben = vergleich_stufe5(str(tmp_path / "stufe5.db"))
+    assert len(ausgaben) == 4
+    for name, text in ausgaben.items():
+        assert text.encode() == erwartet[name].encode(), name
+    assert titel_im(ausgaben["stufe5_karl_alles"]) == ["🎉 Kirchgang (due today)", "🍽️ Frühstück (as early as possible)", "🎁 Bescherung"]
+    from paula import speicher
+    planer = speicher.Planer(str(tmp_path / "stufe5.db"))
+    assert abo(planer, 1, 2, False).encode() == erwartet["stufe5_ida_alles"].encode()
+    planer.schliessen()
+
+
+def test_jede_person_bekommt_die_arten_ihrer_wahl(plan):
+    # AC-11, Test 2 des Testplans: GIVEN Karl schaltet Einkauf ein und Ida schaltet Programm aus / WHEN die Abos erzeugt
+    # werden / THEN enthält Karls Abo Einkauf und Programm, Idas weder Programm noch Einkauf; Tom ist unverändert.
+    planer, nr, wer, art = plan
+    for titel, welche in (("Bescherung", "programm"), ("Festessen", "programm"), ("Frühstück", "essen"), ("Großeinkauf", "einkauf"),
+                          ("Getränke holen", "einkauf"), ("Abwasch", "aufgabe")):
+        planer.eintrag_anlegen(nr, {"titel": titel, "tag": "2026-12-24", "art": art[welche]})
+    vorher = abo(planer, nr, wer["Tom"], False)
+    planer.kalender_wahl_setzen(nr, wer["Karl"], {"arten": {str(art["einkauf"]): True}})
+    planer.kalender_wahl_setzen(nr, wer["Ida"], {"arten": {str(art["programm"]): False}})
+    ida, karl = abo(planer, nr, wer["Ida"], False), abo(planer, nr, wer["Karl"], False)
+    assert titel_im(karl) == ["🎉 Bescherung", "🎉 Festessen", "🍽️ Frühstück", "🛒 Großeinkauf", "🛒 Getränke holen"]
+    assert titel_im(ida) == ["🍽️ Frühstück"]
+    assert ida != karl
+    assert abo(planer, nr, wer["Tom"], False).encode() == vorher.encode()
+    # Ida schaltet Einkauf ein und Programm bleibt aus: Karls Abo ändert sich dadurch nicht.
+    planer.kalender_wahl_setzen(nr, wer["Ida"], {"arten": {str(art["einkauf"]): True}})
+    assert titel_im(abo(planer, nr, wer["Ida"], False)) == ["🍽️ Frühstück", "🛒 Großeinkauf", "🛒 Getränke holen"]
+    assert abo(planer, nr, wer["Karl"], False).encode() == karl.encode()
+
+
+def test_eintraege_ohne_art_nur_fuer_wer_sie_waehlt(plan):
+    # AC-12: GIVEN Einträge ohne Art / WHEN Ida „ohne Art“ einschaltet / THEN erscheinen sie in Idas Abo (Titel nur mit
+    # dem eigenen Emoji des Eintrags), bei Karl und bei Vorgabe nicht; nach dem Ausschalten verschwinden sie wieder.
+    planer, nr, wer, art = plan
+    planer.eintrag_anlegen(nr, {"titel": "Überraschung", "tag": "2026-12-24", "emoji": "🧩", "alle": True})
+    planer.eintrag_anlegen(nr, {"titel": "Noch offen", "tag": "2026-12-25", "zeit": {"art": "uhrzeit", "beginn": "11:00", "dauer": 30}})
+    planer.eintrag_anlegen(nr, {"titel": "Brief einwerfen", "tag": None, "frist": "2026-12-23"})
+    planer.eintrag_anlegen(nr, {"titel": "Irgendwann ohne Frist", "tag": None})
+    assert lesen(abo(planer, nr, wer["Ida"], False)) == []
+    planer.kalender_wahl_setzen(nr, wer["Ida"], {"ohne_art": True})
+    termine = lesen(abo(planer, nr, wer["Ida"], False))
+    assert [t["SUMMARY"] for t in termine] == ["Brief einwerfen (spätestens heute)", "🧩 Überraschung", "Noch offen"]
+    assert termine[1]["DESCRIPTION"] == "Für alle" and termine[2]["DTSTART"] == "20261225T110000"
+    assert lesen(abo(planer, nr, wer["Karl"], False)) == []
+    planer.kalender_wahl_setzen(nr, wer["Ida"], {"ohne_art": False})
+    assert lesen(abo(planer, nr, wer["Ida"], False)) == []
+
+
+def test_nur_meins_und_die_wahl_gelten_beide(plan):
+    # AC-13: GIVEN Ida hat Programm aus- und Einkauf eingeschaltet / WHEN das Abo „nur meins“ erzeugt wird / THEN
+    # erscheinen nur Einträge, die Ida gehören oder für alle sind, und davon nur die Arten ihrer Wahl.
+    planer, nr, wer, art = plan
+    for titel, welche, mehr in (("Programm für Ida", "programm", {"zustaendig": [wer["Ida"]]}), ("Essen für Ida", "essen", {"zustaendig": [wer["Ida"]]}),
+                                ("Essen für Karl", "essen", {"zustaendig": [wer["Karl"]]}), ("Essen für alle", "essen", {"alle": True}),
+                                ("Einkauf für Ida", "einkauf", {"zustaendig": [wer["Ida"]]}), ("Einkauf für Karl", "einkauf", {"zustaendig": [wer["Karl"]]}),
+                                ("Einkauf für niemanden", "einkauf", {}), ("Aufgabe für Ida", "aufgabe", {"zustaendig": [wer["Ida"]]})):
+        planer.eintrag_anlegen(nr, {"titel": titel, "tag": "2026-12-25", "art": art[welche], **mehr})
+    planer.kalender_wahl_setzen(nr, wer["Ida"], {"arten": {str(art["programm"]): False, str(art["einkauf"]): True}})
+    assert titel_im(abo(planer, nr, wer["Ida"], True)) == ["🍽️ Essen für Ida", "🍽️ Essen für alle", "🛒 Einkauf für Ida"]
+    assert titel_im(abo(planer, nr, wer["Ida"], False)) == ["🍽️ Essen für Ida", "🍽️ Essen für Karl", "🍽️ Essen für alle", "🛒 Einkauf für Ida",
+                                                            "🛒 Einkauf für Karl", "🛒 Einkauf für niemanden"]
+    assert titel_im(abo(planer, nr, wer["Karl"], True)) == ["🍽️ Essen für Karl", "🍽️ Essen für alle"]
+
+
+def test_abo_fuer_alle_events_nimmt_je_event_die_wahl_dort(plan):
+    # AC-14: GIVEN Ida ist in zwei Events dabei und schaltet nur im ersten Einkauf ein / WHEN das Abo für alle Events
+    # erzeugt wird / THEN erscheinen Einkauf-Einträge nur aus dem ersten Event; im zweiten gilt die Vorgabe.
+    planer, nr, wer, art = plan
+    planer.eintrag_anlegen(nr, {"titel": "Nüsse kaufen", "tag": "2026-12-23", "art": art["einkauf"]})
+    planer.eintrag_anlegen(nr, {"titel": "Bescherung", "tag": "2026-12-24", "art": art["programm"]})
+    fest = planer.event_anlegen_durch(nr, wer["Ida"], {"titel": "Sommerfest", "erster_tag": "2027-07-03", "letzter_tag": "2027-07-04"})
+    dort = {a["emoji"]: a["id"] for a in planer.arten(fest["id"])}
+    planer.eintrag_anlegen(fest["id"], {"titel": "Kohle kaufen", "tag": "2027-07-03", "art": dort["🛒"]})
+    planer.eintrag_anlegen(fest["id"], {"titel": "Grillen", "tag": "2027-07-03", "art": dort["🍽️"]})
+    planer.kalender_wahl_setzen(nr, wer["Ida"], {"arten": {str(art["einkauf"]): True}})
+    paare, alle = planer.personen_zu_kalender(planer.adressen(nr, wer["Ida"])["kalender_alle"])
+    assert titel_im(kalender.erzeugen(planer, paare, False, alle)) == ["🛒 Nüsse kaufen", "🎉 Bescherung", "🍽️ Grillen"]
+    # Umgekehrt: Im zweiten Event Essen ausschalten trifft das erste nicht.
+    planer.kalender_wahl_setzen(fest["id"], fest["ich"], {"arten": {str(dort["🍽️"]): False, str(dort["🛒"]): True}})
+    planer.eintrag_anlegen(nr, {"titel": "Frühstück", "tag": "2026-12-25", "art": art["essen"]})
+    assert titel_im(kalender.erzeugen(planer, paare, False, alle)) == ["🛒 Nüsse kaufen", "🎉 Bescherung", "🍽️ Frühstück", "🛒 Kohle kaufen"]
+
+
+def test_wahl_gilt_gleich_in_jeder_sprache_und_die_texte_bleiben(plan):
+    # AC-35 (Kalender): GIVEN Karl hat Englisch als Sprache / WHEN er eine Wahl trifft / THEN gilt dieselbe Regel wie
+    # bei Ida, und die Texte seines Kalenders bleiben englisch.
+    planer, nr, wer, art = plan
+    planer.person_aendern(nr, wer["Karl"], {"sprache": "en"})
+    planer.eintrag_anlegen(nr, {"titel": "Brunch", "tag": "2026-12-26", "art": art["essen"], "alle": True, "zeit": {"art": "tageszeit", "wert": "vormittag"}})
+    planer.eintrag_anlegen(nr, {"titel": "Wrap gifts", "tag": None, "art": art["aufgabe"], "frist": "2026-12-23"})
+    planer.eintrag_anlegen(nr, {"titel": "Loose end", "tag": "2026-12-26", "zustaendig": [wer["Karl"]]})
+    for person in ("Karl", "Ida"):
+        planer.kalender_wahl_setzen(nr, wer[person], {"arten": {str(art["aufgabe"]): True, str(art["essen"]): False}, "ohne_art": True})
+    karl = abo(planer, nr, wer["Karl"], True)
+    assert titel_im(karl) == ["Loose end"] and kopf(karl, "X-WR-CALNAME") == "Weihnachten bei Ida (only mine)"
+    alles = lesen(abo(planer, nr, wer["Karl"], False))
+    assert [t["SUMMARY"] for t in alles] == ["📌 Wrap gifts (due today)", "Loose end"] and alles[1]["DESCRIPTION"] == "For: Karl"
+    assert titel_im(abo(planer, nr, wer["Ida"], False)) == ["📌 Wrap gifts (spätestens heute)", "Loose end"]
+
+
+def test_event_ohne_arten_zeigt_genau_die_eintraege_ohne_art(plan):
+    # AC-34 (Kalender): GIVEN ein Event, in dem alle Arten gelöscht sind / WHEN „ohne Art“ gesetzt ist / THEN enthält
+    # das Abo genau die Einträge ohne Art.
+    planer, nr, wer, art = plan
+    planer.eintrag_anlegen(nr, {"titel": "War Programm", "tag": "2026-12-24", "art": art["programm"]})
+    planer.eintrag_anlegen(nr, {"titel": "Nie eine Art", "tag": "2026-12-25"})
+    for nummer in art.values():
+        planer.art_loeschen(nr, nummer)
+    assert lesen(abo(planer, nr, wer["Ida"], False)) == []
+    assert planer.kalender_wahl_setzen(nr, wer["Ida"], {"ohne_art": True}) == {"arten": [], "ohne_art": True}
+    assert titel_im(abo(planer, nr, wer["Ida"], False)) == ["War Programm", "Nie eine Art"]
+    assert lesen(abo(planer, nr, wer["Karl"], False)) == []
+
+
+async def test_adresse_bleibt_und_der_inhalt_wechselt_mit_der_wahl(dienst, plan):
+    # AC-15: GIVEN das Abo einer Person über den Dienst mit ETag E / WHEN sie eine Wahl ändert / THEN liefert dieselbe
+    # Adresse einen anderen Inhalt mit anderem ETag (200 statt 304); ohne weitere Änderung bringt der neue ETag 304.
+    planer, nr, wer, art = plan
+    planer.eintrag_anlegen(nr, {"titel": "Nüsse kaufen", "tag": "2026-12-23", "art": art["einkauf"]})
+    planer.eintrag_anlegen(nr, {"titel": "Bescherung", "tag": "2026-12-24", "art": art["programm"]})
+    wo = f"/api/e/{planer.event_lesen(nr)['schluessel']}/personen/{wer['Ida']}"
+    adressen = await (await dienst.get(wo + "/adressen")).json()
+    pfad = adressen["kalender_alles"].removeprefix("https://paula.example")
+    erste = await dienst.get(pfad)
+    marke, vorher = erste.headers["ETag"], (await erste.read()).decode()
+    assert titel_im(vorher) == ["🎉 Bescherung"]
+    assert (await dienst.get(pfad, headers={"If-None-Match": marke})).status == 304
+    geaendert = await dienst.patch(wo + "/kalender", json={"arten": {str(art["einkauf"]): True}})
+    assert geaendert.status == 200
+    neu = await dienst.get(pfad, headers={"If-None-Match": marke})
+    assert neu.status == 200 and neu.headers["ETag"] != marke
+    assert titel_im((await neu.read()).decode()) == ["🛒 Nüsse kaufen", "🎉 Bescherung"]
+    assert (await dienst.get(pfad, headers={"If-None-Match": neu.headers["ETag"]})).status == 304
+    assert await (await dienst.get(wo + "/adressen")).json() == adressen
+    # Karls Abo ist davon unberührt.
+    karl = f"/kalender/{planer.adressen(nr, wer['Karl'])['kalender']}/alles.ics"
+    assert titel_im((await (await dienst.get(karl)).read()).decode()) == ["🎉 Bescherung"]
+    # Zurückgenommen: wieder genau der Text von vorher.
+    await dienst.patch(wo + "/kalender", json={"arten": {str(art["einkauf"]): False}})
+    assert (await (await dienst.get(pfad)).read()).decode().encode() == vorher.encode()

@@ -612,13 +612,22 @@ async def test_einstellungen_menue_und_zurueck(buehne, groesse):
     assert not seite.fehler
 
 
+# Wortlaut der Seite „Kalender abonnieren“ seit #22 (freigegebener Entwurf A).
+KAL_HINWEIS = "Der Kalender hält sich von selbst aktuell; je nach Kalender-App dauert es ein paar Stunden, bis eine Änderung ankommt."
+KAL_ALLE_HINWEIS = ("Zeigt alle Events, bei denen du dabei bist; neue kommen von selbst dazu. "
+                    "Welche Arten erscheinen, wählst du in jedem Event selbst.")
+KAL_LISTE = "Aus diesem Event in meinem Kalender"
+KAL_OHNE_ART = "Einträge ohne Art"
+KAL_WAHL_HINWEIS = ("Die Wahl gilt nur für dich. Deine Adresse bleibt gleich; die Kalender-App übernimmt die Änderung beim nächsten "
+                    "Abgleich. Aus „Möglichst bald“ erscheinen nur Einträge mit Frist.")
+
+
 async def test_kalender_abonnieren_adresse_kopieren(buehne):
     seite = await buehne["oeffnen"](DESKTOP)
     await seite.context.grant_permissions(["clipboard-read", "clipboard-write"])
     await menue(seite, "Kalender abonnieren")
-    await expect(seite.locator("#dlg .hint")).to_have_text(
-        "Der Kalender hält sich von selbst aktuell; je nach Kalender-App dauert es ein paar Stunden, bis eine Änderung ankommt."
-        " Im Kalender erscheinen Programm und Essen, aus „Möglichst bald“ nur Einträge mit Frist.")
+    # Seit #22 (AC-22, AC-32) nennt der Hinweis oben die Arten nicht mehr; die Seite hat darunter einen zweiten Hinweis.
+    await expect(seite.locator("#kalHinweis")).to_have_text(KAL_HINWEIS)
     kalender = buehne["planer"].adressen(buehne["nr"], buehne["personen"]["Ida"])["kalender"]
     await expect(seite.locator("#adresse")).to_have_text(re.compile(rf"^http://[^/]+/kalender/{kalender}/alles\.ics$"))
     await seite.click("#kopieren")
@@ -633,12 +642,12 @@ async def test_kalender_abonnieren_adresse_kopieren(buehne):
     alle = buehne["planer"].adressen(buehne["nr"], buehne["personen"]["Ida"])["kalender_alle"]
     await seite.locator("#dlg .opt", has_text="Alle meine Events").click()
     await expect(seite.locator("#adresse")).to_have_text(re.compile(rf"/kalender/{alle}/meins\.ics$"))
-    await expect(seite.locator("#dlg .hint")).to_contain_text("neue kommen von selbst dazu")
+    await expect(seite.locator("#kalHinweis")).to_have_text(KAL_ALLE_HINWEIS)
     await seite.locator("#dlg .opt", has_text="Alles").click()
     await expect(seite.locator("#adresse")).to_have_text(re.compile(rf"/kalender/{alle}/alles\.ics$"))
     await seite.locator("#dlg .opt", has_text="Dieses Event").click()
     await expect(seite.locator("#adresse")).to_have_text(re.compile(rf"/kalender/{kalender}/alles\.ics$"))
-    await expect(seite.locator("#dlg .hint")).to_contain_text("Programm und Essen")
+    await expect(seite.locator("#kalHinweis")).to_have_text(KAL_HINWEIS)
     await kein_seitliches_rollen(seite)
     assert not seite.fehler
 
@@ -818,7 +827,7 @@ async def test_verwaltung_auf_englisch(buehne):
     seite = await buehne["oeffnen"](DESKTOP, person="Lea")
     await seite.click("#meBtn")
     await seite.locator("#dlg .menu button", has_text="Types").click()
-    await expect(seite.locator("#dlg .sw span").first).to_have_text("Show in calendar")
+    await expect(seite.locator("#dlg .sw span").first).to_have_text("Show in calendar (default for everyone)")  # seit #22 (AC-30)
     await expect(seite.locator("#dlg .lb")).to_have_text("Quick entries are created as")
     await expect(seite.get_by_label("Remove Essen")).to_be_visible()
 
@@ -2726,3 +2735,339 @@ async def test_unvollstaendiges_update_wird_verworfen(versionen):
     ausliefern("Lamm-Leiter")
     await seite.evaluate(NACHSEHEN)
     await expect(seite.locator("#neu")).to_contain_text("Lamm-Leiter", timeout=15000)
+
+
+# ---- Kalender-Abo: Arten je Person (Issue #22) ---------------------------------------------------------------------
+
+REIHENFOLGE = """ueberschrift => { const d = document.querySelector('#dlg');
+  const kopf = [...d.querySelectorAll('*')].find(e => !e.children.length && e.textContent.trim() === ueberschrift);
+  const teile = [d.querySelector('#kalHinweis'), d.querySelector('.opts'), kopf, ...d.querySelectorAll('[data-kalender-art]'),
+    d.querySelector('[data-kalender-ohne]'), d.querySelector('#kalWahlHinweis'), d.querySelector('#adresse'), d.querySelector('.foot')];
+  return teile.every(Boolean) && teile.slice(1).every((e, i) => !!(teile[i].compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING)); }"""
+
+
+async def kalender_seite(seite, arten=4, punkt="Kalender abonnieren"):
+    """Öffnet „Kalender abonnieren“ und wartet, bis Liste und Adresse da sind; gibt die Haken der Arten und den für „ohne Art“."""
+    await seite.click("#meBtn")
+    await seite.locator("#dlg .menu button", has_text=punkt).click()
+    haken, ohne = seite.locator("#dlg [data-kalender-art]"), seite.locator("#dlg [data-kalender-ohne]")
+    await expect(haken).to_have_count(arten)
+    await expect(ohne).to_have_count(1)
+    await expect(seite.locator("#adresse")).to_have_text(re.compile(r"\.ics$"))
+    return haken, ohne
+
+
+async def gesetzt(haken):
+    return await haken.evaluate_all("h => h.map(x => x.checked)")
+
+
+def wahl_von(buehne, person="Ida"):
+    """Die gespeicherte Wahl kurz: (Bezeichnungen mit Haken, ohne Art)."""
+    wahl = buehne["planer"].kalender_wahl(buehne["nr"], buehne["personen"][person])
+    return [a["bezeichnung"] for a in wahl["arten"] if a["zeigen"]], wahl["ohne_art"]
+
+
+def abweichungen(planer):
+    return planer.db.execute("SELECT COUNT(*) FROM kalender_wahl").fetchone()[0]
+
+
+def art_nr(buehne, bezeichnung):
+    return next(a["id"] for a in buehne["planer"].arten(buehne["nr"]) if a["bezeichnung"] == bezeichnung)
+
+
+def kalender_anfragen(seite, methode):
+    """Zählt die Anfragen der Seite an `…/personen/<nr>/kalender` mit dieser Methode."""
+    from urllib.parse import urlparse
+
+    gezaehlt = []
+    seite.on("request", lambda a: gezaehlt.append(a) if a.method == methode and urlparse(a.url).path.endswith("/kalender") else None)
+    return gezaehlt
+
+
+async def abruf(seite):
+    """Holt die Adresse aus dem Feld über HTTP, außerhalb der Seite: (Adresse, Kalendertext)."""
+    adresse = await seite.locator("#adresse").inner_text()
+    antwort = await seite.request.get(adresse)
+    assert antwort.status == 200 and antwort.headers["content-type"].startswith("text/calendar")
+    return adresse, (await antwort.body()).decode()
+
+
+async def test_kalender_liste_zeigt_die_vorgabe_mit_dem_freigegebenen_wortlaut(buehne):
+    # AC-22: GIVEN Ida öffnet „Kalender abonnieren“ ohne eigene Wahl / THEN stehen von oben nach unten: der Hinweis, die
+    # Überschrift, je Art eine Zeile mit Emoji und Bezeichnung (Programm und Essen mit Haken, Einkauf und Aufgabe ohne),
+    # die Zeile „Einträge ohne Art“ ohne Haken, der Hinweis zur Wahl, das Adressfeld.
+    seite = await buehne["oeffnen"](DESKTOP)
+    geholt = kalender_anfragen(seite, "GET")
+    haken, ohne = await kalender_seite(seite)
+    await expect(seite.locator("#kalHinweis")).to_have_text(KAL_HINWEIS)
+    await expect(seite.locator("#dlg").get_by_text(KAL_LISTE, exact=True)).to_be_visible()
+    zeilen = seite.locator("#dlg label.sw")
+    await expect(zeilen).to_have_text([re.compile(r"^\s*🎉\s*Programm\s*$"), re.compile(r"^\s*🍽️\s*Essen\s*$"), re.compile(r"^\s*🛒\s*Einkauf\s*$"),
+                                       re.compile(r"^\s*📌\s*Aufgabe\s*$"), re.compile(rf"^\s*{KAL_OHNE_ART}\s*$")])
+    assert await zeilen.locator("input[type=checkbox]").count() == 5
+    assert await gesetzt(haken) == [True, True, False, False]
+    assert await haken.evaluate_all("h => h.map(x => x.dataset.kalenderArt)") == [str(a["id"]) for a in buehne["planer"].arten(buehne["nr"])]
+    await expect(ohne).not_to_be_checked()
+    await expect(seite.locator("#kalWahlHinweis")).to_have_text(KAL_WAHL_HINWEIS)
+    await expect(seite.locator("#dlg .hint")).to_have_text([KAL_HINWEIS, KAL_WAHL_HINWEIS])
+    assert await seite.evaluate(REIHENFOLGE, KAL_LISTE)
+    await expect(seite.locator("#dlg button", has_text="Speichern")).to_have_count(0)
+    assert geholt and geholt[0].url.endswith(f"/personen/{buehne['personen']['Ida']}/kalender")
+    assert abweichungen(buehne["planer"]) == 0  # Ansehen speichert nichts
+    await kein_seitliches_rollen(seite)
+    assert not seite.fehler
+
+
+async def test_kalender_liste_bleibt_bei_jeder_auswahl_stehen(buehne):
+    # AC-23: GIVEN die geöffnete Seite / WHEN Ida zwischen „Dieses Event“ und „Alle meine Events“ sowie „Alles“ und
+    # „Nur meins“ wechselt / THEN bleiben Überschrift, Zeilen und Haken stehen; der Hinweis oben wechselt wörtlich.
+    buehne["planer"].kalender_wahl_setzen(buehne["nr"], buehne["personen"]["Ida"], {"arten": {str(art_nr(buehne, "Einkauf")): True}, "ohne_art": True})
+    seite = await buehne["oeffnen"](HANDY)
+    haken, ohne = await kalender_seite(seite)
+    erwartet = [True, True, True, False]
+    assert await gesetzt(haken) == erwartet
+    for auswahl, hinweis in (("Alle meine Events", KAL_ALLE_HINWEIS), ("Nur meins", KAL_ALLE_HINWEIS), ("Dieses Event", KAL_HINWEIS),
+                             ("Alles", KAL_HINWEIS), ("Alle meine Events", KAL_ALLE_HINWEIS), ("Dieses Event", KAL_HINWEIS)):
+        await seite.locator("#dlg .opt", has_text=auswahl).click()
+        await expect(seite.locator("#kalHinweis")).to_have_text(hinweis)
+        await expect(seite.locator("#dlg").get_by_text(KAL_LISTE, exact=True)).to_be_visible()
+        await expect(haken).to_have_count(4)
+        assert await gesetzt(haken) == erwartet, auswahl
+        await expect(ohne).to_be_checked()
+        await expect(seite.locator("#kalWahlHinweis")).to_have_text(KAL_WAHL_HINWEIS)
+        assert await seite.evaluate(REIHENFOLGE, KAL_LISTE), auswahl
+    # Auch bei „Alle meine Events“ gilt ein Haken für dieses Event.
+    await seite.locator("#dlg .opt", has_text="Alle meine Events").click()
+    await haken.nth(3).check()
+    await warte_bis(lambda: wahl_von(buehne) == (["Programm", "Essen", "Einkauf", "Aufgabe"], True))
+    await kein_seitliches_rollen(seite)
+    assert not seite.fehler
+
+
+async def test_kalender_haken_wirkt_sofort_und_die_adresse_bleibt(buehne):
+    # AC-24, AC-25, Test 3 des Testplans: GIVEN die geöffnete Seite mit der Adresse A im Feld / WHEN Ida den Haken
+    # „Einkauf“ setzt / THEN gibt es keinen Speichern-Knopf, die Seite schickt genau einen `PATCH`, der Abruf von A
+    # enthält den Einkauf-Eintrag, und das Feld zeigt weiter A. WHEN sie den Haken wieder entfernt / THEN ist der Abruf
+    # von A Byte für Byte derselbe Text wie vorher, und es ist keine Zeile in `kalender_wahl` übrig.
+    seite = await buehne["oeffnen"](DESKTOP)
+    haken, ohne = await kalender_seite(seite)
+    geschickt = kalender_anfragen(seite, "PATCH")
+    adresse, vorher = await abruf(seite)
+    assert "Großeinkauf" not in vorher and "Spaziergang am See" in vorher
+    einkauf = art_nr(buehne, "Einkauf")
+    await seite.locator("#dlg label.sw", has_text="Einkauf").click()
+    await warte_bis(lambda: wahl_von(buehne) == (["Programm", "Essen", "Einkauf"], False))
+    await expect(haken.nth(2)).to_be_checked()
+    assert len(geschickt) == 1 and geschickt[0].post_data_json == {"arten": {str(einkauf): True}}
+    assert geschickt[0].url.endswith(f"/personen/{buehne['personen']['Ida']}/kalender")
+    await expect(seite.locator("#dlg button", has_text="Speichern")).to_have_count(0)
+    selbe, nachher = await abruf(seite)
+    assert selbe == adresse and "Großeinkauf" in nachher and "Leergut wegbringen" in nachher and "Spaziergang am See" in nachher
+    assert buehne["planer"].adressen(buehne["nr"], buehne["personen"]["Ida"])["kalender"] in adresse
+    assert await gesetzt(haken) == [True, True, True, False]
+    # Karl bekommt davon nichts.
+    assert wahl_von(buehne, "Karl") == (["Programm", "Essen"], False)
+    # „Einträge ohne Art“ ist ein eigener Wert im selben Weg.
+    await ohne.check()
+    await warte_bis(lambda: wahl_von(buehne)[1] is True)
+    assert len(geschickt) == 2 and geschickt[1].post_data_json == {"ohne_art": True}
+    await ohne.uncheck()
+    await warte_bis(lambda: wahl_von(buehne)[1] is False)
+    # Zurücknehmen
+    await haken.nth(2).uncheck()
+    await warte_bis(lambda: wahl_von(buehne) == (["Programm", "Essen"], False))
+    assert geschickt[-1].post_data_json == {"arten": {str(einkauf): False}} and len(geschickt) == 4
+    selbe, zurueck = await abruf(seite)
+    assert selbe == adresse and zurueck.encode() == vorher.encode()
+    assert abweichungen(buehne["planer"]) == 0
+    assert not seite.fehler
+
+
+async def test_kalender_haken_springt_bei_fehler_zurueck(buehne):
+    # AC-26: GIVEN der `PATCH` schlägt fehl / WHEN Ida einen Haken umstellt / THEN springt der Haken auf den alten
+    # Zustand zurück und die gespeicherte Wahl ist unverändert.
+    seite = await buehne["oeffnen"](DESKTOP)
+    versuche = []
+
+    async def scheitern(weg):
+        if weg.request.method != "PATCH":
+            return await weg.continue_()
+        versuche.append(weg.request.post_data_json)
+        await weg.fulfill(status=503, content_type="application/json", body='{"fehler": "eingabe", "meldung": "Erfundener Fehler."}')
+
+    await seite.route(re.compile(r"/personen/\d+/kalender$"), scheitern)
+    haken, ohne = await kalender_seite(seite)
+    await seite.locator("#dlg label.sw", has_text="Einkauf").click()
+    await warte_bis(lambda: len(versuche) == 1)
+    await expect(haken.nth(2)).not_to_be_checked()
+    await seite.locator("#dlg label.sw", has_text="Programm").click()
+    await warte_bis(lambda: len(versuche) == 2)
+    await expect(haken.nth(0)).to_be_checked()
+    await seite.locator("#dlg label.sw", has_text=KAL_OHNE_ART).click()
+    await warte_bis(lambda: len(versuche) == 3)
+    await expect(ohne).not_to_be_checked()
+    assert await gesetzt(haken) == [True, True, False, False]
+    assert wahl_von(buehne) == (["Programm", "Essen"], False) and abweichungen(buehne["planer"]) == 0
+    assert not [f for f in seite.fehler if "503" not in f]
+
+
+async def test_kalender_wahl_bleibt_und_jede_person_hat_ihre(buehne):
+    # AC-27: GIVEN Ida hat Einkauf und „Einträge ohne Art“ gesetzt / WHEN die Seite geschlossen und neu geöffnet wird
+    # (auch nach Neuladen der App) / THEN stehen die Haken wie gespeichert; Karl sieht auf seinem Gerät seine Vorgabe.
+    seite = await buehne["oeffnen"](DESKTOP)
+    haken, ohne = await kalender_seite(seite)
+    await haken.nth(2).check()
+    await warte_bis(lambda: wahl_von(buehne) == (["Programm", "Essen", "Einkauf"], False))
+    await ohne.check()
+    await warte_bis(lambda: wahl_von(buehne) == (["Programm", "Essen", "Einkauf"], True))
+    await seite.locator("#dlg button", has_text="Zurück").click()
+    await seite.locator("#dlg .menu button", has_text="Kalender abonnieren").click()
+    await expect(haken).to_have_count(4)
+    assert await gesetzt(haken) == [True, True, True, False]
+    await expect(ohne).to_be_checked()
+    await seite.click("#dlg .x")
+    await seite.reload()
+    await expect(seite.locator("#board .card").first).to_be_visible()
+    haken, ohne = await kalender_seite(seite)
+    assert await gesetzt(haken) == [True, True, True, False]
+    await expect(ohne).to_be_checked()
+    karl = await buehne["oeffnen"](HANDY, person="Karl")
+    seine, sein_ohne = await kalender_seite(karl)
+    assert await gesetzt(seine) == [True, True, False, False]
+    await expect(sein_ohne).not_to_be_checked()
+    await seine.nth(0).uncheck()
+    await warte_bis(lambda: wahl_von(buehne, "Karl") == (["Essen"], False))
+    assert wahl_von(buehne) == (["Programm", "Essen", "Einkauf"], True)
+    assert not seite.fehler and not karl.fehler
+
+
+async def test_kalender_ohne_geladene_wahl_bleibt_das_adressfeld(buehne):
+    # AC-28: GIVEN der Abruf der Wahl schlägt fehl / WHEN die Seite öffnet / THEN erscheinen weder die Überschrift noch
+    # Zeilen noch der Hinweis unter der Liste; Adressfeld und Auswahlreihen arbeiten wie bisher, ohne Skriptfehler.
+    seite = await buehne["oeffnen"](DESKTOP)
+    versuche = []
+
+    async def scheitern(weg):
+        versuche.append(weg.request.method)
+        await weg.fulfill(status=503, content_type="application/json", body='{"fehler": "eingabe", "meldung": "Erfundener Fehler."}')
+
+    await seite.route(re.compile(r"/personen/\d+/kalender$"), scheitern)
+    skript = []
+    seite.on("pageerror", lambda f: skript.append(str(f)))
+    await menue(seite, "Kalender abonnieren")
+    kalender = buehne["planer"].adressen(buehne["nr"], buehne["personen"]["Ida"])["kalender"]
+    await expect(seite.locator("#adresse")).to_have_text(re.compile(rf"/kalender/{kalender}/alles\.ics$"))
+    await warte_bis(lambda: "GET" in versuche)  # die Seite hat die Wahl angefragt
+    await expect(seite.locator("#kalHinweis")).to_have_text(KAL_HINWEIS)
+    await expect(seite.locator("#dlg").get_by_text(KAL_LISTE, exact=True)).to_be_hidden()
+    await expect(seite.locator("#dlg [data-kalender-art]:visible")).to_have_count(0)
+    await expect(seite.locator("#dlg [data-kalender-ohne]:visible")).to_have_count(0)
+    await expect(seite.locator("#dlg label.sw:visible")).to_have_count(0)
+    await expect(seite.locator("#kalWahlHinweis")).to_be_hidden()
+    await seite.locator("#dlg .opt", has_text="Nur meins").click()
+    await expect(seite.locator("#adresse")).to_have_text(re.compile(rf"/kalender/{kalender}/meins\.ics$"))
+    alle = buehne["planer"].adressen(buehne["nr"], buehne["personen"]["Ida"])["kalender_alle"]
+    await seite.locator("#dlg .opt", has_text="Alle meine Events").click()
+    await expect(seite.locator("#adresse")).to_have_text(re.compile(rf"/kalender/{alle}/meins\.ics$"))
+    await expect(seite.locator("#kalHinweis")).to_have_text(KAL_ALLE_HINWEIS)
+    await expect(seite.locator("#kopieren")).to_be_enabled()
+    await seite.locator("#dlg button", has_text="Zurück").click()
+    await expect(seite.locator("#dlg h2")).to_have_text("Einstellungen")
+    assert skript == [] and not [f for f in seite.fehler if "503" not in f]
+
+
+@pytest.mark.parametrize("groesse", [HANDY, DESKTOP])
+@pytest.mark.parametrize("dunkel", [False, True])
+async def test_kalender_liste_zugaenglich_ohne_style_hell_und_dunkel(buehne, groesse, dunkel):
+    # AC-29: GIVEN die Seite auf Handybreite und Desktop, hell und dunkel / THEN hat jeder Haken einen zugänglichen
+    # Namen (Bezeichnung der Art bzw. „Einträge ohne Art“, über sein <label>), axe meldet keinen Kontrastverstoß, die
+    # Seite rollt nicht seitlich, und im erzeugten HTML steht kein `style="…"`.
+    seite = await buehne["oeffnen"](groesse, dunkel=dunkel)
+    haken, ohne = await kalender_seite(seite)
+    for name in ("Programm", "Essen", "Einkauf", "Aufgabe", KAL_OHNE_ART):
+        await expect(seite.locator("#dlg").get_by_role("checkbox", name=name)).to_have_count(1)
+    namen_der_haken = await seite.locator("#dlg label.sw input[type=checkbox]").evaluate_all(
+        "h => h.map(x => x.labels.length === 1 && x.closest('label') === x.labels[0] ? x.labels[0].innerText.trim() : null)")
+    assert len(namen_der_haken) == 5 and all(namen_der_haken)
+    assert all(n.endswith(art) for n, art in zip(namen_der_haken, ("Programm", "Essen", "Einkauf", "Aufgabe"))) and namen_der_haken[4] == KAL_OHNE_ART
+    await expect(seite.locator("#kalWahlHinweis")).to_be_visible()
+    assert await axe(seite, "color-contrast") == []
+    await kein_seitliches_rollen(seite)
+    assert "style=" not in await seite.inner_html("#dlg")
+    # Mit der Tastatur: Leertaste auf dem Haken stellt ihn um.
+    await haken.nth(3).focus()
+    await seite.keyboard.press("Space")
+    await warte_bis(lambda: wahl_von(buehne) == (["Programm", "Essen", "Aufgabe"], False))
+    assert await axe(seite, "color-contrast") == []
+    assert not seite.fehler
+
+
+async def test_arten_schalter_heisst_vorgabe_fuer_alle_und_bleibt_die_vorgabe(buehne):
+    # AC-30: GIVEN die Verwaltungsseite „Arten“ / THEN heißt der Schalter je Art „Im Kalender zeigen (Vorgabe für
+    # alle)“; das Umstellen wirkt weiter als Vorgabe des Events (und damit für alle ohne eigene Wahl).
+    nr, planer = buehne["nr"], buehne["planer"]
+    planer.kalender_wahl_setzen(nr, buehne["personen"]["Karl"], {"arten": {str(art_nr(buehne, "Einkauf")): False, str(art_nr(buehne, "Essen")): False}})
+    seite = await buehne["oeffnen"](DESKTOP)
+    await menue(seite, "Arten")
+    await expect(seite.locator("#dlg .sw span")).to_have_text(["Im Kalender zeigen (Vorgabe für alle)"] * 4)
+    await seite.locator("#dlg .sw").nth(2).click()
+    await warte_bis(lambda: planer.arten(nr)[2]["im_kalender"] is True)
+    assert wahl_von(buehne) == (["Programm", "Essen", "Einkauf"], False)
+    # Karl hat Essen selbst ausgeschaltet (eigene Zeile); sein „Einkauf aus“ war die Vorgabe und folgt ihr deshalb weiter.
+    assert wahl_von(buehne, "Karl") == (["Programm", "Einkauf"], False)
+    await seite.locator("#dlg button", has_text="Zurück").click()
+    await seite.locator("#dlg .menu button", has_text="Kalender abonnieren").click()
+    haken = seite.locator("#dlg [data-kalender-art]")
+    await expect(haken).to_have_count(4)
+    assert await gesetzt(haken) == [True, True, True, False]
+    assert not seite.fehler
+
+
+async def test_kalender_seite_in_einem_event_ohne_arten(haus):
+    # AC-34: GIVEN ein Event, in dem alle Arten gelöscht sind / WHEN die Seite geöffnet wird / THEN ist die Liste der
+    # Arten leer, die Zeile „Einträge ohne Art“ steht trotzdem da und lässt sich setzen, und das Abo enthält dann genau
+    # die Einträge ohne Art.
+    planer = haus["planer"]
+    event = haus["neu"]("2026-12-24", "2026-12-26", titel="Gartenfest")
+    nr = event["id"]
+    ida = planer.personen(nr)[0]["id"]
+    planer.eintrag_anlegen(nr, {"titel": "Lampions aufhängen", "tag": "2026-12-24", "art": planer.arten(nr)[0]["id"]})
+    planer.eintrag_anlegen(nr, {"titel": "Stühle stellen", "tag": "2026-12-25"})
+    for art in planer.arten(nr):
+        planer.art_loeschen(nr, art["id"])
+    seite = await haus["oeffnen"](event)
+    haken, ohne = await kalender_seite(seite, arten=0)
+    await expect(seite.locator("#dlg").get_by_text(KAL_LISTE, exact=True)).to_be_visible()
+    await expect(seite.locator("#dlg label.sw")).to_have_text([KAL_OHNE_ART])
+    await expect(ohne).not_to_be_checked()
+    adresse, vorher = await abruf(seite)
+    assert "BEGIN:VEVENT" not in vorher
+    await ohne.check()
+    await warte_bis(lambda: planer.kalender_wahl(nr, ida) == {"arten": [], "ohne_art": True})
+    selbe, nachher = await abruf(seite)
+    assert selbe == adresse and re.findall(r"SUMMARY:(.*)\r", nachher) == ["Lampions aufhängen", "Stühle stellen"]
+    assert not seite.fehler
+
+
+async def test_kalender_seite_auf_englisch(buehne):
+    # AC-35: GIVEN Karl hat Englisch als Sprache / WHEN er die Seite öffnet / THEN stehen alle Texte der Seite auf
+    # Englisch nach dem freigegebenen Wortlaut; die Bezeichnungen der Arten bleiben, wie sie im Event heißen.
+    buehne["planer"].person_aendern(buehne["nr"], buehne["personen"]["Karl"], {"sprache": "en"})
+    seite = await buehne["oeffnen"](DESKTOP, person="Karl")
+    haken, ohne = await kalender_seite(seite, punkt="Subscribe to calendar")
+    await expect(seite.locator("#dlg h2")).to_have_text("Subscribe to calendar")
+    await expect(seite.locator("#kalHinweis")).to_have_text(
+        "The calendar keeps itself up to date; depending on your calendar app, a change can take a few hours to show up.")
+    await expect(seite.locator("#dlg").get_by_text("From this event in my calendar", exact=True)).to_be_visible()
+    await expect(seite.locator("#dlg label.sw")).to_have_text([re.compile("Programm"), re.compile("Essen"), re.compile("Einkauf"),
+                                                              re.compile("Aufgabe"), "Entries without a type"])
+    await expect(seite.locator("#kalWahlHinweis")).to_have_text(
+        "This choice is only for you. Your address stays the same; your calendar app picks up the change at its next sync. "
+        "From “As soon as possible” only entries with a deadline appear.")
+    await seite.locator("#dlg .opt", has_text="All my events").click()
+    await expect(seite.locator("#kalHinweis")).to_have_text(
+        "Shows every event you are part of; new ones are added automatically. You choose which types appear in each event yourself.")
+    await seite.get_by_role("checkbox", name="Entries without a type").check()
+    await warte_bis(lambda: wahl_von(buehne, "Karl") == (["Programm", "Essen"], True))
+    assert wahl_von(buehne) == (["Programm", "Essen"], False)
+    assert not seite.fehler

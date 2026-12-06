@@ -528,12 +528,12 @@ def _alte_datei(tmp_path):
     return pfad
 
 
-def test_alte_datenbank_kommt_ohne_verlust_auf_stufe_5(tmp_path):
-    # AC-03, AC-39 und Test 1 des Testplans
+def test_alte_datenbank_kommt_ohne_verlust_auf_die_neueste_stufe(tmp_path):
+    # AC-03, AC-39 und Test 1 des Testplans (#10, #11); seit #22 ist die neueste Stufe 6
     pfad = _alte_datei(tmp_path)
     for _ in range(2):  # der zweite Start ändert nichts
         planer = Planer(pfad)
-        assert planer.db.execute("PRAGMA user_version").fetchone()[0] == 5
+        assert planer.db.execute("PRAGMA user_version").fetchone()[0] == 6
         assert [(p["name"], p["farbe"], p["emoji"]) for p in planer.personen(1)] == [
             ("Omi", 0, ""), ("Opa", 1, ""), ("Olaf", 2, ""), ("Steffi", 3, ""), ("Jonas", 4, ""), ("Mia", 5, ""),
             ("Ben", 6, ""), ("Cleo", 7, ""), ("Dana", 0, "")]
@@ -546,9 +546,9 @@ def test_alte_datenbank_kommt_ohne_verlust_auf_stufe_5(tmp_path):
         planer.schliessen()
 
 
-def test_neue_datenbank_hat_stufe_5_mit_verlaufstabelle(planer):
-    # AC-39
-    assert planer.db.execute("PRAGMA user_version").fetchone()[0] == 5
+def test_neue_datenbank_hat_die_verlaufstabelle(planer):
+    # AC-39 (#10, #11); seit #22 ist die neueste Stufe 6
+    assert planer.db.execute("PRAGMA user_version").fetchone()[0] == 6
     spalten = {z["name"] for z in planer.db.execute("PRAGMA table_info(personen)")}
     assert {"farbe", "emoji"} <= spalten
     assert {z["name"] for z in planer.db.execute("PRAGMA table_info(aenderungen)")} == {
@@ -798,3 +798,256 @@ def test_unterschiede_als_reine_funktion(fest):
         {"feld": "unterpunkt", "text": "Eier", "neu": True}]
     assert planer._unterschiede(alt, {**alt, "unterpunkte": []}) == [{"feld": "unterpunkte", "dazu": [], "weg": ["Eier"]}]
     assert planer.stand_nummer(eid) == stand
+
+
+# ---- Kalender-Abo: Arten je Person (Issue #22) -------------------------------------------------------------------
+
+def _arten(planer, eid):
+    """Nummern der Arten nach Bezeichnung."""
+    return {a["bezeichnung"]: a["id"] for a in planer.arten(eid)}
+
+
+def _wahl(planer, eid, person):
+    """Die Wahl einer Person kurz: je Bezeichnung (zeigen, vorgabe), dazu „ohne Art“."""
+    wahl = planer.kalender_wahl(eid, person)
+    assert set(wahl) == {"arten", "ohne_art"}
+    return {a["bezeichnung"]: (a["zeigen"], a["vorgabe"]) for a in wahl["arten"]}, wahl["ohne_art"]
+
+
+def _wahl_zeilen(planer):
+    """Was wirklich gespeichert ist: (Person, Art, zeigen) je Abweichung."""
+    return [tuple(z) for z in planer.db.execute("SELECT person_id, art_id, zeigen FROM kalender_wahl ORDER BY person_id, art_id")]
+
+
+VORGABE = {"Programm": (True, True), "Essen": (True, True), "Einkauf": (False, False), "Aufgabe": (False, False)}
+
+
+def test_schema_stufe_6_neu_und_aus_dem_bestand(planer, tmp_path):
+    # AC-01: GIVEN eine neue und eine alte Datenbankdatei der Stufe 5 mit Personen und Arten / WHEN Paula startet /
+    # THEN stehen beide auf Stufe 6 mit Tabelle `kalender_wahl` und Spalte `personen.kalender_ohne_art` (Vorgabe 0);
+    # die alte Datei hat keine Zeilen in `kalender_wahl`, nichts ist verloren, ein zweiter Start ändert nichts.
+    from tests import beispiel
+
+    pfad = str(tmp_path / "stufe5.db")
+    alt = beispiel.stufe5_datei(pfad)
+    for start in range(2):
+        bestand = Planer(pfad)
+        for db in (planer.db, bestand.db):
+            assert db.execute("PRAGMA user_version").fetchone()[0] == 6
+            spalten = {z["name"]: z for z in db.execute("PRAGMA table_info(kalender_wahl)")}
+            assert set(spalten) == {"person_id", "art_id", "zeigen"}
+            assert {n: z["pk"] for n, z in spalten.items()} == {"person_id": 1, "art_id": 2, "zeigen": 0}
+            assert all(z["notnull"] for z in spalten.values())
+            fremd = {z["from"]: (z["table"], z["on_delete"]) for z in db.execute("PRAGMA foreign_key_list(kalender_wahl)")}
+            assert fremd == {"person_id": ("personen", "CASCADE"), "art_id": ("arten", "CASCADE")}
+            ohne = next(z for z in db.execute("PRAGMA table_info(personen)") if z["name"] == "kalender_ohne_art")
+            assert ohne["notnull"] == 1 and str(ohne["dflt_value"]) == "0"
+        assert bestand.db.execute("SELECT COUNT(*) FROM kalender_wahl").fetchone()[0] == 0
+        assert bestand.db.execute("SELECT COUNT(*) FROM personen WHERE kalender_ohne_art <> 0").fetchone()[0] == 0
+        assert [(p["id"], p["name"], p["sprache"], p["farbe"]) for p in bestand.personen(1)] == [(2, "Ida", "de", 0), (4, "Karl", "en", 1)]
+        assert [(a["id"], a["bezeichnung"], a["emoji"], a["im_kalender"]) for a in bestand.arten(1)] == [
+            (11, "Programm", "🎉", True), (12, "Essen", "🍽️", True), (13, "Einkauf", "🛒", False), (14, "Aufgabe", "📌", False)]
+        assert [(e["id"], e["art"]) for e in bestand.eintraege(1)] == [(24, 14), (26, 11), (23, 13), (22, 12), (21, 11), (25, None)]
+        assert bestand.stand_nummer(1) == 9 and bestand.adressen(1, 2) == {"verbindung": "v2", "kalender": "k2", "kalender_alle": "alle2"}
+        assert _wahl(bestand, 1, alt["personen"]["Karl"]) == (VORGABE, False)
+        bestand.schliessen()
+
+
+def test_kalender_wahl_ohne_eigene_wahl_ist_die_vorgabe_des_events(fest):
+    # AC-02: GIVEN eine Person ohne eigene Wahl / WHEN `kalender_wahl` gelesen wird / THEN liefert es je Art
+    # {id, bezeichnung, emoji, zeigen, vorgabe} in der Reihenfolge von `arten()` mit zeigen == vorgabe == im_kalender,
+    # und `ohne_art` ist falsch; eine unbekannte Person ergibt `Fehler("unbekannt")`.
+    planer, event, wer = fest
+    eid = event["id"]
+    wahl = planer.kalender_wahl(eid, wer["Ida"])
+    assert wahl == {"ohne_art": False, "arten": [
+        {"id": a["id"], "bezeichnung": a["bezeichnung"], "emoji": a["emoji"], "zeigen": a["im_kalender"], "vorgabe": a["im_kalender"]}
+        for a in planer.arten(eid)]}
+    assert [(a["bezeichnung"], a["emoji"], a["zeigen"], a["vorgabe"]) for a in wahl["arten"]] == [
+        ("Programm", "🎉", True, True), ("Essen", "🍽️", True, True), ("Einkauf", "🛒", False, False), ("Aufgabe", "📌", False, False)]
+    assert all(type(a[feld]) is bool for a in wahl["arten"] for feld in ("zeigen", "vorgabe")) and wahl["ohne_art"] is False
+    anderes = planer.event_anlegen({"titel": "Sommerfest", "erster_tag": "2027-07-01", "letzter_tag": "2027-07-02", "personen": ["Mia"]})
+    for event_nr, person in ((eid, 99999), (anderes["id"], wer["Ida"]), (99999, wer["Ida"])):
+        with fehler("unbekannt"):
+            planer.kalender_wahl(event_nr, person)
+    assert _wahl_zeilen(planer) == []  # Lesen legt nichts an
+
+
+def test_kalender_wahl_setzen_speichert_nur_die_abweichung(fest):
+    # AC-03: GIVEN Ida ohne eigene Wahl / WHEN sie Einkauf einschaltet und Programm ausschaltet / THEN zeigt ihre Wahl
+    # Einkauf (Vorgabe falsch) und kein Programm (Vorgabe wahr); gespeichert sind genau zwei Zeilen für Ida, keine für Karl.
+    planer, event, wer = fest
+    eid, art = event["id"], _arten(planer, event["id"])
+    danach = planer.kalender_wahl_setzen(eid, wer["Ida"], {"arten": {str(art["Einkauf"]): True, str(art["Programm"]): False}})
+    assert danach == planer.kalender_wahl(eid, wer["Ida"])
+    assert _wahl(planer, eid, wer["Ida"]) == ({**VORGABE, "Einkauf": (True, False), "Programm": (False, True)}, False)
+    assert _wahl_zeilen(planer) == sorted([(wer["Ida"], art["Programm"], 0), (wer["Ida"], art["Einkauf"], 1)])
+    assert _wahl(planer, eid, wer["Karl"]) == (VORGABE, False)
+    # Dieselbe Wahl noch einmal: keine zweite Zeile. Ein Wert gleich der Vorgabe legt keine Zeile an.
+    planer.kalender_wahl_setzen(eid, wer["Ida"], {"arten": {str(art["Einkauf"]): True, str(art["Essen"]): True}})
+    assert len(_wahl_zeilen(planer)) == 2
+    # Karl wählt für sich; Idas Wahl bleibt.
+    planer.kalender_wahl_setzen(eid, wer["Karl"], {"arten": {str(art["Aufgabe"]): True}})
+    assert _wahl(planer, eid, wer["Karl"])[0]["Aufgabe"] == (True, False)
+    assert _wahl(planer, eid, wer["Ida"])[0]["Aufgabe"] == (False, False) and len(_wahl_zeilen(planer)) == 3
+
+
+def test_kalender_wahl_zuruecknehmen_loescht_die_abweichung(fest):
+    # AC-04: GIVEN Idas Abweichungen / WHEN sie Einkauf wieder aus- und Programm wieder einschaltet / THEN sind beide
+    # Zeilen gelöscht und die Wahl ist wieder die Vorgabe; `ohne_art` wahr setzt die Spalte auf 1, falsch auf 0.
+    planer, event, wer = fest
+    eid, art = event["id"], _arten(planer, event["id"])
+    planer.kalender_wahl_setzen(eid, wer["Ida"], {"arten": {str(art["Einkauf"]): True, str(art["Programm"]): False}})
+    planer.kalender_wahl_setzen(eid, wer["Ida"], {"arten": {str(art["Einkauf"]): False}})
+    assert _wahl_zeilen(planer) == [(wer["Ida"], art["Programm"], 0)]
+    planer.kalender_wahl_setzen(eid, wer["Ida"], {"arten": {str(art["Programm"]): True}})
+    assert _wahl_zeilen(planer) == [] and _wahl(planer, eid, wer["Ida"]) == (VORGABE, False)
+
+    def spalte(person):
+        return planer.db.execute("SELECT kalender_ohne_art FROM personen WHERE id = ?", (wer[person],)).fetchone()[0]
+
+    assert planer.kalender_wahl_setzen(eid, wer["Ida"], {"ohne_art": True})["ohne_art"] is True
+    assert (spalte("Ida"), spalte("Karl")) == (1, 0) and _wahl(planer, eid, wer["Karl"])[1] is False
+    assert planer.kalender_wahl_setzen(eid, wer["Ida"], {"ohne_art": False})["ohne_art"] is False
+    assert spalte("Ida") == 0 and _wahl_zeilen(planer) == []
+
+
+def test_kalender_wahl_neue_art_und_geaenderte_vorgabe(fest):
+    # AC-05: GIVEN Ida hat Einkauf eingeschaltet / WHEN eine neue Art angelegt wird / THEN folgt sie für alle der
+    # Vorgabe (keine Zeile); WHEN das Event die Vorgabe von Essen ausschaltet / THEN folgt Karl, Ida behält Einkauf.
+    planer, event, wer = fest
+    eid, art = event["id"], _arten(planer, event["id"])
+    planer.kalender_wahl_setzen(eid, wer["Ida"], {"arten": {str(art["Einkauf"]): True}})
+    planer.art_anlegen(eid, {"bezeichnung": "Spiele", "emoji": "🎲", "im_kalender": True})
+    planer.art_anlegen(eid, {"bezeichnung": "Deko", "emoji": "🕯️", "im_kalender": False})
+    for person in ("Ida", "Karl"):
+        wahl = _wahl(planer, eid, wer[person])[0]
+        assert (wahl["Spiele"], wahl["Deko"]) == ((True, True), (False, False)), person
+        assert list(wahl) == ["Programm", "Essen", "Einkauf", "Aufgabe", "Spiele", "Deko"]
+    assert _wahl_zeilen(planer) == [(wer["Ida"], art["Einkauf"], 1)]
+    planer.art_aendern(eid, art["Essen"], {"im_kalender": False})
+    assert _wahl(planer, eid, wer["Karl"])[0]["Essen"] == (False, False)
+    ida = _wahl(planer, eid, wer["Ida"])[0]
+    assert ida["Essen"] == (False, False) and ida["Einkauf"] == (True, False)
+    # Die eigene Zeile gilt, bis die Person sie zurücknimmt: auch wenn das Event die Vorgabe auf denselben Wert stellt.
+    planer.art_aendern(eid, art["Einkauf"], {"im_kalender": True})
+    assert _wahl(planer, eid, wer["Ida"])[0]["Einkauf"] == (True, True) and _wahl(planer, eid, wer["Karl"])[0]["Einkauf"] == (True, True)
+    planer.art_aendern(eid, art["Einkauf"], {"im_kalender": False})
+    assert _wahl(planer, eid, wer["Ida"])[0]["Einkauf"] == (True, False) and _wahl(planer, eid, wer["Karl"])[0]["Einkauf"] == (False, False)
+    # Umbenennen und neues Emoji der Art stehen in der Wahl, die Wahl bleibt.
+    planer.art_aendern(eid, art["Einkauf"], {"bezeichnung": "Besorgung", "emoji": "🧺"})
+    einkauf = next(a for a in planer.kalender_wahl(eid, wer["Ida"])["arten"] if a["id"] == art["Einkauf"])
+    assert einkauf == {"id": art["Einkauf"], "bezeichnung": "Besorgung", "emoji": "🧺", "zeigen": True, "vorgabe": False}
+
+
+def test_kalender_wahl_wird_mit_art_person_und_event_weggeraeumt(fest):
+    # AC-06: GIVEN Zeilen in `kalender_wahl` für Ida und Karl / WHEN eine Art gelöscht, eine Person entfernt oder das
+    # Event gelöscht wird / THEN verschwinden die zugehörigen Zeilen (keine verwaisten).
+    planer, event, wer = fest
+    eid, art = event["id"], _arten(planer, event["id"])
+    anderes = planer.event_anlegen({"titel": "Sommerfest", "erster_tag": "2027-07-01", "letzter_tag": "2027-07-02", "personen": ["Mia"]})
+    mia, dort = planer.personen(anderes["id"])[0]["id"], _arten(planer, anderes["id"])
+    planer.kalender_wahl_setzen(anderes["id"], mia, {"arten": {str(dort["Einkauf"]): True}})
+    for person in ("Ida", "Karl"):
+        planer.kalender_wahl_setzen(eid, wer[person], {"arten": {str(art["Einkauf"]): True, str(art["Programm"]): False, str(art["Aufgabe"]): True}})
+    assert len(_wahl_zeilen(planer)) == 7
+    planer.art_loeschen(eid, art["Aufgabe"])
+    assert art["Aufgabe"] not in [z[1] for z in _wahl_zeilen(planer)] and len(_wahl_zeilen(planer)) == 5
+    planer.person_entfernen(eid, wer["Karl"])
+    assert wer["Karl"] not in [z[0] for z in _wahl_zeilen(planer)] and len(_wahl_zeilen(planer)) == 3
+    planer.event_loeschen(eid)
+    assert _wahl_zeilen(planer) == [(mia, dort["Einkauf"], 1)]
+    verwaist = planer.db.execute("SELECT COUNT(*) FROM kalender_wahl WHERE person_id NOT IN (SELECT id FROM personen)"
+                                 " OR art_id NOT IN (SELECT id FROM arten)").fetchone()[0]
+    assert verwaist == 0
+
+
+def test_kalender_wahl_eingabefehler_aendern_nichts(fest):
+    # AC-07: GIVEN eine Anfrage an `kalender_wahl_setzen` / WHEN sie eine Art eines anderen Events, eine nicht
+    # vorhandene Art, einen Schlüssel, der keine ganze Zahl ist, einen Wert, der kein Wahrheitswert ist, ein
+    # unbekanntes Feld oder `arten` als Nicht-Objekt nennt / THEN wirft sie `unbekannt` bzw. `eingabe`, und auch
+    # gültige Teile derselben Anfrage sind nicht gespeichert.
+    planer, event, wer = fest
+    eid, art = event["id"], _arten(planer, event["id"])
+    anderes = planer.event_anlegen({"titel": "Sommerfest", "erster_tag": "2027-07-01", "letzter_tag": "2027-07-02", "personen": ["Mia"]})
+    fremd = _arten(planer, anderes["id"])["Einkauf"]
+    gut = {str(art["Einkauf"]): True}
+    for daten, code in (({"arten": {**gut, str(fremd): True}}, "unbekannt"), ({"arten": {**gut, "99999": True}}, "unbekannt"),
+                        ({"arten": {**gut, "Einkauf": True}}, "eingabe"), ({"arten": {**gut, "1.5": True}}, "eingabe"),
+                        ({"arten": {**gut, "": True}}, "eingabe"),
+                        ({"arten": {**gut, str(art["Programm"]): "nein"}}, "eingabe"), ({"arten": {**gut, str(art["Programm"]): 0}}, "eingabe"),
+                        ({"arten": {**gut, str(art["Programm"]): None}}, "eingabe"),
+                        ({"arten": gut, "ohne_art": "ja"}, "eingabe"), ({"arten": gut, "ohne_art": 1}, "eingabe"),
+                        ({"arten": gut, "zeigen": True}, "eingabe"), ({"arten": gut, "ohne_art": True, "name": "Ida B."}, "eingabe"),
+                        ({"ohne_art": True, "arten": [art["Einkauf"]]}, "eingabe"), ({"ohne_art": True, "arten": "alle"}, "eingabe"),
+                        ({"ohne_art": True, "arten": None}, "eingabe"), ([], "eingabe"), ("Einkauf", "eingabe")):
+        with fehler(code):
+            planer.kalender_wahl_setzen(eid, wer["Ida"], daten)
+        assert _wahl_zeilen(planer) == [] and _wahl(planer, eid, wer["Ida"]) == (VORGABE, False), daten
+    for event_nr, person in ((eid, 99999), (anderes["id"], wer["Ida"])):
+        with fehler("unbekannt"):
+            planer.kalender_wahl_setzen(event_nr, person, {"arten": gut, "ohne_art": True})
+    assert _wahl_zeilen(planer) == []
+    # Auch eine bestehende Wahl bleibt bei einem Fehler, wie sie ist.
+    planer.kalender_wahl_setzen(eid, wer["Ida"], {"arten": gut, "ohne_art": True})
+    with fehler("unbekannt"):
+        planer.kalender_wahl_setzen(eid, wer["Ida"], {"arten": {str(art["Einkauf"]): False, "99999": True}, "ohne_art": False})
+    assert _wahl_zeilen(planer) == [(wer["Ida"], art["Einkauf"], 1)] and _wahl(planer, eid, wer["Ida"])[1] is True
+
+
+def test_kalender_wahl_zaehlt_den_stand_nicht_und_laesst_adressen_und_plan(fest):
+    # AC-08, AC-37, AC-33: GIVEN ein Event mit Stand N / WHEN eine Wahl gesetzt oder zurückgenommen wird / THEN ist
+    # `stand_nummer` weiter N, `adressen()` liefert jedes Mal dieselben Schlüssel und der Plan ist unverändert.
+    planer, event, wer = fest
+    eid, art = event["id"], _arten(planer, event["id"])
+    planer.eintrag_anlegen(eid, {"titel": "Nüsse kaufen", "tag": "2026-12-23", "art": art["Einkauf"], "zustaendig": [wer["Ida"]]})
+    stand, adressen, plan = planer.stand_nummer(eid), [planer.adressen(eid, wer[n]) for n in ("Ida", "Karl")], planer.stand(eid)
+    for daten in ({"arten": {str(art["Einkauf"]): True}}, {"ohne_art": True}, {"arten": {str(art["Programm"]): False}, "ohne_art": False},
+                  {"arten": {str(art["Einkauf"]): False, str(art["Programm"]): True}}, {}):
+        planer.kalender_wahl_setzen(eid, wer["Ida"], daten)
+        assert planer.stand_nummer(eid) == stand
+        assert [planer.adressen(eid, wer[n]) for n in ("Ida", "Karl")] == adressen
+        assert planer.stand(eid) == plan
+    assert "kalender" not in str(plan["personen"]) and "ohne_art" not in str(plan)
+
+
+def test_kalender_wahl_leere_anfrage_aendert_nichts(fest):
+    # AC-09: GIVEN eine Person mit oder ohne Wahl / WHEN `kalender_wahl_setzen` mit `{}` aufgerufen wird / THEN ändert
+    # sich nichts und es kommt die aktuelle Wahl zurück.
+    planer, event, wer = fest
+    eid, art = event["id"], _arten(planer, event["id"])
+    ohne = planer.kalender_wahl(eid, wer["Karl"])
+    assert planer.kalender_wahl_setzen(eid, wer["Karl"], {}) == ohne and _wahl_zeilen(planer) == []
+    assert planer.kalender_wahl_setzen(eid, wer["Karl"], {"arten": {}}) == ohne and _wahl_zeilen(planer) == []
+    mit = planer.kalender_wahl_setzen(eid, wer["Ida"], {"arten": {str(art["Einkauf"]): True}, "ohne_art": True})
+    zeilen = _wahl_zeilen(planer)
+    assert planer.kalender_wahl_setzen(eid, wer["Ida"], {}) == mit == planer.kalender_wahl(eid, wer["Ida"])
+    assert _wahl_zeilen(planer) == zeilen == [(wer["Ida"], art["Einkauf"], 1)] and mit["ohne_art"] is True
+
+
+def test_kalender_wahl_in_einem_event_ohne_arten(fest):
+    # AC-34: GIVEN ein Event, in dem alle Arten gelöscht sind / WHEN `kalender_wahl` gelesen wird / THEN ist die Liste
+    # der Arten leer, und „ohne Art“ lässt sich trotzdem setzen.
+    planer, event, wer = fest
+    eid = event["id"]
+    planer.kalender_wahl_setzen(eid, wer["Ida"], {"arten": {str(planer.arten(eid)[2]["id"]): True}})
+    for art in planer.arten(eid):
+        planer.art_loeschen(eid, art["id"])
+    assert planer.kalender_wahl(eid, wer["Ida"]) == {"arten": [], "ohne_art": False} and _wahl_zeilen(planer) == []
+    assert planer.kalender_wahl_setzen(eid, wer["Ida"], {"ohne_art": True}) == {"arten": [], "ohne_art": True}
+    assert planer.kalender_wahl(eid, wer["Karl"]) == {"arten": [], "ohne_art": False}
+
+
+def test_kalender_wahl_bleibt_in_der_datei(tmp_path):
+    # AC-27 (Speicher): Die Wahl übersteht einen Neustart des Dienstes.
+    pfad = str(tmp_path / "paula.db")
+    planer = Planer(pfad)
+    event = planer.event_anlegen({"titel": "Fest", "erster_tag": "2027-05-01", "letzter_tag": "2027-05-02", "personen": ["Ida", "Karl"]})
+    ida, karl = (p["id"] for p in planer.personen(event["id"]))
+    art = _arten(planer, event["id"])
+    gesetzt = planer.kalender_wahl_setzen(event["id"], ida, {"arten": {str(art["Einkauf"]): True, str(art["Essen"]): False}, "ohne_art": True})
+    planer.schliessen()
+    wieder = Planer(pfad)
+    assert wieder.kalender_wahl(event["id"], ida) == gesetzt
+    assert _wahl(wieder, event["id"], karl) == (VORGABE, False)
+    wieder.schliessen()
