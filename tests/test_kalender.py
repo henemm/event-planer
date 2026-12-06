@@ -268,3 +268,32 @@ async def test_abo_unbekannt_ist_404(dienst, plan):
     assert (await dienst.get(f"/kalender/{schluessel['verbindung']}/alles.ics")).status == 404
     planer.person_entfernen(nr, wer["Ida"])
     assert (await dienst.get(f"/kalender/{schluessel['kalender']}/alles.ics")).status == 404
+
+
+def test_abo_bleibt_ohne_verlauf_und_ohne_personen_emoji(plan, monkeypatch):
+    # AC-40: GIVEN ein Event bei fester Uhr / WHEN Personen ein Emoji bekommen und Einträge einen Verlauf (Änderungen
+    # über Claude hin und zurück) / THEN ist das Abo Byte für Byte dasselbe wie vorher.
+    monkeypatch.setattr("paula.speicher._jetzt", lambda: "2026-12-06T10:00:00Z")
+    planer, nr, wer, art = plan
+    kaffee = planer.eintrag_anlegen(nr, {"titel": "Kaffee", "tag": "2026-12-25", "art": art["essen"], "zustaendig": [wer["Ida"]],
+                                         "zeit": {"art": "uhrzeit", "beginn": "15:00"}, "unterpunkte": ["Stollen"]})
+    planer.eintrag_anlegen(nr, {"titel": "Geschenke einpacken", "tag": None, "frist": "2026-12-23", "art": art["programm"], "alle": True})
+
+    def ausgaben():
+        return [abo(planer, nr, wer[name], meins) for name in ("Ida", "Karl") for meins in (False, True)]
+
+    vorher = ausgaben()
+    assert len(lesen(vorher[0])) == 2 and "20261206T100000Z" in vorher[0]
+    for name, emoji in (("Ida", "🦊"), ("Karl", "🐻")):
+        assert planer.person_aendern(nr, wer[name], {"emoji": emoji})["emoji"] == emoji
+    durch = (wer["Karl"], "claude")
+    planer.eintrag_aendern(nr, kaffee["id"], {"titel": "Tee"}, durch=durch)
+    planer.eintrag_aendern(nr, kaffee["id"], {"titel": "Kaffee"}, durch=durch)
+    punkt = kaffee["unterpunkte"][0]["id"]
+    planer.unterpunkt_setzen(nr, kaffee["id"], punkt, {"erledigt": True}, durch=durch)
+    planer.unterpunkt_setzen(nr, kaffee["id"], punkt, {"erledigt": False}, durch=durch)
+    aenderungen = planer.verlauf(nr, kaffee["id"])["aenderungen"]
+    assert [(a["art"], a["name"], a["quelle"]) for a in aenderungen] == [("geaendert", "Karl", "claude")] * 4 + [("angelegt", None, "app")]
+    nachher = ausgaben()
+    assert [n.encode() for n in nachher] == [v.encode() for v in vorher]
+    assert not any(zeichen in text for text in nachher for zeichen in ("🦊", "🐻", "claude", "Claude"))

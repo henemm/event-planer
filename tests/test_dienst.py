@@ -340,3 +340,162 @@ async def test_emoji_wird_geprueft(fest, planer):
         assert antwort.status == 200 and (await antwort.json())["eintrag"]["emoji"] == "ok", daten
     antwort = await dienst.patch(f"{pfad}/arten/{art}", json={"bezeichnung": "Programmpunkt", "emoji": "ab"})
     assert antwort.status == 200 and (await antwort.json())["art"]["emoji"] == "ab"
+
+
+# ---- Personen-Kreise und Änderungsverlauf (#10, #11) ----------------------------------------------------------------
+
+ZEIT = r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ"  # Weltzeit, wie der Speicher sie schreibt
+
+
+async def test_person_liefert_farbe_und_emoji_und_nimmt_keine_farbe_an(fest):
+    # AC-04: GIVEN ein Event / WHEN Personen gelesen oder angelegt werden / THEN tragen sie Farbe und Emoji;
+    # `farbe`, `erstellt` und `zuletzt` als Eingabe lehnt der Dienst ab.
+    dienst, pfad, stand = fest
+    assert [(p["name"], p["farbe"], p["emoji"]) for p in stand["personen"]] == [("Ida", 0, ""), ("Karl", 1, "")]
+    tom = (await (await dienst.post(pfad + "/personen", json={"name": "Tom"})).json())["person"]
+    assert set(tom) == {"id", "name", "sprache", "erinnerung_eintrag", "erinnerung_frist", "farbe", "emoji"}
+    assert (tom["farbe"], tom["emoji"]) == (2, "")
+    for feld, wert in (("farbe", 5), ("erstellt", "2026-12-06T10:00:00Z"), ("zuletzt", None)):
+        for antwort in (await dienst.patch(f"{pfad}/personen/{tom['id']}", json={feld: wert}),
+                        await dienst.post(pfad + "/personen", json={"name": "Lea", feld: wert})):
+            assert antwort.status == 400 and (await antwort.json())["fehler"] == "eingabe", feld
+    plan = await (await dienst.get(pfad)).json()
+    assert [(p["name"], p["farbe"]) for p in plan["personen"]] == [("Ida", 0), ("Karl", 1), ("Tom", 2)]
+
+
+async def test_emoji_der_person_ueber_die_schnittstelle(fest, planer):
+    # AC-08, AC-10: leer oder genau ein Emoji; der Plan liefert es an der Person.
+    from paula import texte
+    from test_regeln import EMOJI_GUT, EMOJI_SCHLECHT
+
+    dienst, pfad, stand = fest
+    ida = stand["personen"][0]["id"]
+    ziel = f"{pfad}/personen/{ida}"
+    for gut in EMOJI_GUT:
+        antwort = await dienst.patch(ziel, json={"emoji": gut})
+        assert antwort.status == 200 and (await antwort.json())["person"]["emoji"] == gut, gut
+    assert (await (await dienst.patch(ziel, json={"emoji": "🦊"})).json())["person"]["emoji"] == "🦊"
+    neu = await dienst.post(pfad + "/personen", json={"name": "Tom", "emoji": "🐻"})
+    assert neu.status == 201 and (await neu.json())["person"]["emoji"] == "🐻"
+    plan = await (await dienst.get(pfad)).json()
+    assert [(p["name"], p["emoji"]) for p in plan["personen"]] == [("Ida", "🦊"), ("Karl", ""), ("Tom", "🐻")]
+    # WHEN Text, zwei Emoji oder Emoji mit Text kommen / THEN lehnt der Dienst mit der Meldung aus dem Katalog ab.
+    meldung = texte.text("de", "fehler.emoji")
+    for schlecht in EMOJI_SCHLECHT:
+        for antwort in (await dienst.patch(ziel, json={"emoji": schlecht}),
+                        await dienst.post(pfad + "/personen", json={"name": "Lea", "emoji": schlecht})):
+            assert antwort.status == 400 and (await antwort.json()) == {"fehler": "emoji", "meldung": meldung}, schlecht
+    plan = await (await dienst.get(pfad)).json()
+    assert [(p["name"], p["emoji"]) for p in plan["personen"]] == [("Ida", "🦊"), ("Karl", ""), ("Tom", "🐻")]
+    # „Kein Emoji“: leeren, die Farbe bleibt.
+    geleert = (await (await dienst.patch(ziel, json={"emoji": ""})).json())["person"]
+    assert (geleert["emoji"], geleert["farbe"]) == ("", 0)
+    # GIVEN ein alter Wert, der der Regel nicht genügt / WHEN nur der Name geändert wird / THEN bleibt er stehen.
+    planer.db.execute("UPDATE personen SET emoji = 'ab' WHERE id = ?", (ida,))
+    for daten in ({"name": "Ida M."}, {"name": "Ida", "emoji": "ab"}):
+        antwort = await dienst.patch(ziel, json=daten)
+        assert antwort.status == 200 and (await antwort.json())["person"]["emoji"] == "ab", daten
+
+
+async def test_aenderung_ueber_die_app_traegt_person_und_quelle(fest):
+    # AC-18, Test 2 der Spec: Der Kopf `X-Paula-Person` sagt, wer ändert; die Quelle ist die App.
+    import re
+
+    dienst, pfad, stand = fest
+    ida, karl = (p["id"] for p in stand["personen"])
+    antwort = await dienst.post(pfad + "/eintraege", headers={"X-Paula-Person": str(karl)}, json={"titel": "Kaffee", "tag": "2026-12-24"})
+    eintrag = (await antwort.json())["eintrag"]
+    ziel = f"{pfad}/eintraege/{eintrag['id']}"
+    assert re.fullmatch(ZEIT, eintrag["erstellt"])
+    zuletzt = eintrag["zuletzt"]
+    assert {**zuletzt, "am": None} == {"art": "angelegt", "person": karl, "name": "Karl", "quelle": "app", "am": None}
+    assert re.fullmatch(ZEIT, zuletzt["am"])
+    # WHEN Ida den Titel ändert / THEN steht im Verlauf genau eine Änderung mit Ida, Quelle `app` und Titel alt → neu.
+    geaendert = (await (await dienst.patch(ziel, headers={"X-Paula-Person": str(ida)}, json={"titel": "Tee"})).json())["eintrag"]
+    assert {**geaendert["zuletzt"], "am": None} == {"art": "geaendert", "person": ida, "name": "Ida", "quelle": "app", "am": None}
+    verlauf = await (await dienst.get(ziel + "/verlauf")).json()
+    assert [(a["art"], a["person"], a["name"], a["quelle"]) for a in verlauf["aenderungen"]] == [
+        ("geaendert", ida, "Ida", "app"), ("angelegt", karl, "Karl", "app")]
+    assert verlauf["aenderungen"][0]["angaben"] == [{"feld": "titel", "alt": "Kaffee", "neu": "Tee"}]
+    assert verlauf["aenderungen"][1]["angaben"] == []
+    # Ohne Kopf bleibt die Änderung ohne Namen.
+    ohne = (await (await dienst.patch(ziel, json={"ort": "Küche"})).json())["eintrag"]
+    assert {**ohne["zuletzt"], "am": None} == {"art": "geaendert", "person": None, "name": None, "quelle": "app", "am": None}
+    # Eine unbekannte Person und eine aus einem anderen Event lassen sich nicht eintragen: die Änderung gilt, ohne Namen.
+    anderes = await dienst.post("/api/betreiber/events", headers=BETREIBER, json={
+        "titel": "Sommerfest", "erster_tag": "2027-07-02", "letzter_tag": "2027-07-03", "personen": ["Lea"]})
+    dort = "/api/e/" + (await anderes.json())["event"]["schluessel"]
+    lea = (await (await dienst.get(dort)).json())["personen"][0]["id"]
+    for kopf, ort in (("999", "Wohnzimmer"), (str(lea), "Garten")):
+        antwort = await dienst.patch(ziel, headers={"X-Paula-Person": kopf}, json={"ort": ort})
+        assert antwort.status == 200, kopf
+        assert ((await antwort.json())["eintrag"]["zuletzt"]["person"], (await antwort.json())["eintrag"]["zuletzt"]["name"]) == (None, None), kopf
+    verlauf = await (await dienst.get(ziel + "/verlauf")).json()
+    assert [(a["person"], a["name"]) for a in verlauf["aenderungen"]] == [(None, None)] * 3 + [(ida, "Ida"), (karl, "Karl")]
+    assert all(a["quelle"] == "app" for a in verlauf["aenderungen"])
+
+
+async def test_plan_liefert_je_eintrag_nur_die_letzte_aenderung(fest):
+    # AC-31: Der Plan nennt `erstellt` und `zuletzt`; die Liste der Änderungen kommt erst über die Verlauf-Adresse.
+    dienst, pfad, stand = fest
+    ida = {"X-Paula-Person": str(stand["personen"][0]["id"])}
+    neu = (await (await dienst.post(pfad + "/eintraege", headers=ida, json={"titel": "Baum", "tag": "2026-12-23"})).json())["eintrag"]
+    await dienst.patch(f"{pfad}/eintraege/{neu['id']}", headers=ida, json={"titel": "Baum holen"})
+    (eintrag,) = (await (await dienst.get(pfad)).json())["eintraege"]
+    assert {"erstellt", "zuletzt"} <= set(eintrag) and not {"aenderungen", "verlauf", "angaben"} & set(eintrag)
+    assert set(eintrag["zuletzt"]) == {"art", "person", "name", "quelle", "am"}
+    assert (eintrag["zuletzt"]["art"], eintrag["zuletzt"]["name"]) == ("geaendert", "Ida")
+
+
+async def test_verlauf_adresse(fest):
+    # AC-34: GIVEN ein Eintrag mit Änderungen / WHEN der Verlauf geholt wird / THEN kommen `erstellt` und die
+    # Änderungen, neueste zuerst; Unbekanntes ist 404, und das Lesen ändert nichts.
+    import re
+
+    dienst, pfad, stand = fest
+    ida = {"X-Paula-Person": str(stand["personen"][0]["id"])}
+    eintrag = (await (await dienst.post(pfad + "/eintraege", headers=ida, json={"titel": "Kaffee", "tag": "2026-12-24"})).json())["eintrag"]
+    ziel = f"{pfad}/eintraege/{eintrag['id']}"
+    await dienst.patch(ziel, headers=ida, json={"titel": "Tee"})
+    await dienst.patch(ziel, headers=ida, json={"erledigt": True})
+    vorher = (await (await dienst.get(pfad)).json())["stand"]
+    antwort = await dienst.get(ziel + "/verlauf")
+    assert antwort.status == 200
+    verlauf = await antwort.json()
+    assert set(verlauf) == {"erstellt", "aenderungen"} and verlauf["erstellt"] == eintrag["erstellt"]
+    assert [a["art"] for a in verlauf["aenderungen"]] == ["geaendert", "geaendert", "angelegt"]
+    assert [a["angaben"] for a in verlauf["aenderungen"]] == [
+        [{"feld": "erledigt", "neu": True}], [{"feld": "titel", "alt": "Kaffee", "neu": "Tee"}], []]
+    for zeile in verlauf["aenderungen"]:
+        assert set(zeile) == {"art", "person", "name", "quelle", "am", "angaben"} and re.fullmatch(ZEIT, zeile["am"])
+    # Unbekannter Eintrag und fremdes Event: der übliche Fehler.
+    anderes = await dienst.post("/api/betreiber/events", headers=BETREIBER, json={
+        "titel": "Sommerfest", "erster_tag": "2027-07-02", "letzter_tag": "2027-07-03", "personen": ["Lea"]})
+    dort = "/api/e/" + (await anderes.json())["event"]["schluessel"]
+    for fremd in (f"{pfad}/eintraege/99999/verlauf", f"{pfad}/eintraege/abc/verlauf", f"{dort}/eintraege/{eintrag['id']}/verlauf",
+                  f"/api/e/gibt-es-nicht/eintraege/{eintrag['id']}/verlauf"):
+        antwort = await dienst.get(fremd)
+        assert antwort.status == 404 and (await antwort.json())["fehler"] == "unbekannt", fremd
+    # Die Adresse ändert nichts: derselbe Stand, und die Abfrage „seit“ meldet weiter „nichts Neues“.
+    assert (await (await dienst.get(pfad)).json())["stand"] == vorher
+    assert (await dienst.get(pfad, params={"seit": vorher})).status == 304
+    assert (await dienst.post(ziel + "/verlauf", json={})).status == 405
+
+
+async def test_unterpunkt_und_schnelleingabe_nennen_die_person_im_verlauf(fest):
+    # AC-18: Auch der Haken an einem Unterpunkt und die Schnelleingabe tragen die Person aus dem Kopf und die Quelle `app`.
+    dienst, pfad, stand = fest
+    ida, karl = (p["id"] for p in stand["personen"])
+    schnell = (await (await dienst.post(pfad + "/eintraege/schnell", headers={"X-Paula-Person": str(karl)},
+                                        json={"tag": "2026-12-24", "text": "15:00 Kaffee"})).json())["eintrag"]
+    assert (schnell["zuletzt"]["art"], schnell["zuletzt"]["person"], schnell["zuletzt"]["quelle"]) == ("angelegt", karl, "app")
+    verlauf = await (await dienst.get(f"{pfad}/eintraege/{schnell['id']}/verlauf")).json()
+    assert [(a["art"], a["name"], a["quelle"], a["angaben"]) for a in verlauf["aenderungen"]] == [("angelegt", "Karl", "app", [])]
+    einkauf = (await (await dienst.post(pfad + "/eintraege", json={"titel": "Einkauf", "tag": "2026-12-23", "unterpunkte": ["Butter"]})).json())["eintrag"]
+    ziel = f"{pfad}/eintraege/{einkauf['id']}"
+    gehakt = await dienst.patch(f"{ziel}/unterpunkte/{einkauf['unterpunkte'][0]['id']}", headers={"X-Paula-Person": str(ida)}, json={"erledigt": True})
+    assert (await gehakt.json())["eintrag"]["zuletzt"]["name"] == "Ida"
+    verlauf = await (await dienst.get(ziel + "/verlauf")).json()
+    assert [(a["art"], a["person"], a["name"], a["quelle"]) for a in verlauf["aenderungen"]] == [
+        ("geaendert", ida, "Ida", "app"), ("angelegt", None, None, "app")]
+    assert verlauf["aenderungen"][0]["angaben"] == [{"feld": "unterpunkt", "text": "Butter", "neu": True}]

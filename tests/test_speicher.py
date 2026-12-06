@@ -66,7 +66,9 @@ def test_personen_anlegen_aendern_entfernen(fest):
     planer, event, personen = fest
     eid = event["id"]
     greta = planer.person_anlegen(eid, {"name": " Greta "})
-    assert greta == {"id": greta["id"], "name": "Greta", "sprache": "de", "erinnerung_eintrag": True, "erinnerung_frist": True}
+    # Ida, Karl, Tom und Lea tragen die Farben 0 bis 3; Greta bekommt die nächste freie.
+    assert greta == {"id": greta["id"], "name": "Greta", "sprache": "de", "erinnerung_eintrag": True, "erinnerung_frist": True,
+                     "farbe": 4, "emoji": ""}
     with fehler("name_vergeben"):
         planer.person_anlegen(eid, {"name": "greta"})
     with fehler("name"):
@@ -425,3 +427,374 @@ def test_freiwillige_email_des_anlegers(fest):
     # Wechselt die Rolle, gehört die Adresse niemandem mehr.
     assert not planer.event_aendern(neu["id"], {"anleger": lea})["hat_email"]
     assert planer.events_zu_email("karl@beispiel.example") == []
+
+
+# ---- Farbe und Emoji je Person (Issue #10) ----------------------------------------------------------------------
+
+def _event(planer, *namen, titel="Familienfest"):
+    event = planer.event_anlegen({"titel": titel, "erster_tag": "2027-05-01", "letzter_tag": "2027-05-05", "personen": list(namen)})
+    return event["id"], {p["name"]: p["id"] for p in planer.personen(event["id"])}
+
+
+def _farben(planer, eid):
+    return {p["name"]: p["farbe"] for p in planer.personen(eid)}
+
+
+def test_farbe_der_reihe_nach_und_danach_die_seltenste(planer):
+    # AC-01: leeres Event der Reihe nach; mehr als acht Personen beginnen wieder vorn.
+    eid, wer = _event(planer, "Omi", "Opa", "Olaf")
+    assert _farben(planer, eid) == {"Omi": 0, "Opa": 1, "Olaf": 2}
+    for name in ("Steffi", "Jonas", "Mia", "Ben", "Cleo"):
+        planer.person_anlegen(eid, {"name": name})
+    assert [p["farbe"] for p in planer.personen(eid)] == [0, 1, 2, 3, 4, 5, 6, 7]
+    assert planer.person_anlegen(eid, {"name": "Dana"})["farbe"] == 0
+    assert planer.person_anlegen(eid, {"name": "Emil"})["farbe"] == 1
+    # Seltenste Farbe zuerst: 3 und 5 werden frei und sind dann am seltensten; bei Gleichstand gewinnt die kleinste Nummer.
+    planer.person_entfernen(eid, next(p["id"] for p in planer.personen(eid) if p["name"] == "Mia"))
+    planer.person_entfernen(eid, next(p["id"] for p in planer.personen(eid) if p["name"] == "Steffi"))
+    assert planer.person_anlegen(eid, {"name": "Finn"})["farbe"] == 3
+    assert planer.person_anlegen(eid, {"name": "Gesa"})["farbe"] == 5
+    assert planer.person_anlegen(eid, {"name": "Hugo"})["farbe"] == 2
+    # Jedes Event zählt für sich.
+    anderes, _ = _event(planer, "Mia", titel="Sommerfest")
+    assert _farben(planer, anderes) == {"Mia": 0}
+
+
+def test_farbe_bleibt_und_ist_keine_eingabe(planer):
+    # AC-02, AC-04
+    eid, wer = _event(planer, "Omi", "Opa", "Olaf", "Steffi")
+    planer.person_aendern(eid, wer["Steffi"], {"name": "Stefanie", "emoji": "🦊"})
+    planer.person_entfernen(eid, wer["Opa"])
+    assert _farben(planer, eid) == {"Omi": 0, "Olaf": 2, "Stefanie": 3}
+    for angabe in ({"farbe": 5}, {"erstellt": "2026-01-01T00:00:00Z"}, {"zuletzt": None}):
+        with fehler("eingabe"):
+            planer.person_aendern(eid, wer["Omi"], angabe)
+        with fehler("eingabe"):
+            planer.person_anlegen(eid, {"name": "Neu", **angabe})
+    assert _farben(planer, eid) == {"Omi": 0, "Olaf": 2, "Stefanie": 3}
+
+
+def test_emoji_der_person_setzen_leeren_und_pruefen(planer):
+    # AC-09, AC-10
+    eid, wer = _event(planer, "Omi", "Opa")
+    assert planer.person_lesen(eid, wer["Opa"])["emoji"] == ""
+    assert planer.person_aendern(eid, wer["Opa"], {"emoji": "🎩"})["emoji"] == "🎩"
+    assert planer.person_anlegen(eid, {"name": "Olaf", "emoji": " ⛄ "})["emoji"] == "⛄"
+    assert planer.person_anlegen(eid, {"name": "Mia", "emoji": ""})["emoji"] == ""
+    for falsch in ("ab", "🎩🎩", "🎩 Opa", 7):
+        with fehler("emoji"):
+            planer.person_aendern(eid, wer["Opa"], {"emoji": falsch})
+        with fehler("emoji"):
+            planer.person_anlegen(eid, {"name": "Jonas", "emoji": falsch})
+    assert planer.person_lesen(eid, wer["Opa"])["emoji"] == "🎩" and "Jonas" not in _farben(planer, eid)
+    assert planer.person_aendern(eid, wer["Opa"], {"emoji": ""})["emoji"] == ""
+    # Geprüft wird nur, was neu gesetzt wird: ein alter, nicht regelgerechter Wert blockiert keine Umbenennung.
+    planer.db.execute("UPDATE personen SET emoji = 'alt' WHERE id = ?", (wer["Omi"],))
+    geaendert = planer.person_aendern(eid, wer["Omi"], {"name": "Oma", "emoji": "alt"})
+    assert (geaendert["name"], geaendert["emoji"]) == ("Oma", "alt")
+
+
+def test_anlegerin_nimmt_ihr_emoji_ins_neue_event_mit(planer):
+    # AC-12
+    eid, wer = _event(planer, "Steffi", "Jonas")
+    planer.person_aendern(eid, wer["Steffi"], {"emoji": "🦊"})
+    neu = planer.event_anlegen_durch(eid, wer["Steffi"], {"titel": "Gartenfest", "erster_tag": "2027-07-01", "letzter_tag": "2027-07-02", "personen": ["Mia"]})
+    dort = {p["name"]: p for p in planer.personen(neu["id"])}
+    assert (dort["Steffi"]["emoji"], dort["Steffi"]["farbe"]) == ("🦊", 0)
+    assert (dort["Mia"]["emoji"], dort["Mia"]["farbe"]) == ("", 1)
+
+
+def _alte_datei(tmp_path):
+    """Datenbank der Stufe 4 mit zwei Events, Personen und einem Eintrag; die Nummern der Personen sind gemischt."""
+    import sqlite3
+    from paula import speicher
+    pfad = str(tmp_path / "stufe4.db")
+    db = sqlite3.connect(pfad, isolation_level=None)
+    db.executescript("BEGIN;" + speicher.SCHEMA[0] + "PRAGMA user_version = 1; COMMIT;")
+    for nr, titel in ((1, "Altes Fest"), (2, "Anderes Fest")):
+        db.execute("INSERT INTO events (id, schluessel, titel, erster_tag, letzter_tag, sprache, erstellt) VALUES (?,?,?,'2026-12-23','2026-12-24','de','')",
+                   (nr, f"link{nr}", titel))
+    namen = ["Omi", "Opa", "Olaf", "Steffi", "Jonas", "Mia", "Ben", "Cleo", "Dana"]
+    for nr, name in enumerate(namen, start=1):
+        db.execute("INSERT INTO personen (id, event_id, name, sprache, verbindung, kalender) VALUES (?,1,?,'de',?,?)", (nr * 2, name, f"v{nr}", f"k{nr}"))
+    for nr, name in ((3, "Ida"), (5, "Karl")):
+        db.execute("INSERT INTO personen (id, event_id, name, sprache, verbindung, kalender) VALUES (?,2,?,'de',?,?)", (nr, name, f"w{nr}", f"l{nr}"))
+    db.execute("INSERT INTO eintraege (id, event_id, titel, tag, zeit_art, tageszeit, erstellt, geaendert)"
+               " VALUES (7, 1, 'Baum besorgen', '2026-12-23', 'tageszeit', 'irgendwann', '2026-11-01T08:00:00Z', '2026-11-02T09:00:00Z')")
+    db.execute("INSERT INTO zustaendige VALUES (7, 4)")
+    for stufe in (1, 2, 3):
+        db.executescript("BEGIN;" + speicher.SCHEMA[stufe] + f"PRAGMA user_version = {stufe + 1}; COMMIT;")
+    db.close()
+    return pfad
+
+
+def test_alte_datenbank_kommt_ohne_verlust_auf_stufe_5(tmp_path):
+    # AC-03, AC-39 und Test 1 des Testplans
+    pfad = _alte_datei(tmp_path)
+    for _ in range(2):  # der zweite Start ändert nichts
+        planer = Planer(pfad)
+        assert planer.db.execute("PRAGMA user_version").fetchone()[0] == 5
+        assert [(p["name"], p["farbe"], p["emoji"]) for p in planer.personen(1)] == [
+            ("Omi", 0, ""), ("Opa", 1, ""), ("Olaf", 2, ""), ("Steffi", 3, ""), ("Jonas", 4, ""), ("Mia", 5, ""),
+            ("Ben", 6, ""), ("Cleo", 7, ""), ("Dana", 0, "")]
+        assert [(p["name"], p["farbe"]) for p in planer.personen(2)] == [("Ida", 0), ("Karl", 1)]
+        eintrag = planer.eintrag_lesen(1, 7)
+        assert (eintrag["titel"], eintrag["tag"], eintrag["zustaendig"]) == ("Baum besorgen", "2026-12-23", [4])
+        # Ein Eintrag aus der Zeit davor hat keinen Verlauf, kennt aber den Tag seiner Anlage.
+        assert (eintrag["erstellt"], eintrag["zuletzt"]) == ("2026-11-01T08:00:00Z", None)
+        assert planer.verlauf(1, 7) == {"erstellt": "2026-11-01T08:00:00Z", "aenderungen": []}
+        planer.schliessen()
+
+
+def test_neue_datenbank_hat_stufe_5_mit_verlaufstabelle(planer):
+    # AC-39
+    assert planer.db.execute("PRAGMA user_version").fetchone()[0] == 5
+    spalten = {z["name"] for z in planer.db.execute("PRAGMA table_info(personen)")}
+    assert {"farbe", "emoji"} <= spalten
+    assert {z["name"] for z in planer.db.execute("PRAGMA table_info(aenderungen)")} == {
+        "id", "eintrag_id", "person_id", "name", "quelle", "am", "art", "angaben"}
+    indexe = [[s["name"] for s in planer.db.execute(f"PRAGMA index_info({z['name']})")]
+              for z in planer.db.execute("PRAGMA index_list(aenderungen)")]
+    assert ["eintrag_id", "id"] in indexe
+
+
+# ---- Änderungsverlauf je Eintrag (Issue #11) ---------------------------------------------------------------------
+
+@pytest.fixture
+def uhr(monkeypatch):
+    """Feste Uhr des Speichers, die sich von Hand weiterstellen lässt."""
+    from paula import speicher
+    stand = {"jetzt": "2026-12-06T10:00:00Z"}
+    monkeypatch.setattr(speicher, "_jetzt", lambda: stand["jetzt"])
+    return lambda zeit: stand.update(jetzt=zeit)
+
+
+def _zeilen(planer, eid, nr):
+    return planer.verlauf(eid, nr)["aenderungen"]
+
+
+def _letzte(planer, eid, nr):
+    """Die Angaben der neuesten Änderung."""
+    zeile = _zeilen(planer, eid, nr)[0]
+    assert zeile["art"] == "geaendert"
+    return zeile["angaben"]
+
+
+def test_verlauf_nennt_wer_wann_und_ueber_welchen_weg(fest, uhr):
+    # AC-18, AC-19, AC-23 und Test 2 des Testplans
+    planer, event, wer = fest
+    eid = event["id"]
+    eintrag = planer.eintrag_anlegen(eid, {"titel": "Kaffee", "tag": "2026-12-24"}, durch=(wer["Ida"], "app"))
+    assert eintrag["erstellt"] == "2026-12-06T10:00:00Z"
+    assert eintrag["zuletzt"] == {"art": "angelegt", "person": wer["Ida"], "name": "Ida", "quelle": "app", "am": "2026-12-06T10:00:00Z"}
+    uhr("2026-12-06T11:30:00Z")
+    eintrag = planer.eintrag_aendern(eid, eintrag["id"], {"titel": "Kaffee und Kuchen"}, durch=(wer["Karl"], "claude"))
+    assert eintrag["zuletzt"] == {"art": "geaendert", "person": wer["Karl"], "name": "Karl", "quelle": "claude", "am": "2026-12-06T11:30:00Z"}
+    assert planer.eintraege(eid)[0]["zuletzt"] == eintrag["zuletzt"]  # der Plan liefert dieselbe Angabe
+    assert planer.verlauf(eid, eintrag["id"]) == {"erstellt": "2026-12-06T10:00:00Z", "aenderungen": [
+        {"art": "geaendert", "person": wer["Karl"], "name": "Karl", "quelle": "claude", "am": "2026-12-06T11:30:00Z",
+         "angaben": [{"feld": "titel", "alt": "Kaffee", "neu": "Kaffee und Kuchen"}]},
+        {"art": "angelegt", "person": wer["Ida"], "name": "Ida", "quelle": "app", "am": "2026-12-06T10:00:00Z", "angaben": []},
+    ]}
+    assert "aenderungen" not in eintrag and "verlauf" not in eintrag  # den Verlauf gibt es nur auf Nachfrage
+    anderes = planer.event_anlegen({"titel": "Sommerfest", "erster_tag": "2027-07-01", "letzter_tag": "2027-07-02"})
+    for aufruf in (lambda: planer.verlauf(anderes["id"], eintrag["id"]), lambda: planer.verlauf(eid, 999)):
+        with fehler("unbekannt"):
+            aufruf()
+
+
+def test_verlauf_ohne_handelnde_person(fest, uhr):
+    # AC-27, AC-42: Aufrufe ohne „durch“ verhalten sich wie zuvor und zählen als App ohne Namen.
+    planer, event, wer = fest
+    eid = event["id"]
+    eintrag = planer.eintrag_anlegen(eid, {"titel": "Kaffee"})
+    planer.eintrag_aendern(eid, eintrag["id"], {"ort": "Küche"}, durch=(None, "claude"))
+    planer.eintrag_aendern(eid, eintrag["id"], {"ort": "Garten"})
+    assert [(z["art"], z["person"], z["name"], z["quelle"]) for z in _zeilen(planer, eid, eintrag["id"])] == [
+        ("geaendert", None, None, "app"), ("geaendert", None, None, "claude"), ("angelegt", None, None, "app")]
+
+
+def test_verlauf_je_feld(fest, uhr):
+    # AC-20
+    planer, event, wer = fest
+    eid = event["id"]
+    programm, essen, einkauf, aufgabe = (a["id"] for a in planer.arten(eid))
+    kosten = str(planer.feld_anlegen(eid, {"bezeichnung": "Kosten"})["id"])
+    eintrag = planer.eintrag_anlegen(eid, {
+        "titel": "Brunch", "tag": "2026-12-24", "zeit": {"art": "uhrzeit", "beginn": "10:30", "dauer": 60}, "art": aufgabe,
+        "zustaendig": [wer["Ida"]], "emoji": "🥐", "ort": "Küche", "notiz": "Geheimes Rezept", "zusatz": {kosten: "45 €"},
+        "unterpunkte": ["Brötchen", "Eier"]})
+    nr = eintrag["id"]
+    broetchen, eier = eintrag["unterpunkte"]
+
+    def nach(daten):
+        planer.eintrag_aendern(eid, nr, daten, durch=(wer["Ida"], "app"))
+        return _letzte(planer, eid, nr)
+
+    assert nach({"titel": "Großer Brunch"}) == [{"feld": "titel", "alt": "Brunch", "neu": "Großer Brunch"}]
+    assert nach({"tag": "2026-12-25"}) == [{"feld": "tag", "alt": "2026-12-24", "neu": "2026-12-25"}]
+    assert nach({"zeit": {"art": "tageszeit", "wert": "abend"}}) == [
+        {"feld": "zeit", "alt": {"art": "uhrzeit", "beginn": "10:30", "dauer": 60}, "neu": {"art": "tageszeit", "wert": "abend"}}]
+    assert nach({"zustaendig": [wer["Karl"], wer["Lea"]]}) == [
+        {"feld": "zustaendig", "alt": {"alle": False, "namen": ["Ida"]}, "neu": {"alle": False, "namen": ["Karl", "Lea"]}}]
+    assert nach({"alle": True, "zustaendig": []}) == [
+        {"feld": "zustaendig", "alt": {"alle": False, "namen": ["Karl", "Lea"]}, "neu": {"alle": True, "namen": []}}]
+    assert nach({"art": essen}) == [{"feld": "art", "alt": "Aufgabe", "neu": "Essen"}]
+    assert nach({"emoji": "🥞"}) == [{"feld": "emoji", "alt": "🥐", "neu": "🥞"}]
+    assert nach({"ort": "Wintergarten"}) == [{"feld": "ort", "alt": "Küche", "neu": "Wintergarten"}]
+    notiz = nach({"notiz": "Noch geheimeres Rezept"})
+    assert [a["feld"] for a in notiz] == ["notiz"] and "Rezept" not in str(notiz)  # ohne Wortlaut
+    assert nach({"erledigt": True}) == [{"feld": "erledigt", "neu": True}]
+    assert nach({"erledigt": False}) == [{"feld": "erledigt", "neu": False}]
+    assert nach({"zusatz": {kosten: "50 €"}}) == [{"feld": "zusatz", "name": "Kosten", "alt": "45 €", "neu": "50 €"}]
+    # Unterpunkte: abhaken über die Liste, dazu und weg.
+    assert nach({"unterpunkte": [{"id": broetchen["id"], "erledigt": True}, {"id": eier["id"]}]}) == [
+        {"feld": "unterpunkt", "text": "Brötchen", "neu": True}]
+    assert nach({"unterpunkte": [{"id": broetchen["id"]}, "Lachs", "Saft"]}) == [
+        {"feld": "unterpunkte", "dazu": ["Lachs", "Saft"], "weg": ["Eier"]}]
+    # Mehrere Felder in einem Zug ergeben eine Zeile mit mehreren Angaben.
+    assert {a["feld"] for a in nach({"titel": "Brunch", "ort": "Küche"})} == {"titel", "ort"}
+    # „Möglichst bald“ mit Frist
+    bald = planer.eintrag_anlegen(eid, {"titel": "Baum besorgen", "frist": "2026-12-23"})
+    planer.eintrag_aendern(eid, bald["id"], {"frist": "2026-12-24"})
+    assert _letzte(planer, eid, bald["id"]) == [{"feld": "frist", "alt": "2026-12-23", "neu": "2026-12-24"}]
+
+
+def test_unterpunkt_abhaken_steht_im_verlauf(fest, uhr):
+    # AC-20, AC-21
+    planer, event, wer = fest
+    eid = event["id"]
+    eintrag = planer.eintrag_anlegen(eid, {"titel": "Großeinkauf", "unterpunkte": ["Kartoffeln", "Gans"]})
+    nr, gans = eintrag["id"], eintrag["unterpunkte"][1]["id"]
+    uhr("2026-12-06T12:00:00Z")
+    eintrag = planer.unterpunkt_setzen(eid, nr, gans, {"erledigt": True}, durch=(wer["Tom"], "claude"))
+    assert eintrag["zuletzt"] == {"art": "geaendert", "person": wer["Tom"], "name": "Tom", "quelle": "claude", "am": "2026-12-06T12:00:00Z"}
+    assert _letzte(planer, eid, nr) == [{"feld": "unterpunkt", "text": "Gans", "neu": True}]
+    uhr("2026-12-06T13:00:00Z")
+    planer.unterpunkt_setzen(eid, nr, gans, {"erledigt": True}, durch=(wer["Lea"], "app"))  # wiederholter Haken ohne Netz
+    assert len(_zeilen(planer, eid, nr)) == 2 and planer.eintrag_lesen(eid, nr)["zuletzt"]["name"] == "Tom"
+    planer.unterpunkt_setzen(eid, nr, gans, {"erledigt": False}, durch=(wer["Lea"], "app"))
+    assert _letzte(planer, eid, nr) == [{"feld": "unterpunkt", "text": "Gans", "neu": False}]
+
+
+def test_keine_zeile_ohne_unterschied(fest, uhr):
+    # AC-21
+    planer, event, wer = fest
+    eid = event["id"]
+    eintrag = planer.eintrag_anlegen(eid, {"titel": "Tisch decken", "tag": "2026-12-24", "ort": "Esszimmer"}, durch=(wer["Lea"], "app"))
+    nr = eintrag["id"]
+    planer.eintrag_aendern(eid, nr, {"erledigt": True}, durch=(wer["Lea"], "app"))
+    vorher = planer.eintrag_lesen(eid, nr)["zuletzt"]
+    uhr("2026-12-07T08:00:00Z")
+    for gleich in ({"erledigt": True}, {"titel": "Tisch decken", "ort": "Esszimmer"}, {"tag": "2026-12-24"}, {}):
+        planer.eintrag_aendern(eid, nr, gleich, durch=(wer["Karl"], "claude"))
+    assert len(_zeilen(planer, eid, nr)) == 2 and planer.eintrag_lesen(eid, nr)["zuletzt"] == vorher
+
+
+def test_von_selbst_entfallendes_wird_nicht_gemeldet(fest, uhr):
+    # AC-22
+    planer, event, wer = fest
+    eid = event["id"]
+    # Aus „Möglichst bald“ auf einen Tag: die Frist entfällt von selbst, die Zeit wird von selbst „irgendwann“.
+    bald = planer.eintrag_anlegen(eid, {"titel": "Baum besorgen", "frist": "2026-12-23"})
+    planer.eintrag_aendern(eid, bald["id"], {"tag": "2026-12-24"})
+    assert _letzte(planer, eid, bald["id"]) == [{"feld": "tag", "alt": None, "neu": "2026-12-24"}]
+    # Vom Tag nach „Möglichst bald“: die Uhrzeit entfällt von selbst.
+    tag = planer.eintrag_anlegen(eid, {"titel": "Brunch", "tag": "2026-12-25", "zeit": {"art": "uhrzeit", "beginn": "10:30", "dauer": 60}})
+    planer.eintrag_aendern(eid, tag["id"], {"tag": None})
+    assert _letzte(planer, eid, tag["id"]) == [{"feld": "tag", "alt": "2026-12-25", "neu": None}]
+    # Wer beim Verschieben auf einen Tag selbst eine Uhrzeit nennt, sieht sie im Verlauf.
+    planer.eintrag_aendern(eid, tag["id"], {"tag": "2026-12-26", "zeit": {"art": "tageszeit", "wert": "abend"}})
+    assert _letzte(planer, eid, tag["id"]) == [
+        {"feld": "tag", "alt": None, "neu": "2026-12-26"}, {"feld": "zeit", "alt": None, "neu": {"art": "tageszeit", "wert": "abend"}}]
+
+
+def test_verlauf_behaelt_hoechstens_50_zeilen(fest, uhr):
+    # AC-24
+    planer, event, wer = fest
+    eid = event["id"]
+    nr = planer.eintrag_anlegen(eid, {"titel": "Liste 0"}, durch=(wer["Ida"], "app"))["id"]
+    for n in range(1, 61):
+        planer.eintrag_aendern(eid, nr, {"titel": f"Liste {n}"}, durch=(wer["Karl"], "app"))
+    zeilen = _zeilen(planer, eid, nr)
+    assert len(zeilen) == 50 and zeilen[-1]["art"] == "angelegt" and zeilen[-1]["name"] == "Ida"
+    assert zeilen[0]["angaben"] == [{"feld": "titel", "alt": "Liste 59", "neu": "Liste 60"}]
+    assert zeilen[-2]["angaben"] == [{"feld": "titel", "alt": "Liste 11", "neu": "Liste 12"}]  # die neuesten 49
+    assert planer.db.execute("SELECT COUNT(*) FROM aenderungen WHERE eintrag_id = ?", (nr,)).fetchone()[0] == 50
+    # Ein Eintrag aus der Zeit davor (ohne „angelegt“) behält die neuesten 50.
+    planer.db.execute("DELETE FROM aenderungen WHERE eintrag_id = ? AND art = 'angelegt'", (nr,))
+    for n in range(61, 64):
+        planer.eintrag_aendern(eid, nr, {"titel": f"Liste {n}"})
+    zeilen = _zeilen(planer, eid, nr)
+    assert len(zeilen) == 50 and {z["art"] for z in zeilen} == {"geaendert"}
+    assert zeilen[-1]["angaben"] == [{"feld": "titel", "alt": "Liste 13", "neu": "Liste 14"}]
+
+
+def test_verlauf_faellt_mit_dem_eintrag_weg(fest):
+    # AC-25
+    planer, event, wer = fest
+    eid = event["id"]
+    nr = planer.eintrag_anlegen(eid, {"titel": "Kaffee"}, durch=(wer["Ida"], "app"))["id"]
+    bleibt = planer.eintrag_anlegen(eid, {"titel": "Kuchen"})["id"]
+    planer.eintrag_aendern(eid, nr, {"erledigt": True})
+    planer.eintrag_loeschen(eid, nr)
+    assert [z["eintrag_id"] for z in planer.db.execute("SELECT eintrag_id FROM aenderungen")] == [bleibt]
+
+
+def test_name_im_verlauf_ueberdauert_die_person(planer, uhr):
+    # AC-26
+    eid, wer = _event(planer, "Mia", "Jonas")
+    nr = planer.eintrag_anlegen(eid, {"titel": "Picknick", "zustaendig": [wer["Mia"]]}, durch=(wer["Jonas"], "app"))["id"]
+    planer.eintrag_aendern(eid, nr, {"ort": "Am See"}, durch=(wer["Mia"], "claude"))
+    planer.person_aendern(eid, wer["Jonas"], {"name": "Jo"})  # der Verlauf nennt den Namen von damals
+    planer.person_entfernen(eid, wer["Mia"])
+    eintrag = planer.eintrag_lesen(eid, nr)
+    assert eintrag["zustaendig"] == []
+    assert eintrag["zuletzt"] == {"art": "geaendert", "person": None, "name": "Mia", "quelle": "claude", "am": "2026-12-06T10:00:00Z"}
+    assert [(z["person"], z["name"]) for z in _zeilen(planer, eid, nr)] == [(None, "Mia"), (wer["Jonas"], "Jonas")]
+
+
+def test_stille_aenderungen_schreiben_keinen_verlauf(fest, uhr):
+    # AC-28
+    planer, event, wer = fest
+    eid = event["id"]
+    deko = planer.art_anlegen(eid, {"bezeichnung": "Deko"})["id"]
+    kosten = planer.feld_anlegen(eid, {"bezeichnung": "Kosten"})["id"]
+    nr = planer.eintrag_anlegen(eid, {"titel": "Kerzen", "art": deko, "zustaendig": [wer["Lea"], wer["Tom"]], "zusatz": {str(kosten): "12 €"}},
+                                durch=(wer["Ida"], "app"))["id"]
+    vorher = planer.eintrag_lesen(eid, nr)["zuletzt"]
+    uhr("2026-12-08T09:00:00Z")
+    planer.feld_loeschen(eid, kosten)
+    planer.art_loeschen(eid, deko)
+    planer.person_entfernen(eid, wer["Tom"])
+    eintrag = planer.eintrag_lesen(eid, nr)
+    assert (eintrag["art"], eintrag["zusatz"], eintrag["zustaendig"]) == (None, {}, [wer["Lea"]])
+    assert eintrag["zuletzt"] == vorher and len(_zeilen(planer, eid, nr)) == 1
+
+
+def test_schnelleingabe_kennt_zustaendige_und_handelnde_person(fest, uhr):
+    # AC-18: „wer“ bleibt die zuständige Person, „durch“ ist die handelnde.
+    planer, event, wer = fest
+    eid = event["id"]
+    eintrag = planer.schnelleingabe(eid, {"tag": "2026-12-24", "text": "15:00 Kaffee"}, wer["Karl"], durch=(wer["Lea"], "claude"))
+    assert eintrag["zustaendig"] == [wer["Karl"]]
+    assert eintrag["zuletzt"] == {"art": "angelegt", "person": wer["Lea"], "name": "Lea", "quelle": "claude", "am": "2026-12-06T10:00:00Z"}
+    ohne = planer.schnelleingabe(eid, {"tag": None, "text": "Baum"}, wer["Karl"])
+    assert (ohne["zuletzt"]["person"], ohne["zuletzt"]["quelle"]) == (None, "app")
+
+
+def test_unterschiede_als_reine_funktion(fest):
+    # AC-20: zwei Einträge in der Form von eintrag_lesen hinein, Liste der Angaben heraus; nichts wird gelesen oder geschrieben.
+    planer, event, wer = fest
+    eid = event["id"]
+    alt = planer.eintrag_anlegen(eid, {"titel": "Brunch", "tag": "2026-12-24", "ort": "Küche", "unterpunkte": ["Eier"]})
+    stand = planer.stand_nummer(eid)
+    assert planer._unterschiede(alt, alt) == []
+    assert planer._unterschiede(alt, {**alt, "geaendert": "2027-01-01T00:00:00Z", "erledigt_am": None, "gruppe": "abend"}) == []
+    assert planer._unterschiede(alt, {**alt, "titel": "Später Brunch", "ort": ""}) == [
+        {"feld": "titel", "alt": "Brunch", "neu": "Später Brunch"}, {"feld": "ort", "alt": "Küche", "neu": ""}]
+    assert planer._unterschiede(alt, {**alt, "erledigt": True}) == [{"feld": "erledigt", "neu": True}]
+    assert planer._unterschiede(alt, {**alt, "unterpunkte": [{**alt["unterpunkte"][0], "erledigt": True}]}) == [
+        {"feld": "unterpunkt", "text": "Eier", "neu": True}]
+    assert planer._unterschiede(alt, {**alt, "unterpunkte": []}) == [{"feld": "unterpunkte", "dazu": [], "weg": ["Eier"]}]
+    assert planer.stand_nummer(eid) == stand

@@ -1,0 +1,1149 @@
+.......................FFF....................FFFFFF.................... [ 25%]
+...F............................FFFFFFFFFFF............................. [ 50%]
+....................................................................FFFF [ 76%]
+FFFFFFFFFFF..................F...................FFFFFFFFFFFFFFFFFF      [100%]
+=================================== FAILURES ===================================
+____________ test_texte_fuer_kreise_und_verlauf_in_beiden_katalogen ____________
+
+    def test_texte_fuer_kreise_und_verlauf_in_beiden_katalogen():
+        # AC-41: Jeder neue Schlüssel steht auf Deutsch und Englisch im Katalog, und beide Kataloge haben dieselben Schlüssel.
+        from paula import texte_de, texte_en
+    
+        assert texte.KATALOGE["de"] is texte_de.TEXTE and texte.KATALOGE["en"] is texte_en.TEXTE
+        for sprache in ("de", "en"):
+            fehlt = [s for s in TEXTE_KREISE_UND_VERLAUF if not texte.KATALOGE[sprache].get(s)]
+>           assert not fehlt, (sprache, fehlt)
+E           AssertionError: ('de', ['app.verlauf.zuletzt', 'app.verlauf.zuletzt.ohne', 'app.verlauf.angelegt.von', 'app.verlauf.angelegt.ohne', 'app.verlauf.angelegt.am', 'app.verlauf.claude', ...])
+E           assert not ['app.verlauf.zuletzt', 'app.verlauf.zuletzt.ohne', 'app.verlauf.angelegt.von', 'app.verlauf.angelegt.ohne', 'app.verlauf.angelegt.am', 'app.verlauf.claude', ...]
+
+tests/test_auslieferung.py:503: AssertionError
+_______________ test_wortlaut_der_texte_fuer_kreise_und_verlauf ________________
+
+    def test_wortlaut_der_texte_fuer_kreise_und_verlauf():
+        # AC-08, AC-29, AC-33: der freigegebene Wortlaut.
+        de = texte.KATALOGE["de"]
+>       assert de["app.personen.hinweis"] == ("Namen lassen sich direkt ändern. Ein Tipp auf den Kreis wählt ein Emoji. "
+                                              "Wer entfernt wird, verliert nur die Zuständigkeit; die Einträge bleiben.")
+E       AssertionError: assert 'Namen lassen...räge bleiben.' == 'Namen lassen...räge bleiben.'
+E         
+E         - Namen lassen sich direkt ändern. Ein Tipp auf den Kreis wählt ein Emoji. Wer entfernt wird, verliert nur die Zuständigkeit; die Einträge bleiben.
+E         ?                                  ----------------------------------------
+E         + Namen lassen sich direkt ändern. Wer entfernt wird, verliert nur die Zuständigkeit; die Einträge bleiben.
+
+tests/test_auslieferung.py:514: AssertionError
+______________________ test_kreisfarben_nur_ueber_klassen ______________________
+
+    def test_kreisfarben_nur_ueber_klassen():
+        # AC-16: Die Farbe einer Person kommt über die Klassen `.f0` bis `.f7` (Variablen `--p0` bis `--p7`), nie über `style=`.
+        css = (WEB / "app.css").read_text(encoding="utf-8")
+        fehlt = [name for n in range(8) for name, muster in ((f".f{n}", rf"\.f{n}\b[^{{}}]*\{{"), (f"--p{n}", rf"--p{n}\s*:")) if not re.search(muster, css)]
+>       assert not fehlt, f"app.css: {fehlt} fehlt"
+E       AssertionError: app.css: ['.f0', '--p0', '.f1', '--p1', '.f2', '--p2', '.f3', '--p3', '.f4', '--p4', '.f5', '--p5', '.f6', '--p6', '.f7', '--p7'] fehlt
+E       assert not ['.f0', '--p0', '.f1', '--p1', '.f2', '--p2', ...]
+
+tests/test_auslieferung.py:528: AssertionError
+_________ test_person_liefert_farbe_und_emoji_und_nimmt_keine_farbe_an _________
+
+fest = (<aiohttp.test_utils.TestClient object at 0x7e416fa16c30>, '/api/e/BmHJa4g3w5qRrOWxlSckOQ', {'event': {'id': 1, 'schlu...', 'emoji': '🛒', 'im_kalender': False}, {'id': 4, 'bezeichnung': 'Aufgabe', 'emoji': '📌', 'im_kalender': False}], ...})
+
+    async def test_person_liefert_farbe_und_emoji_und_nimmt_keine_farbe_an(fest):
+        # AC-04: GIVEN ein Event / WHEN Personen gelesen oder angelegt werden / THEN tragen sie Farbe und Emoji;
+        # `farbe`, `erstellt` und `zuletzt` als Eingabe lehnt der Dienst ab.
+        dienst, pfad, stand = fest
+>       assert [(p["name"], p["farbe"], p["emoji"]) for p in stand["personen"]] == [("Ida", 0, ""), ("Karl", 1, "")]
+                            ^^^^^^^^^^
+E       KeyError: 'farbe'
+
+tests/test_dienst.py:354: KeyError
+________________ test_emoji_der_person_ueber_die_schnittstelle _________________
+
+fest = (<aiohttp.test_utils.TestClient object at 0x7e416fab2480>, '/api/e/ztCNCI9GucZIwFrksj5rlg', {'event': {'id': 1, 'schlu...', 'emoji': '🛒', 'im_kalender': False}, {'id': 4, 'bezeichnung': 'Aufgabe', 'emoji': '📌', 'im_kalender': False}], ...})
+planer = <paula.speicher.Planer object at 0x7e416fa6ba40>
+
+    async def test_emoji_der_person_ueber_die_schnittstelle(fest, planer):
+        # AC-08, AC-10: leer oder genau ein Emoji; der Plan liefert es an der Person.
+        from paula import texte
+        from test_regeln import EMOJI_GUT, EMOJI_SCHLECHT
+    
+        dienst, pfad, stand = fest
+        ida = stand["personen"][0]["id"]
+        ziel = f"{pfad}/personen/{ida}"
+        for gut in EMOJI_GUT:
+            antwort = await dienst.patch(ziel, json={"emoji": gut})
+>           assert antwort.status == 200 and (await antwort.json())["person"]["emoji"] == gut, gut
+E           AssertionError: 
+E           assert (400 == 200)
+E            +  where 400 = <ClientResponse(http://127.0.0.1:41629/api/e/ztCNCI9GucZIwFrksj5rlg/personen/1) [400 Bad Request]>\n<CIMultiDictProxy('...rset=utf-8', 'Content-Length': '77', 'Date': 'Sun, 06 Dec 2026 09:04:59 GMT', 'Server': 'Python/3.12 aiohttp/3.14.5')>\n.status
+
+tests/test_dienst.py:376: AssertionError
+____________ test_aenderung_ueber_die_app_traegt_person_und_quelle _____________
+
+fest = (<aiohttp.test_utils.TestClient object at 0x7e416fab96a0>, '/api/e/sbRwbzmxw8bwRCoVJdkL7A', {'event': {'id': 1, 'schlu...', 'emoji': '🛒', 'im_kalender': False}, {'id': 4, 'bezeichnung': 'Aufgabe', 'emoji': '📌', 'im_kalender': False}], ...})
+
+    async def test_aenderung_ueber_die_app_traegt_person_und_quelle(fest):
+        # AC-18, Test 2 der Spec: Der Kopf `X-Paula-Person` sagt, wer ändert; die Quelle ist die App.
+        import re
+    
+        dienst, pfad, stand = fest
+        ida, karl = (p["id"] for p in stand["personen"])
+        antwort = await dienst.post(pfad + "/eintraege", headers={"X-Paula-Person": str(karl)}, json={"titel": "Kaffee", "tag": "2026-12-24"})
+        eintrag = (await antwort.json())["eintrag"]
+        ziel = f"{pfad}/eintraege/{eintrag['id']}"
+>       assert re.fullmatch(ZEIT, eintrag["erstellt"])
+                                  ^^^^^^^^^^^^^^^^^^^
+E       KeyError: 'erstellt'
+
+tests/test_dienst.py:409: KeyError
+____________ test_plan_liefert_je_eintrag_nur_die_letzte_aenderung _____________
+
+fest = (<aiohttp.test_utils.TestClient object at 0x7e416fa564e0>, '/api/e/fx8ieHjfDKMCYO2xa6EvzA', {'event': {'id': 1, 'schlu...', 'emoji': '🛒', 'im_kalender': False}, {'id': 4, 'bezeichnung': 'Aufgabe', 'emoji': '📌', 'im_kalender': False}], ...})
+
+    async def test_plan_liefert_je_eintrag_nur_die_letzte_aenderung(fest):
+        # AC-31: Der Plan nennt `erstellt` und `zuletzt`; die Liste der Änderungen kommt erst über die Verlauf-Adresse.
+        dienst, pfad, stand = fest
+        ida = {"X-Paula-Person": str(stand["personen"][0]["id"])}
+        neu = (await (await dienst.post(pfad + "/eintraege", headers=ida, json={"titel": "Baum", "tag": "2026-12-23"})).json())["eintrag"]
+        await dienst.patch(f"{pfad}/eintraege/{neu['id']}", headers=ida, json={"titel": "Baum holen"})
+        (eintrag,) = (await (await dienst.get(pfad)).json())["eintraege"]
+>       assert {"erstellt", "zuletzt"} <= set(eintrag) and not {"aenderungen", "verlauf", "angaben"} & set(eintrag)
+E       AssertionError: assert ({'erstellt', 'zuletzt'} <= {'alle', 'art... 'frist', ...}
+E         
+E         Extra items in the left set:
+E         'erstellt'
+E         'zuletzt')
+
+tests/test_dienst.py:445: AssertionError
+_____________________________ test_verlauf_adresse _____________________________
+
+fest = (<aiohttp.test_utils.TestClient object at 0x7e416fa22d20>, '/api/e/XZ58-ceE0OaCSc_HJ3p4Lg', {'event': {'id': 1, 'schlu...', 'emoji': '🛒', 'im_kalender': False}, {'id': 4, 'bezeichnung': 'Aufgabe', 'emoji': '📌', 'im_kalender': False}], ...})
+
+    async def test_verlauf_adresse(fest):
+        # AC-34: GIVEN ein Eintrag mit Änderungen / WHEN der Verlauf geholt wird / THEN kommen `erstellt` und die
+        # Änderungen, neueste zuerst; Unbekanntes ist 404, und das Lesen ändert nichts.
+        import re
+    
+        dienst, pfad, stand = fest
+        ida = {"X-Paula-Person": str(stand["personen"][0]["id"])}
+        eintrag = (await (await dienst.post(pfad + "/eintraege", headers=ida, json={"titel": "Kaffee", "tag": "2026-12-24"})).json())["eintrag"]
+        ziel = f"{pfad}/eintraege/{eintrag['id']}"
+        await dienst.patch(ziel, headers=ida, json={"titel": "Tee"})
+        await dienst.patch(ziel, headers=ida, json={"erledigt": True})
+        vorher = (await (await dienst.get(pfad)).json())["stand"]
+        antwort = await dienst.get(ziel + "/verlauf")
+>       assert antwort.status == 200
+E       AssertionError: assert 404 == 200
+E        +  where 404 = <ClientResponse(http://127.0.0.1:43605/api/e/XZ58-ceE0OaCSc_HJ3p4Lg/eintraege/1/verlauf) [404 Not Found]>\n<CIMultiDict...rset=utf-8', 'Content-Length': '14', 'Date': 'Sun, 06 Dec 2026 09:04:59 GMT', 'Server': 'Python/3.12 aiohttp/3.14.5')>\n.status
+
+tests/test_dienst.py:463: AssertionError
+_______ test_unterpunkt_und_schnelleingabe_nennen_die_person_im_verlauf ________
+
+fest = (<aiohttp.test_utils.TestClient object at 0x7e416fae34d0>, '/api/e/HTSIaGYsZ3eBsYPjMfWr_A', {'event': {'id': 1, 'schlu...', 'emoji': '🛒', 'im_kalender': False}, {'id': 4, 'bezeichnung': 'Aufgabe', 'emoji': '📌', 'im_kalender': False}], ...})
+
+    async def test_unterpunkt_und_schnelleingabe_nennen_die_person_im_verlauf(fest):
+        # AC-18: Auch der Haken an einem Unterpunkt und die Schnelleingabe tragen die Person aus dem Kopf und die Quelle `app`.
+        dienst, pfad, stand = fest
+        ida, karl = (p["id"] for p in stand["personen"])
+        schnell = (await (await dienst.post(pfad + "/eintraege/schnell", headers={"X-Paula-Person": str(karl)},
+                                            json={"tag": "2026-12-24", "text": "15:00 Kaffee"})).json())["eintrag"]
+>       assert (schnell["zuletzt"]["art"], schnell["zuletzt"]["person"], schnell["zuletzt"]["quelle"]) == ("angelegt", karl, "app")
+                ^^^^^^^^^^^^^^^^^^
+E       KeyError: 'zuletzt'
+
+tests/test_dienst.py:491: KeyError
+_____________ test_abo_bleibt_ohne_verlauf_und_ohne_personen_emoji _____________
+
+plan = (<paula.speicher.Planer object at 0x7e416f2f3050>, 1, {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4}, {'programm': 1, 'essen': 2, 'einkauf': 3, 'aufgabe': 4})
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7e416f2f3c80>
+
+    def test_abo_bleibt_ohne_verlauf_und_ohne_personen_emoji(plan, monkeypatch):
+        # AC-40: GIVEN ein Event bei fester Uhr / WHEN Personen ein Emoji bekommen und Einträge einen Verlauf (Änderungen
+        # über Claude hin und zurück) / THEN ist das Abo Byte für Byte dasselbe wie vorher.
+        monkeypatch.setattr("paula.speicher._jetzt", lambda: "2026-12-06T10:00:00Z")
+        planer, nr, wer, art = plan
+        kaffee = planer.eintrag_anlegen(nr, {"titel": "Kaffee", "tag": "2026-12-25", "art": art["essen"], "zustaendig": [wer["Ida"]],
+                                             "zeit": {"art": "uhrzeit", "beginn": "15:00"}, "unterpunkte": ["Stollen"]})
+        planer.eintrag_anlegen(nr, {"titel": "Geschenke einpacken", "tag": None, "frist": "2026-12-23", "art": art["programm"], "alle": True})
+    
+        def ausgaben():
+            return [abo(planer, nr, wer[name], meins) for name in ("Ida", "Karl") for meins in (False, True)]
+    
+        vorher = ausgaben()
+        assert len(lesen(vorher[0])) == 2 and "20261206T100000Z" in vorher[0]
+        for name, emoji in (("Ida", "🦊"), ("Karl", "🐻")):
+>           assert planer.person_aendern(nr, wer[name], {"emoji": emoji})["emoji"] == emoji
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_kalender.py:288: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+paula/speicher.py:453: in person_aendern
+    daten = _nur(daten, {"name", "sprache", "erinnerung_eintrag", "erinnerung_frist"})
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+daten = {'emoji': '🦊'}
+erlaubt = {'erinnerung_eintrag', 'erinnerung_frist', 'name', 'sprache'}
+
+    def _nur(daten, erlaubt) -> dict:
+        """Eingabe muss ein Objekt sein und darf nur bekannte Felder tragen (Tippfehler fallen so auf)."""
+        if not isinstance(daten, dict) or set(daten) - set(erlaubt):
+>           raise Fehler("eingabe")
+E           paula.regeln.Fehler: eingabe
+
+paula/speicher.py:121: Fehler
+__________________ test_farbe_einer_person_ist_keine_eingabe ___________________
+
+ida = <test_konnektor.Gespraech object at 0x7e416f149d30>
+planer = <paula.speicher.Planer object at 0x7e416f15b8c0>
+fest = {'event': {'id': 1, 'schluessel': 'TYnaBU0U47vTYrqMhan1bQ', 'titel': 'Weihnachtstage', 'erster_tag': '2026-12-23', ......personen': {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4}, 'heute': '2026-12-24', 'felder': {'kosten': 1, 'bringt': 2}, ...}
+
+    async def test_farbe_einer_person_ist_keine_eingabe(ida, planer, fest):
+        # AC-04: GIVEN der Konnektor / WHEN `farbe` als Angabe mitkommt / THEN lehnt er ab und ändert nichts.
+        abgelehnt = "Die Angaben konnten nicht gelesen werden."
+        assert await ida.ruf("person_hinzufuegen", fehler=True, name="Olaf", farbe=3) == abgelehnt
+        assert await ida.ruf("person_aendern", fehler=True, person="Karl", farbe=3) == abgelehnt
+        assert await ida.ruf("meine_einstellungen", fehler=True, farbe=3) == abgelehnt
+        assert [p["name"] for p in planer.personen(fest["nr"])] == ["Ida", "Karl", "Tom", "Lea"]
+        # THEN liefert die Person Farbe und Emoji trotzdem in der Ausgabe.
+        karl = planer.person_lesen(fest["nr"], fest["personen"]["Karl"])
+>       assert karl["farbe"] in range(8) and karl["emoji"] == ""
+               ^^^^^^^^^^^^^
+E       KeyError: 'farbe'
+
+tests/test_konnektor.py:490: KeyError
+_________________ test_emoji_einer_person_ueber_den_konnektor __________________
+
+ida = <test_konnektor.Gespraech object at 0x7e416f1765a0>
+planer = <paula.speicher.Planer object at 0x7e416f1767b0>
+fest = {'event': {'id': 1, 'schluessel': 'mDyRXYxJZUt7a4jkBqr3hA', 'titel': 'Weihnachtstage', 'erster_tag': '2026-12-23', ......personen': {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4}, 'heute': '2026-12-24', 'felder': {'kosten': 1, 'bringt': 2}, ...}
+
+    async def test_emoji_einer_person_ueber_den_konnektor(ida, planer, fest):
+        # AC-11: GIVEN die Verbindung von Ida / WHEN Personen mit `emoji` angelegt oder geändert werden / THEN ist es gespeichert.
+>       assert await ida.ruf("person_hinzufuegen", name="Olaf", emoji="🦊") == "Angelegt: Olaf"
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_konnektor.py:495: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_konnektor.Gespraech object at 0x7e416f1765a0>
+name = 'person_hinzufuegen', fehler = False
+angaben = {'name': 'Olaf', 'emoji': '🦊'}
+
+    async def ruf(self, name, /, fehler=False, **angaben):
+        ergebnis = (await self.frage("tools/call", name=name, arguments=angaben))["result"]
+>       assert ergebnis["isError"] is fehler, ergebnis
+E       AssertionError: {'content': [{'type': 'text', 'text': 'Die Angaben konnten nicht gelesen werden.'}], 'isError': True}
+E       assert True is False
+
+tests/test_konnektor.py:31: AssertionError
+____________________ test_emoji_einer_person_wird_geprueft _____________________
+
+ida = <test_konnektor.Gespraech object at 0x7e416f176840>
+planer = <paula.speicher.Planer object at 0x7e416f176450>
+fest = {'event': {'id': 1, 'schluessel': 'MmXlNnikHHTKLQpTP6mPww', 'titel': 'Weihnachtstage', 'erster_tag': '2026-12-23', ......personen': {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4}, 'heute': '2026-12-24', 'felder': {'kosten': 1, 'bringt': 2}, ...}
+
+    async def test_emoji_einer_person_wird_geprueft(ida, planer, fest):
+        # AC-11: WHEN Text oder zwei Emojis kommen / THEN lehnt der Konnektor mit der Meldung aus dem Katalog ab und ändert nichts.
+        meldung = texte.text("de", "fehler.emoji")
+>       assert await ida.ruf("person_hinzufuegen", fehler=True, name="Mia", emoji="ab") == meldung
+E       AssertionError: assert 'Die Angaben ...lesen werden.' == 'Bitte genau ... keinen Text.'
+E         
+E         - Bitte genau ein Emoji eingeben, keinen Text.
+E         + Die Angaben konnten nicht gelesen werden.
+
+tests/test_konnektor.py:514: AssertionError
+___ test_werkzeuge_fuer_personen_nennen_die_angabe_emoji_in_beiden_sprachen ____
+
+    def test_werkzeuge_fuer_personen_nennen_die_angabe_emoji_in_beiden_sprachen():
+        # AC-11: THEN führen die Werkzeuge für Personen und „Meine Einstellungen“ die Angabe `emoji`, Deutsch und Englisch.
+        for sprache, namen in (("de", ("person_hinzufuegen", "person_aendern", "meine_einstellungen")),
+                               ("en", ("add_person", "change_person", "my_settings"))):
+            werkzeuge = {w["name"]: w for w in konnektor.werkzeuge(sprache)}
+            for name in namen:
+                eigenschaften = werkzeuge[name]["inputSchema"]["properties"]
+>               assert "emoji" in eigenschaften, (sprache, name)
+E               AssertionError: ('de', 'person_hinzufuegen')
+E               assert 'emoji' in {'name': {'type': 'string', 'description': 'Der (neue) Name.'}, 'sprache': {'type': 'string', 'enum': ['de', 'en'], 'd... geht: Nummer oder Titel aus der Liste der eigenen Events. Nötig nur, wenn mehrere Events in dieser Verbindung sind.'}}
+
+tests/test_konnektor.py:529: AssertionError
+___________ test_verlauf_nennt_die_person_der_verbindung_und_claude ____________
+
+ida = <test_konnektor.Gespraech object at 0x7e416fa578c0>
+planer = <paula.speicher.Planer object at 0x7e416f176000>
+fest = {'event': {'id': 1, 'schluessel': '25PHaOM2LZFxv2fEctdAmA', 'titel': 'Weihnachtstage', 'erster_tag': '2026-12-23', ......personen': {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4}, 'heute': '2026-12-24', 'felder': {'kosten': 1, 'bringt': 2}, ...}
+
+    async def test_verlauf_nennt_die_person_der_verbindung_und_claude(ida, planer, fest):
+        # AC-38: GIVEN die Verbindung von Ida / WHEN Claude anlegt, ändert, abhakt, einen Unterpunkt abhakt
+        # THEN trägt jede Zeile des Verlaufs Ida mit der Quelle „claude“.
+        await ida.ruf("eintrag_anlegen", titel="Kaffee", tag=T2, uhrzeit="15:00", unterpunkte=["Tassen", "Kuchen"])
+        nummer = fest["eintrag"]("Kaffee")["id"]
+        await ida.ruf("eintrag_aendern", nummer=nummer, titel="Kaffee und Kuchen")
+        await ida.ruf("eintrag_abhaken", nummer=nummer)
+        await ida.ruf("unterpunkt_abhaken", nummer=nummer, unterpunkt="Tassen")
+>       zeilen = planer.verlauf(fest["nr"], nummer)["aenderungen"]
+                 ^^^^^^^^^^^^^^
+E       AttributeError: 'Planer' object has no attribute 'verlauf'
+
+tests/test_konnektor.py:545: AttributeError
+__________________ test_verlauf_unterscheidet_app_und_claude ___________________
+
+dienst = <aiohttp.test_utils.TestClient object at 0x7e416f902db0>
+ida = <test_konnektor.Gespraech object at 0x7e416f176390>
+planer = <paula.speicher.Planer object at 0x7e416f947290>
+fest = {'event': {'id': 1, 'schluessel': 'jj88XPpZQZ1RqL9VWXiDgg', 'titel': 'Weihnachtstage', 'erster_tag': '2026-12-23', ......personen': {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4}, 'heute': '2026-12-24', 'felder': {'kosten': 1, 'bringt': 2}, ...}
+
+    async def test_verlauf_unterscheidet_app_und_claude(dienst, ida, planer, fest):
+        # AC-18: GIVEN Karl ändert einen Eintrag in der App und später Claude über die Verbindung von Tom
+        # WHEN der Verlauf gelesen wird / THEN steht oben Tom mit Quelle „claude“, darunter Karl mit Quelle „app“.
+        nummer = fest["eintrag"]("Abwasch")["id"]
+>       planer.eintrag_aendern(fest["nr"], nummer, {"ort": "Küche"}, durch=(fest["personen"]["Karl"], "app"))
+E       TypeError: Planer.eintrag_aendern() got an unexpected keyword argument 'durch'
+
+tests/test_konnektor.py:562: TypeError
+______________ test_eintrag_lesen_endet_mit_der_letzten_aenderung ______________
+
+ida = <test_konnektor.Gespraech object at 0x7e416f947410>
+planer = <paula.speicher.Planer object at 0x7e416f175850>
+fest = {'event': {'id': 1, 'schluessel': '44nV10QUgl0TxCdndUwy2g', 'titel': 'Weihnachtstage', 'erster_tag': '2026-12-23', ......personen': {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4}, 'heute': '2026-12-24', 'felder': {'kosten': 1, 'bringt': 2}, ...}
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7e416f9aed20>
+
+    async def test_eintrag_lesen_endet_mit_der_letzten_aenderung(ida, planer, fest, monkeypatch):
+        # AC-35, Test 3 der Spec: GIVEN Claude ändert über die Verbindung von Ida einen Eintrag (feste Uhr)
+        # WHEN `eintrag_lesen` gerufen wird / THEN endet der Text mit „Zuletzt geändert: Ida, Zeitpunkt (Weltzeit)“.
+        monkeypatch.setattr("paula.speicher._jetzt", lambda: "2026-12-06T10:00:00Z")
+        nummer = fest["eintrag"]("Gans in den Ofen")["id"]
+        await ida.ruf("eintrag_aendern", nummer=nummer, ort="Küche")
+        gans = await ida.ruf("eintrag_lesen", nummer=nummer)
+        assert "Unterpunkte:\n  1. ✓ Füllen" in gans  # der bisherige Text bleibt, die Zeile kommt dahinter
+        letzte = gans.splitlines()[-1]
+>       assert letzte.startswith("Zuletzt geändert: Ida, ") and letzte.endswith("(Weltzeit)")
+E       AssertionError: assert (False)
+E        +  where False = <built-in method startswith of str object at 0x7e416fcee5b0>('Zuletzt geändert: Ida, ')
+E        +    where <built-in method startswith of str object at 0x7e416fcee5b0> = '  3. ○ Alle 30 Minuten begießen'.startswith
+
+tests/test_konnektor.py:583: AssertionError
+__________ test_eintrag_lesen_nennt_bei_alten_eintraegen_das_anlegen ___________
+
+ida = <test_konnektor.Gespraech object at 0x7e416f903230>
+planer = <paula.speicher.Planer object at 0x7e416f9aeae0>
+fest = {'event': {'id': 1, 'schluessel': 'PtkrDg9NWdBVlELsl41CMg', 'titel': 'Weihnachtstage', 'erster_tag': '2026-12-23', ......personen': {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4}, 'heute': '2026-12-24', 'felder': {'kosten': 1, 'bringt': 2}, ...}
+
+    async def test_eintrag_lesen_nennt_bei_alten_eintraegen_das_anlegen(ida, planer, fest):
+        # AC-35: GIVEN ein Eintrag ohne Verlaufszeile (aus der Zeit vor dem Verlauf)
+        # WHEN `eintrag_lesen` gerufen wird / THEN fehlt die Zeile nicht stumm, sondern nennt „Angelegt am …“.
+        nummer = fest["eintrag"]("Bescherung")["id"]
+>       assert (await ida.ruf("eintrag_lesen", nummer=nummer)).splitlines()[-1].startswith(("Zuletzt geändert", "Angelegt"))
+E       AssertionError: assert False
+E        +  where False = <built-in method startswith of str object at 0x7e416f652cf0>(('Zuletzt geändert', 'Angelegt'))
+E        +    where <built-in method startswith of str object at 0x7e416f652cf0> = 'Ort: Wohnzimmer'.startswith
+
+tests/test_konnektor.py:594: AssertionError
+_______________ test_werkzeug_eintrag_verlauf_steht_in_der_liste _______________
+
+    def test_werkzeug_eintrag_verlauf_steht_in_der_liste():
+        # AC-36: GIVEN die Werkzeugliste / THEN enthält sie `eintrag_verlauf` (englisch `entry_history`) mit der
+        # Pflichtangabe `nummer`, als reines Lese-Werkzeug; die Version des Konnektors bleibt „1“.
+        assert konnektor.VERSION == "1"
+        for sprache, name, lesen, nummer in (("de", "eintrag_verlauf", "eintrag_lesen", "nummer"), ("en", "entry_history", "read_entry", "number")):
+            werkzeuge = {w["name"]: w for w in konnektor.werkzeuge(sprache)}
+>           assert name in werkzeuge, sprache
+E           AssertionError: de
+E           assert 'eintrag_verlauf' in {'plan_lesen': {'name': 'plan_lesen', 'title': 'Plan lesen', 'description': 'Zeigt den Plan des Events: alle Tage, ein...ur, wenn mehrere Events in dieser Verbindung sind.'}}, 'additionalProperties': False, 'required': ['text']}, ...}, ...}
+
+tests/test_konnektor.py:609: AssertionError
+_____________ test_eintrag_verlauf_zeigt_die_aenderungen_in_worten _____________
+
+ida = <test_konnektor.Gespraech object at 0x7e416f947860>
+planer = <paula.speicher.Planer object at 0x7e416f9affe0>
+fest = {'event': {'id': 1, 'schluessel': 'UVwnVwTTotdx3w51SGoUcw', 'titel': 'Weihnachtstage', 'erster_tag': '2026-12-23', ......personen': {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4}, 'heute': '2026-12-24', 'felder': {'kosten': 1, 'bringt': 2}, ...}
+
+    async def test_eintrag_verlauf_zeigt_die_aenderungen_in_worten(ida, planer, fest):
+        # AC-36: GIVEN ein Eintrag, den Claude über Idas Verbindung angelegt, umbenannt und abgehakt hat
+        # WHEN `eintrag_verlauf` gerufen wird / THEN stehen die Änderungen da, neueste zuerst, mit Person, „über Claude“,
+        # Weltzeit und den Angaben in Worten.
+        await ida.ruf("eintrag_anlegen", titel="Kaffee", tag=T2, uhrzeit="15:00")
+        nummer = fest["eintrag"]("Kaffee")["id"]
+        await ida.ruf("eintrag_aendern", nummer=nummer, titel="Kaffee und Kuchen")
+        await ida.ruf("eintrag_abhaken", nummer=nummer)
+        stand = planer.stand_nummer(fest["nr"])
+>       text = await ida.ruf("eintrag_verlauf", nummer=nummer)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_konnektor.py:627: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_konnektor.Gespraech object at 0x7e416f947860>
+name = 'eintrag_verlauf', fehler = False, angaben = {'nummer': 27}
+
+    async def ruf(self, name, /, fehler=False, **angaben):
+>       ergebnis = (await self.frage("tools/call", name=name, arguments=angaben))["result"]
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       KeyError: 'result'
+
+tests/test_konnektor.py:30: KeyError
+________________ test_letzte_aenderung_und_verlauf_auf_englisch ________________
+
+ida = <test_konnektor.Gespraech object at 0x7e416f95aa80>
+planer = <paula.speicher.Planer object at 0x7e416f95a960>
+fest = {'event': {'id': 1, 'schluessel': '2NmFriWJYneDmXY3aNVcWw', 'titel': 'Weihnachtstage', 'erster_tag': '2026-12-23', ......personen': {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4}, 'heute': '2026-12-24', 'felder': {'kosten': 1, 'bringt': 2}, ...}
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7e416f219eb0>
+
+    async def test_letzte_aenderung_und_verlauf_auf_englisch(ida, planer, fest, monkeypatch):
+        # AC-37: GIVEN die Verbindung steht auf Englisch / WHEN Eintrag und Verlauf gelesen werden
+        # THEN kommen Beschriftungen, Werkzeugbeschreibung und Verlaufstexte auf Englisch.
+        monkeypatch.setattr("paula.speicher._jetzt", lambda: "2026-12-06T10:00:00Z")
+        planer.person_aendern(fest["nr"], fest["personen"]["Ida"], {"sprache": "en"})
+        await ida.ruf("add_entry", titel="Coffee", tag=T2, uhrzeit="15:00")
+        nummer = fest["eintrag"]("Coffee")["id"]
+        await ida.ruf("change_entry", number=nummer, titel="Coffee and cake")
+        await ida.ruf("check_off_entry", number=nummer)
+        letzte = (await ida.ruf("read_entry", number=nummer)).splitlines()[-1]
+>       assert letzte.startswith("Last changed") and "Ida" in letzte and "UTC" in letzte and "10:00" in letzte
+E       AssertionError: assert (False)
+E        +  where False = <built-in method startswith of str object at 0x7e416f92dce0>('Last changed')
+E        +    where <built-in method startswith of str object at 0x7e416f92dce0> = 'When: Thursday, 2026-12-24, 15:00–16:00'.startswith
+
+tests/test_konnektor.py:651: AssertionError
+___________ test_kuerzel_ein_zeichen_und_zweites_bei_gleichem_anfang ___________
+
+haus = {'neu': <function haus.<locals>.neu at 0x7e416ec604a0>, 'oeffnen': <function haus.<locals>.oeffnen at 0x7e416e2dc9a0>, 'planer': <paula.speicher.Planer object at 0x7e416eca3680>}
+
+    async def test_kuerzel_ein_zeichen_und_zweites_bei_gleichem_anfang(haus):
+        assert await kuerzel_von(haus, ("Steffi", "Jonas", "Mia")) == ["S", "J", "M"]
+>       assert await kuerzel_von(haus, ("Omi", "Opa", "Olaf")) == ["Om", "Op", "Ol"]
+E       AssertionError: assert ['O', 'O', 'O'] == ['Om', 'Op', 'Ol']
+E         
+E         At index 0 diff: 'O' != 'Om'
+E         Use -v to get more diff
+
+tests/test_oberflaeche.py:2081: AssertionError
+____________________ test_kuerzel_bei_weiterem_gleichstand _____________________
+
+haus = {'neu': <function haus.<locals>.neu at 0x7e416e026c00>, 'oeffnen': <function haus.<locals>.oeffnen at 0x7e416e026ca0>, 'planer': <paula.speicher.Planer object at 0x7e416e380f20>}
+
+    async def test_kuerzel_bei_weiterem_gleichstand(haus):
+        faelle = [(("Omi", "Omar"), ["Om", "Oa"]), (("Omi", "Omar", "Oiwa"), ["Om", "Oa", "Oi"]), (("Oma", "Omar"), ["Om", "Oa"]),
+                  (("Bo", "Bob", "Bobo"), ["Bo", "Bb", "B2"]), (("Omi", "O."), ["Om", "O2"])]
+        falsch = []
+        for namen, soll in faelle:
+            ist = await kuerzel_von(haus, namen)
+            if ist != soll:
+                falsch.append((namen, ist, soll))
+>       assert not falsch, falsch
+E       AssertionError: [(('Omi', 'Omar'), ['O', 'O'], ['Om', 'Oa']), (('Omi', 'Omar', 'Oiwa'), ['O', 'O', 'O'], ['Om', 'Oa', 'Oi']), (('Oma',...['Om', 'Oa']), (('Bo', 'Bob', 'Bobo'), ['B', 'B', 'B'], ['Bo', 'Bb', 'B2']), (('Omi', 'O.'), ['O', 'O'], ['Om', 'O2'])]
+E       assert not [(('Omi', 'Omar'), ['O', 'O'], ['Om', 'Oa']), (('Omi', 'Omar', 'Oiwa'), ['O', 'O', 'O'], ['Om', 'Oa', 'Oi']), (('Oma',...['Om', 'Oa']), (('Bo', 'Bob', 'Bobo'), ['B', 'B', 'B'], ['Bo', 'Bb', 'B2']), (('Omi', 'O.'), ['O', 'O'], ['Om', 'O2'])]
+
+tests/test_oberflaeche.py:2095: AssertionError
+________________ test_emoji_fuer_eine_person_waehlen_und_leeren ________________
+
+fest_am_see = <function fest_am_see.<locals>.bauen at 0x7e416e21ed40>
+
+    async def test_emoji_fuer_eine_person_waehlen_und_leeren(fest_am_see):
+        f = fest_am_see("Omi", "Opa", "Olaf")
+        planer, nr = f["planer"], f["nr"]
+        seite = await f["oeffnen"]("Opa")
+        await menue(seite, "Personen")
+        dialog = seite.locator("#dlg")
+>       await expect(dialog.locator("p.hint").first).to_have_text(PERSONEN_HINWEIS, timeout=KURZ)
+E       AssertionError: Locator expected to have text 'Namen lassen sich direkt ändern. Ein Tipp auf den Kreis wählt ein Emoji. Wer entfernt wird, verliert nur die Zuständigkeit; die Einträge bleiben.'
+E       Actual value: Namen lassen sich direkt ändern. Wer entfernt wird, verliert nur die Zuständigkeit; die Einträge bleiben. 
+E       Call log:
+E         - Expect "to_have_text" locator("#dlg").locator("p.hint").first with timeout 2500ms
+E         - waiting for locator("#dlg").locator("p.hint").first
+E           9 × locator resolved to <p class="hint">Namen lassen sich direkt ändern. Wer entfernt wir…</p>
+E             - unexpected value "Namen lassen sich direkt ändern. Wer entfernt wird, verliert nur die Zuständigkeit; die Einträge bleiben."
+E       
+E       Aria snapshot:
+E       - paragraph: Namen lassen sich direkt ändern. Wer entfernt wird, verliert nur die Zuständigkeit; die Einträge bleiben.
+
+tests/test_oberflaeche.py:2109: AssertionError
+____________ test_kreise_tragen_ueberall_dieselbe_farbe_und_groesse ____________
+
+fest_am_see = <function fest_am_see.<locals>.bauen at 0x7e416e2e2f20>
+
+    async def test_kreise_tragen_ueberall_dieselbe_farbe_und_groesse(fest_am_see):
+        f = fest_am_see("Steffi", "Jonas", "Mia")
+        planer, nr, wer = f["planer"], f["nr"], f["wer"]
+        farbe = {p["name"]: p.get("farbe") for p in planer.personen(nr)}
+>       assert farbe == {"Steffi": 0, "Jonas": 1, "Mia": 2}, farbe
+E       AssertionError: {'Steffi': None, 'Jonas': None, 'Mia': None}
+E       assert {'Steffi': No..., 'Mia': None} == {'Steffi': 0,...: 1, 'Mia': 2}
+E         
+E         Differing items:
+E         {'Steffi': None} != {'Steffi': 0}
+E         {'Mia': None} != {'Mia': 2}
+E         {'Jonas': None} != {'Jonas': 1}
+E         Use -v to get more diff
+
+tests/test_oberflaeche.py:2143: AssertionError
+_________________ test_eigener_kreis_mit_ring_hell_und_dunkel __________________
+
+fest_am_see = <function fest_am_see.<locals>.bauen at 0x7e416e072b60>
+
+    async def test_eigener_kreis_mit_ring_hell_und_dunkel(fest_am_see):
+        f = fest_am_see("Steffi", "Jonas", "Mia")
+        f["neu"]("Kuchen backen", zustaendig=[f["wer"]["Steffi"], f["wer"]["Jonas"]])
+    
+        def rgb(hexwert):
+            return "rgb(%d, %d, %d)" % tuple(int(hexwert.strip().lstrip("#")[i:i + 2], 16) for i in (0, 2, 4))
+    
+        for dunkel in (False, True):
+            seite = await f["oeffnen"]("Jonas", dunkel=dunkel)
+            tinte, akzent = [rgb(await seite.evaluate(f"getComputedStyle(document.documentElement).getPropertyValue('{n}')"))
+                             for n in ("--ink", "--accent")]
+    
+            async def stil(wahl):
+                await expect(wahl.first).to_be_visible(timeout=KURZ)
+                return await wahl.evaluate_all("alle => alle.map(k => { const s = getComputedStyle(k); return [s.boxShadow, s.backgroundColor]; })")
+    
+            def ring(wo, werte, eigener):
+                for stelle, (schatten, grund) in enumerate(werte):
+                    if stelle == eigener:
+                        assert schatten != "none" and tinte in schatten, (wo, dunkel, "eigener Kreis ohne Ring in Textfarbe", schatten)
+                        assert grund != akzent, (wo, dunkel, "eigener Kreis noch als gefüllte Akzentfläche", grund)
+                    else:
+                        assert schatten == "none", (wo, dunkel, "fremder Kreis mit Ring", schatten)
+    
+>           ring("Kopf", await stil(seite.locator("#meBtn .av")), 0)
+
+tests/test_oberflaeche.py:2201: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+wo = 'Kopf', werte = [['none', 'rgb(31, 111, 91)']], eigener = 0
+
+    def ring(wo, werte, eigener):
+        for stelle, (schatten, grund) in enumerate(werte):
+            if stelle == eigener:
+>               assert schatten != "none" and tinte in schatten, (wo, dunkel, "eigener Kreis ohne Ring in Textfarbe", schatten)
+E               AssertionError: ('Kopf', False, 'eigener Kreis ohne Ring in Textfarbe', 'none')
+E               assert ('none' != 'none')
+
+tests/test_oberflaeche.py:2196: AssertionError
+_______________ test_kreis_hat_einen_namen_fuer_vorleseprogramme _______________
+
+fest_am_see = <function fest_am_see.<locals>.bauen at 0x7e416e2723e0>
+
+    async def test_kreis_hat_einen_namen_fuer_vorleseprogramme(fest_am_see):
+        f = fest_am_see("Omi", "Opa", "Olaf")
+        f["neu"]("Kaffee kochen", zustaendig=[f["wer"]["Opa"], f["wer"]["Olaf"]])
+        seite = await f["oeffnen"]("Omi")
+        karte = seite.locator("#board .card", has_text="Kaffee kochen").locator(".who .av")
+        await expect(karte).to_have_count(2)
+>       assert await karte.evaluate_all("alle => alle.map(k => [k.getAttribute('role'), k.getAttribute('aria-label')])") == [
+            ["img", "Opa"], ["img", "Olaf"]]
+E       AssertionError: assert [[None, None], [None, None]] == [['img', 'Opa...img', 'Olaf']]
+E         
+E         At index 0 diff: [None, None] != ['img', 'Opa']
+E         Use -v to get more diff
+
+tests/test_oberflaeche.py:2217: AssertionError
+____________________ test_kreise_und_verlauf_mit_axe[False] ____________________
+
+fest_am_see = <function fest_am_see.<locals>.bauen at 0x7e416e2e1260>
+dunkel = False
+
+    @pytest.mark.parametrize("dunkel", [False, True])
+    async def test_kreise_und_verlauf_mit_axe(fest_am_see, dunkel):
+        f = fest_am_see("Omi", "Opa", "Olaf", "Steffi", "Jonas", "Mia", "Ida", "Karl")  # alle acht Farben
+        planer, nr, wer = f["planer"], f["nr"], f["wer"]
+>       planer.person_aendern(nr, wer["Opa"], {"emoji": "🦊"})
+
+tests/test_oberflaeche.py:2231: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+paula/speicher.py:453: in person_aendern
+    daten = _nur(daten, {"name", "sprache", "erinnerung_eintrag", "erinnerung_frist"})
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+daten = {'emoji': '🦊'}
+erlaubt = {'erinnerung_eintrag', 'erinnerung_frist', 'name', 'sprache'}
+
+    def _nur(daten, erlaubt) -> dict:
+        """Eingabe muss ein Objekt sein und darf nur bekannte Felder tragen (Tippfehler fallen so auf)."""
+        if not isinstance(daten, dict) or set(daten) - set(erlaubt):
+>           raise Fehler("eingabe")
+E           paula.regeln.Fehler: eingabe
+
+paula/speicher.py:121: Fehler
+____________________ test_kreise_und_verlauf_mit_axe[True] _____________________
+
+fest_am_see = <function fest_am_see.<locals>.bauen at 0x7e416e0a5800>
+dunkel = True
+
+    @pytest.mark.parametrize("dunkel", [False, True])
+    async def test_kreise_und_verlauf_mit_axe(fest_am_see, dunkel):
+        f = fest_am_see("Omi", "Opa", "Olaf", "Steffi", "Jonas", "Mia", "Ida", "Karl")  # alle acht Farben
+        planer, nr, wer = f["planer"], f["nr"], f["wer"]
+>       planer.person_aendern(nr, wer["Opa"], {"emoji": "🦊"})
+
+tests/test_oberflaeche.py:2231: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+paula/speicher.py:453: in person_aendern
+    daten = _nur(daten, {"name", "sprache", "erinnerung_eintrag", "erinnerung_frist"})
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+daten = {'emoji': '🦊'}
+erlaubt = {'erinnerung_eintrag', 'erinnerung_frist', 'name', 'sprache'}
+
+    def _nur(daten, erlaubt) -> dict:
+        """Eingabe muss ein Objekt sein und darf nur bekannte Felder tragen (Tippfehler fallen so auf)."""
+        if not isinstance(daten, dict) or set(daten) - set(erlaubt):
+>           raise Fehler("eingabe")
+E           paula.regeln.Fehler: eingabe
+
+paula/speicher.py:121: Fehler
+_________________ test_kreisfarben_kontrast_in_der_gestaltung __________________
+
+    def test_kreisfarben_kontrast_in_der_gestaltung():
+        from paula.dienst import WEB
+    
+        css = re.sub(r"/\*.*?\*/", "", (WEB / "app.css").read_text(encoding="utf-8"), flags=re.DOTALL)
+    
+        def block(kopf):
+            werte = {}
+            for treffer in re.finditer(r"(?<![\w\])])" + re.escape(kopf) + r"\s*\{([^}]*)\}", css):
+                werte.update((n, w.strip()) for n, w in re.findall(r"(--[\w-]+)\s*:\s*([^;}]+)", treffer.group(1)))
+            assert werte, f"Block {kopf} fehlt in app.css"
+            return werte
+    
+        def rgb(hexwert):
+            assert re.fullmatch(r"#[0-9A-Fa-f]{6}", hexwert), hexwert
+            return [int(hexwert[i:i + 2], 16) for i in (1, 3, 5)]
+    
+        def mischen(farbe, anteil, andere):  # wie color-mix(in srgb, farbe anteil, andere)
+            return [a * anteil + b * (1 - anteil) for a, b in zip(farbe, andere)]
+    
+        def helligkeit(farbe):
+            r, g, b = [(w / 255) / 12.92 if w / 255 <= 0.04045 else ((w / 255 + 0.055) / 1.055) ** 2.4 for w in farbe]
+            return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    
+        def kontrast(a, b):
+            hell, dunkel = sorted((helligkeit(a), helligkeit(b)), reverse=True)
+            return (hell + 0.05) / (dunkel + 0.05)
+    
+        gemessen, zu_schwach = 0, []
+        for kopf, soll in ((":root", KREISE_HELL), (':root:not([data-theme="light"])', KREISE_DUNKEL), (':root[data-theme="dark"]', KREISE_DUNKEL)):
+            werte = block(kopf)
+            farben = [werte.get(f"--p{n}", "fehlt") for n in range(8)]
+>           assert [w.upper() for w in farben] == soll, (kopf, farben)
+E           AssertionError: (':root', ['fehlt', 'fehlt', 'fehlt', 'fehlt', 'fehlt', 'fehlt', ...])
+E           assert ['FEHLT', 'FE... 'FEHLT', ...] == ['#2B5FB3', '...#5F6B12', ...]
+E             
+E             At index 0 diff: 'FEHLT' != '#2B5FB3'
+E             Use -v to get more diff
+
+tests/test_oberflaeche.py:2285: AssertionError
+_______________ test_zeile_zuletzt_geaendert_in_der_leseansicht ________________
+
+fest_am_see = <function fest_am_see.<locals>.bauen at 0x7e416e03cb80>
+
+    async def test_zeile_zuletzt_geaendert_in_der_leseansicht(fest_am_see):
+        f = fest_am_see("Omi", "Opa", "Olaf")
+        wer = f["wer"]
+        a, b, c, d = [f["neu"](titel) for titel in ("Kaffee kochen", "Kuchen holen", "Stühle stellen", "Lampions aufhängen")]
+        fest_am_see.uhr(GESTERN_1830)
+>       f["aendern"](a, {"ort": "Küche"}, durch=(wer["Omi"], "app"))
+
+tests/test_oberflaeche.py:2304: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+eintrag_nr = 1, daten = {'ort': 'Küche'}, durch = {'durch': (1, 'app')}
+
+>   "aendern": lambda eintrag_nr, daten, **durch: planer.eintrag_aendern(nr, eintrag_nr, daten, **durch),
+                                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    "oeffnen": lambda person, groesse=DESKTOP, dunkel=False: haus["oeffnen"](event, groesse, person=person, dunkel=dunkel)}
+E   TypeError: Planer.eintrag_aendern() got an unexpected keyword argument 'durch'
+
+tests/test_oberflaeche.py:2022: TypeError
+________________ test_verlauf_aufklappen_zeigt_die_aenderungen _________________
+
+fest_am_see = <function fest_am_see.<locals>.bauen at 0x7e416e071800>
+
+    async def test_verlauf_aufklappen_zeigt_die_aenderungen(fest_am_see):
+        f = fest_am_see("Omi", "Opa", "Olaf")
+        wer = f["wer"]
+        fest_am_see.uhr(GESTERN_1830)
+>       kaffee = f["neu"]("Kaffee", durch=(wer["Omi"], "app"))
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_oberflaeche.py:2339: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+titel = 'Kaffee', mehr = {}
+
+    def neu(titel, **mehr):
+        durch = {"durch": mehr.pop("durch")} if "durch" in mehr else {}
+        daten = {"titel": titel, "tag": "2026-12-24", "zeit": {"art": "tageszeit", "wert": "vormittag"}, **mehr}
+>       return planer.eintrag_anlegen(nr, daten, **durch)["id"]
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: Planer.eintrag_anlegen() got an unexpected keyword argument 'durch'
+
+tests/test_oberflaeche.py:2018: TypeError
+___________________ test_verlauf_laedt_erst_beim_aufklappen ____________________
+
+fest_am_see = <function fest_am_see.<locals>.bauen at 0x7e416e2de7a0>
+
+    async def test_verlauf_laedt_erst_beim_aufklappen(fest_am_see):
+        f = fest_am_see("Omi", "Opa", "Olaf")
+        kaffee, andere = f["neu"]("Kaffee kochen"), f["neu"]("Stühle stellen")
+>       f["aendern"](kaffee, {"ort": "Küche"}, durch=(f["wer"]["Omi"], "app"))
+
+tests/test_oberflaeche.py:2376: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+eintrag_nr = 1, daten = {'ort': 'Küche'}, durch = {'durch': (1, 'app')}
+
+>   "aendern": lambda eintrag_nr, daten, **durch: planer.eintrag_aendern(nr, eintrag_nr, daten, **durch),
+                                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    "oeffnen": lambda person, groesse=DESKTOP, dunkel=False: haus["oeffnen"](event, groesse, person=person, dunkel=dunkel)}
+E   TypeError: Planer.eintrag_aendern() got an unexpected keyword argument 'durch'
+
+tests/test_oberflaeche.py:2022: TypeError
+___________ test_nachziehen_baut_unveraenderte_leseansicht_nicht_neu ___________
+
+fest_am_see = <function fest_am_see.<locals>.bauen at 0x7e416e0713a0>
+
+    async def test_nachziehen_baut_unveraenderte_leseansicht_nicht_neu(fest_am_see):
+        f = fest_am_see("Omi", "Opa", "Olaf")
+        f["neu"]("Kaffee kochen", ort="Küche")
+        andere = f["neu"]("Stühle stellen")
+        seite = await f["oeffnen"]("Opa")
+        dialog = await leseansicht(seite, "Kaffee kochen")
+        await dialog.locator(".vl").evaluate("k => { k.marke = 'bleibt'; }")
+        f["aendern"](andere, {"titel": "Bänke stellen"})
+        await neu_geladen(seite)
+        await expect(seite.locator("#board .card", has_text="Bänke stellen")).to_be_attached()  # der Plan ist nachgezogen
+>       assert await dialog.locator(".vl").evaluate("k => k.marke") == "bleibt", "Die Leseansicht wurde neu gebaut, obwohl sich der Eintrag nicht geändert hat"
+E       AssertionError: Die Leseansicht wurde neu gebaut, obwohl sich der Eintrag nicht geändert hat
+E       assert None == 'bleibt'
+
+tests/test_oberflaeche.py:2403: AssertionError
+_____________ test_aufgeklappter_verlauf_uebersteht_das_nachziehen _____________
+
+fest_am_see = <function fest_am_see.<locals>.bauen at 0x7e416f4b11c0>
+
+    async def test_aufgeklappter_verlauf_uebersteht_das_nachziehen(fest_am_see):
+        f = fest_am_see("Omi", "Opa", "Olaf")
+        wer = f["wer"]
+        fest_am_see.uhr(GESTERN_1830)
+>       kaffee, andere = f["neu"]("Kaffee", durch=(wer["Omi"], "app")), f["neu"]("Stühle stellen")
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_oberflaeche.py:2411: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+titel = 'Kaffee', mehr = {}
+
+    def neu(titel, **mehr):
+        durch = {"durch": mehr.pop("durch")} if "durch" in mehr else {}
+        daten = {"titel": titel, "tag": "2026-12-24", "zeit": {"art": "tageszeit", "wert": "vormittag"}, **mehr}
+>       return planer.eintrag_anlegen(nr, daten, **durch)["id"]
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: Planer.eintrag_anlegen() got an unexpected keyword argument 'durch'
+
+tests/test_oberflaeche.py:2018: TypeError
+______________ test_alter_eintrag_ohne_verlauf_zeigt_angelegt_am _______________
+
+fest_am_see = <function fest_am_see.<locals>.bauen at 0x7e416e2e2f20>
+
+    async def test_alter_eintrag_ohne_verlauf_zeigt_angelegt_am(fest_am_see):
+        f = fest_am_see("Omi", "Opa", "Olaf")
+        fest_am_see.uhr(FRUEHER_1215)
+        alt = f["neu"]("Zelt aufbauen")
+>       f["planer"].db.execute("DELETE FROM aenderungen WHERE eintrag_id = ?", (alt,))
+E       sqlite3.OperationalError: no such table: aenderungen
+
+tests/test_oberflaeche.py:2439: OperationalError
+___________________ test_personen_anlegen_aendern_entfernen ____________________
+
+fest = (<paula.speicher.Planer object at 0x7e416e05f050>, {'id': 1, 'schluessel': 'pDP5xPvREi_gfkulf1VQpQ', 'titel': 'Weihnachten bei Ida', 'erster_tag': '2026-12-23', ...}, {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4})
+
+    def test_personen_anlegen_aendern_entfernen(fest):
+        planer, event, personen = fest
+        eid = event["id"]
+        greta = planer.person_anlegen(eid, {"name": " Greta "})
+        # Ida, Karl, Tom und Lea tragen die Farben 0 bis 3; Greta bekommt die nächste freie.
+>       assert greta == {"id": greta["id"], "name": "Greta", "sprache": "de", "erinnerung_eintrag": True, "erinnerung_frist": True,
+                         "farbe": 4, "emoji": ""}
+E       AssertionError: assert {'id': 5, 'na...g': True, ...} == {'id': 5, 'na...g': True, ...}
+E         
+E         Omitting 5 identical items, use -vv to show
+E         Right contains 2 more items:
+E         {'emoji': '', 'farbe': 4}
+E         Use -v to get more diff
+
+tests/test_speicher.py:70: AssertionError
+______________ test_farbe_der_reihe_nach_und_danach_die_seltenste ______________
+
+planer = <paula.speicher.Planer object at 0x7e416e2f9e20>
+
+    def test_farbe_der_reihe_nach_und_danach_die_seltenste(planer):
+        # AC-01: leeres Event der Reihe nach; mehr als acht Personen beginnen wieder vorn.
+        eid, wer = _event(planer, "Omi", "Opa", "Olaf")
+>       assert _farben(planer, eid) == {"Omi": 0, "Opa": 1, "Olaf": 2}
+               ^^^^^^^^^^^^^^^^^^^^
+
+tests/test_speicher.py:446: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+planer = <paula.speicher.Planer object at 0x7e416e2f9e20>, eid = 1
+
+    def _farben(planer, eid):
+>       return {p["name"]: p["farbe"] for p in planer.personen(eid)}
+                           ^^^^^^^^^^
+E       KeyError: 'farbe'
+
+tests/test_speicher.py:440: KeyError
+___________________ test_farbe_bleibt_und_ist_keine_eingabe ____________________
+
+planer = <paula.speicher.Planer object at 0x7e416e034a10>
+
+    def test_farbe_bleibt_und_ist_keine_eingabe(planer):
+        # AC-02, AC-04
+        eid, wer = _event(planer, "Omi", "Opa", "Olaf", "Steffi")
+>       planer.person_aendern(eid, wer["Steffi"], {"name": "Stefanie", "emoji": "🦊"})
+
+tests/test_speicher.py:466: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+paula/speicher.py:453: in person_aendern
+    daten = _nur(daten, {"name", "sprache", "erinnerung_eintrag", "erinnerung_frist"})
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+daten = {'name': 'Stefanie', 'emoji': '🦊'}
+erlaubt = {'erinnerung_eintrag', 'erinnerung_frist', 'name', 'sprache'}
+
+    def _nur(daten, erlaubt) -> dict:
+        """Eingabe muss ein Objekt sein und darf nur bekannte Felder tragen (Tippfehler fallen so auf)."""
+        if not isinstance(daten, dict) or set(daten) - set(erlaubt):
+>           raise Fehler("eingabe")
+E           paula.regeln.Fehler: eingabe
+
+paula/speicher.py:121: Fehler
+_______________ test_emoji_der_person_setzen_leeren_und_pruefen ________________
+
+planer = <paula.speicher.Planer object at 0x7e416e035310>
+
+    def test_emoji_der_person_setzen_leeren_und_pruefen(planer):
+        # AC-09, AC-10
+        eid, wer = _event(planer, "Omi", "Opa")
+>       assert planer.person_lesen(eid, wer["Opa"])["emoji"] == ""
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       KeyError: 'emoji'
+
+tests/test_speicher.py:480: KeyError
+______________ test_anlegerin_nimmt_ihr_emoji_ins_neue_event_mit _______________
+
+planer = <paula.speicher.Planer object at 0x7e416e037a40>
+
+    def test_anlegerin_nimmt_ihr_emoji_ins_neue_event_mit(planer):
+        # AC-12
+        eid, wer = _event(planer, "Steffi", "Jonas")
+>       planer.person_aendern(eid, wer["Steffi"], {"emoji": "🦊"})
+
+tests/test_speicher.py:500: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+paula/speicher.py:453: in person_aendern
+    daten = _nur(daten, {"name", "sprache", "erinnerung_eintrag", "erinnerung_frist"})
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+daten = {'emoji': '🦊'}
+erlaubt = {'erinnerung_eintrag', 'erinnerung_frist', 'name', 'sprache'}
+
+    def _nur(daten, erlaubt) -> dict:
+        """Eingabe muss ein Objekt sein und darf nur bekannte Felder tragen (Tippfehler fallen so auf)."""
+        if not isinstance(daten, dict) or set(daten) - set(erlaubt):
+>           raise Fehler("eingabe")
+E           paula.regeln.Fehler: eingabe
+
+paula/speicher.py:121: Fehler
+______________ test_alte_datenbank_kommt_ohne_verlust_auf_stufe_5 ______________
+
+tmp_path = PosixPath('/tmp/pytest-of-hem/pytest-3692/test_alte_datenbank_kommt_ohne0')
+
+    def test_alte_datenbank_kommt_ohne_verlust_auf_stufe_5(tmp_path):
+        # AC-03, AC-39 und Test 1 des Testplans
+        pfad = _alte_datei(tmp_path)
+        for _ in range(2):  # der zweite Start ändert nichts
+            planer = Planer(pfad)
+>           assert planer.db.execute("PRAGMA user_version").fetchone()[0] == 5
+E           assert 4 == 5
+
+tests/test_speicher.py:536: AssertionError
+_____________ test_neue_datenbank_hat_stufe_5_mit_verlaufstabelle ______________
+
+planer = <paula.speicher.Planer object at 0x7e416e3439b0>
+
+    def test_neue_datenbank_hat_stufe_5_mit_verlaufstabelle(planer):
+        # AC-39
+>       assert planer.db.execute("PRAGMA user_version").fetchone()[0] == 5
+E       assert 4 == 5
+
+tests/test_speicher.py:551: AssertionError
+______________ test_verlauf_nennt_wer_wann_und_ueber_welchen_weg _______________
+
+fest = (<paula.speicher.Planer object at 0x7e416e035310>, {'id': 1, 'schluessel': 'EIyLeBYBG5hXuOUHoEfltw', 'titel': 'Weihnachten bei Ida', 'erster_tag': '2026-12-23', ...}, {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4})
+uhr = <function uhr.<locals>.<lambda> at 0x7e416e2ddd00>
+
+    def test_verlauf_nennt_wer_wann_und_ueber_welchen_weg(fest, uhr):
+        # AC-18, AC-19, AC-23 und Test 2 des Testplans
+        planer, event, wer = fest
+        eid = event["id"]
+>       eintrag = planer.eintrag_anlegen(eid, {"titel": "Kaffee", "tag": "2026-12-24"}, durch=(wer["Ida"], "app"))
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: Planer.eintrag_anlegen() got an unexpected keyword argument 'durch'
+
+tests/test_speicher.py:587: TypeError
+______________________ test_verlauf_ohne_handelnde_person ______________________
+
+fest = (<paula.speicher.Planer object at 0x7e416e034a10>, {'id': 1, 'schluessel': 'BqmP_w5PDp0SKqewUimFxA', 'titel': 'Weihnachten bei Ida', 'erster_tag': '2026-12-23', ...}, {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4})
+uhr = <function uhr.<locals>.<lambda> at 0x7e416e2de840>
+
+    def test_verlauf_ohne_handelnde_person(fest, uhr):
+        # AC-27, AC-42: Aufrufe ohne „durch“ verhalten sich wie zuvor und zählen als App ohne Namen.
+        planer, event, wer = fest
+        eid = event["id"]
+        eintrag = planer.eintrag_anlegen(eid, {"titel": "Kaffee"})
+>       planer.eintrag_aendern(eid, eintrag["id"], {"ort": "Küche"}, durch=(None, "claude"))
+E       TypeError: Planer.eintrag_aendern() got an unexpected keyword argument 'durch'
+
+tests/test_speicher.py:611: TypeError
+_____________________________ test_verlauf_je_feld _____________________________
+
+fest = (<paula.speicher.Planer object at 0x7e416e037ec0>, {'id': 1, 'schluessel': 'tWcpSayLZwiPBhDPNNqcUA', 'titel': 'Weihnachten bei Ida', 'erster_tag': '2026-12-23', ...}, {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4})
+uhr = <function uhr.<locals>.<lambda> at 0x7e416f4820c0>
+
+    def test_verlauf_je_feld(fest, uhr):
+        # AC-20
+        planer, event, wer = fest
+        eid = event["id"]
+        programm, essen, einkauf, aufgabe = (a["id"] for a in planer.arten(eid))
+        kosten = str(planer.feld_anlegen(eid, {"bezeichnung": "Kosten"})["id"])
+        eintrag = planer.eintrag_anlegen(eid, {
+            "titel": "Brunch", "tag": "2026-12-24", "zeit": {"art": "uhrzeit", "beginn": "10:30", "dauer": 60}, "art": aufgabe,
+            "zustaendig": [wer["Ida"]], "emoji": "🥐", "ort": "Küche", "notiz": "Geheimes Rezept", "zusatz": {kosten: "45 €"},
+            "unterpunkte": ["Brötchen", "Eier"]})
+        nr = eintrag["id"]
+        broetchen, eier = eintrag["unterpunkte"]
+    
+        def nach(daten):
+            planer.eintrag_aendern(eid, nr, daten, durch=(wer["Ida"], "app"))
+            return _letzte(planer, eid, nr)
+    
+>       assert nach({"titel": "Großer Brunch"}) == [{"feld": "titel", "alt": "Brunch", "neu": "Großer Brunch"}]
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_speicher.py:634: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+daten = {'titel': 'Großer Brunch'}
+
+    def nach(daten):
+>       planer.eintrag_aendern(eid, nr, daten, durch=(wer["Ida"], "app"))
+E       TypeError: Planer.eintrag_aendern() got an unexpected keyword argument 'durch'
+
+tests/test_speicher.py:631: TypeError
+___________________ test_unterpunkt_abhaken_steht_im_verlauf ___________________
+
+fest = (<paula.speicher.Planer object at 0x7e416e2f0050>, {'id': 1, 'schluessel': 'b5beLi9plq8DIcSxmblbAw', 'titel': 'Weihnachten bei Ida', 'erster_tag': '2026-12-23', ...}, {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4})
+uhr = <function uhr.<locals>.<lambda> at 0x7e416e2e11c0>
+
+    def test_unterpunkt_abhaken_steht_im_verlauf(fest, uhr):
+        # AC-20, AC-21
+        planer, event, wer = fest
+        eid = event["id"]
+        eintrag = planer.eintrag_anlegen(eid, {"titel": "Großeinkauf", "unterpunkte": ["Kartoffeln", "Gans"]})
+        nr, gans = eintrag["id"], eintrag["unterpunkte"][1]["id"]
+        uhr("2026-12-06T12:00:00Z")
+>       eintrag = planer.unterpunkt_setzen(eid, nr, gans, {"erledigt": True}, durch=(wer["Tom"], "claude"))
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: Planer.unterpunkt_setzen() got an unexpected keyword argument 'durch'
+
+tests/test_speicher.py:670: TypeError
+______________________ test_keine_zeile_ohne_unterschied _______________________
+
+fest = (<paula.speicher.Planer object at 0x7e4155cea930>, {'id': 1, 'schluessel': 'I2S_9Y9wQcSSQE07hlkH6Q', 'titel': 'Weihnachten bei Ida', 'erster_tag': '2026-12-23', ...}, {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4})
+uhr = <function uhr.<locals>.<lambda> at 0x7e416e2de020>
+
+    def test_keine_zeile_ohne_unterschied(fest, uhr):
+        # AC-21
+        planer, event, wer = fest
+        eid = event["id"]
+>       eintrag = planer.eintrag_anlegen(eid, {"titel": "Tisch decken", "tag": "2026-12-24", "ort": "Esszimmer"}, durch=(wer["Lea"], "app"))
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: Planer.eintrag_anlegen() got an unexpected keyword argument 'durch'
+
+tests/test_speicher.py:684: TypeError
+_______________ test_von_selbst_entfallendes_wird_nicht_gemeldet _______________
+
+fest = (<paula.speicher.Planer object at 0x7e4155cebb90>, {'id': 1, 'schluessel': '-hcc1pFr0Px44ANJMoYv0w', 'titel': 'Weihnachten bei Ida', 'erster_tag': '2026-12-23', ...}, {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4})
+uhr = <function uhr.<locals>.<lambda> at 0x7e416e2e13a0>
+
+    def test_von_selbst_entfallendes_wird_nicht_gemeldet(fest, uhr):
+        # AC-22
+        planer, event, wer = fest
+        eid = event["id"]
+        # Aus „Möglichst bald“ auf einen Tag: die Frist entfällt von selbst, die Zeit wird von selbst „irgendwann“.
+        bald = planer.eintrag_anlegen(eid, {"titel": "Baum besorgen", "frist": "2026-12-23"})
+        planer.eintrag_aendern(eid, bald["id"], {"tag": "2026-12-24"})
+>       assert _letzte(planer, eid, bald["id"]) == [{"feld": "tag", "alt": None, "neu": "2026-12-24"}]
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_speicher.py:701: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_speicher.py:578: in _letzte
+    zeile = _zeilen(planer, eid, nr)[0]
+            ^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+planer = <paula.speicher.Planer object at 0x7e4155cebb90>, eid = 1, nr = 1
+
+    def _zeilen(planer, eid, nr):
+>       return planer.verlauf(eid, nr)["aenderungen"]
+               ^^^^^^^^^^^^^^
+E       AttributeError: 'Planer' object has no attribute 'verlauf'
+
+tests/test_speicher.py:573: AttributeError
+__________________ test_verlauf_behaelt_hoechstens_50_zeilen ___________________
+
+fest = (<paula.speicher.Planer object at 0x7e416f4accb0>, {'id': 1, 'schluessel': 'qRtQR4kPUVGZ8rL_Qq5bHw', 'titel': 'Weihnachten bei Ida', 'erster_tag': '2026-12-23', ...}, {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4})
+uhr = <function uhr.<locals>.<lambda> at 0x7e416e2dd080>
+
+    def test_verlauf_behaelt_hoechstens_50_zeilen(fest, uhr):
+        # AC-24
+        planer, event, wer = fest
+        eid = event["id"]
+>       nr = planer.eintrag_anlegen(eid, {"titel": "Liste 0"}, durch=(wer["Ida"], "app"))["id"]
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: Planer.eintrag_anlegen() got an unexpected keyword argument 'durch'
+
+tests/test_speicher.py:716: TypeError
+___________________ test_verlauf_faellt_mit_dem_eintrag_weg ____________________
+
+fest = (<paula.speicher.Planer object at 0x7e4155cea300>, {'id': 1, 'schluessel': '9S5SKq1MGvaLop4mG-O4tQ', 'titel': 'Weihnachten bei Ida', 'erster_tag': '2026-12-23', ...}, {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4})
+
+    def test_verlauf_faellt_mit_dem_eintrag_weg(fest):
+        # AC-25
+        planer, event, wer = fest
+        eid = event["id"]
+>       nr = planer.eintrag_anlegen(eid, {"titel": "Kaffee"}, durch=(wer["Ida"], "app"))["id"]
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: Planer.eintrag_anlegen() got an unexpected keyword argument 'durch'
+
+tests/test_speicher.py:737: TypeError
+_________________ test_name_im_verlauf_ueberdauert_die_person __________________
+
+planer = <paula.speicher.Planer object at 0x7e4155ce89b0>
+uhr = <function uhr.<locals>.<lambda> at 0x7e416e2e3c40>
+
+    def test_name_im_verlauf_ueberdauert_die_person(planer, uhr):
+        # AC-26
+        eid, wer = _event(planer, "Mia", "Jonas")
+>       nr = planer.eintrag_anlegen(eid, {"titel": "Picknick", "zustaendig": [wer["Mia"]]}, durch=(wer["Jonas"], "app"))["id"]
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: Planer.eintrag_anlegen() got an unexpected keyword argument 'durch'
+
+tests/test_speicher.py:747: TypeError
+_______________ test_stille_aenderungen_schreiben_keinen_verlauf _______________
+
+fest = (<paula.speicher.Planer object at 0x7e4155ce8590>, {'id': 1, 'schluessel': 'ZIx0nEJBxEf-5Nl40KxW_g', 'titel': 'Weihnachten bei Ida', 'erster_tag': '2026-12-23', ...}, {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4})
+uhr = <function uhr.<locals>.<lambda> at 0x7e416e2ddf80>
+
+    def test_stille_aenderungen_schreiben_keinen_verlauf(fest, uhr):
+        # AC-28
+        planer, event, wer = fest
+        eid = event["id"]
+        deko = planer.art_anlegen(eid, {"bezeichnung": "Deko"})["id"]
+        kosten = planer.feld_anlegen(eid, {"bezeichnung": "Kosten"})["id"]
+>       nr = planer.eintrag_anlegen(eid, {"titel": "Kerzen", "art": deko, "zustaendig": [wer["Lea"], wer["Tom"]], "zusatz": {str(kosten): "12 €"}},
+                                    durch=(wer["Ida"], "app"))["id"]
+E       TypeError: Planer.eintrag_anlegen() got an unexpected keyword argument 'durch'
+
+tests/test_speicher.py:763: TypeError
+__________ test_schnelleingabe_kennt_zustaendige_und_handelnde_person __________
+
+fest = (<paula.speicher.Planer object at 0x7e416e2fba70>, {'id': 1, 'schluessel': 'NJDsKvzy7LI6KAR0UGvLnA', 'titel': 'Weihnachten bei Ida', 'erster_tag': '2026-12-23', ...}, {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4})
+uhr = <function uhr.<locals>.<lambda> at 0x7e416e2dd1c0>
+
+    def test_schnelleingabe_kennt_zustaendige_und_handelnde_person(fest, uhr):
+        # AC-18: „wer“ bleibt die zuständige Person, „durch“ ist die handelnde.
+        planer, event, wer = fest
+        eid = event["id"]
+>       eintrag = planer.schnelleingabe(eid, {"tag": "2026-12-24", "text": "15:00 Kaffee"}, wer["Karl"], durch=(wer["Lea"], "claude"))
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: Planer.schnelleingabe() got an unexpected keyword argument 'durch'
+
+tests/test_speicher.py:779: TypeError
+_____________________ test_unterschiede_als_reine_funktion _____________________
+
+fest = (<paula.speicher.Planer object at 0x7e416e366db0>, {'id': 1, 'schluessel': 'X2VNsjRIBzlqRJNLZ1AJDw', 'titel': 'Weihnachten bei Ida', 'erster_tag': '2026-12-23', ...}, {'Ida': 1, 'Karl': 2, 'Tom': 3, 'Lea': 4})
+
+    def test_unterschiede_als_reine_funktion(fest):
+        # AC-20: zwei Einträge in der Form von eintrag_lesen hinein, Liste der Angaben heraus; nichts wird gelesen oder geschrieben.
+        planer, event, wer = fest
+        eid = event["id"]
+        alt = planer.eintrag_anlegen(eid, {"titel": "Brunch", "tag": "2026-12-24", "ort": "Küche", "unterpunkte": ["Eier"]})
+        stand = planer.stand_nummer(eid)
+>       assert planer._unterschiede(alt, alt) == []
+               ^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'Planer' object has no attribute '_unterschiede'
+
+tests/test_speicher.py:792: AttributeError
+=========================== short test summary info ============================
+FAILED tests/test_auslieferung.py::test_texte_fuer_kreise_und_verlauf_in_beiden_katalogen
+FAILED tests/test_auslieferung.py::test_wortlaut_der_texte_fuer_kreise_und_verlauf
+FAILED tests/test_auslieferung.py::test_kreisfarben_nur_ueber_klassen - Asser...
+FAILED tests/test_dienst.py::test_person_liefert_farbe_und_emoji_und_nimmt_keine_farbe_an
+FAILED tests/test_dienst.py::test_emoji_der_person_ueber_die_schnittstelle - ...
+FAILED tests/test_dienst.py::test_aenderung_ueber_die_app_traegt_person_und_quelle
+FAILED tests/test_dienst.py::test_plan_liefert_je_eintrag_nur_die_letzte_aenderung
+FAILED tests/test_dienst.py::test_verlauf_adresse - AssertionError: assert 40...
+FAILED tests/test_dienst.py::test_unterpunkt_und_schnelleingabe_nennen_die_person_im_verlauf
+FAILED tests/test_kalender.py::test_abo_bleibt_ohne_verlauf_und_ohne_personen_emoji
+FAILED tests/test_konnektor.py::test_farbe_einer_person_ist_keine_eingabe - K...
+FAILED tests/test_konnektor.py::test_emoji_einer_person_ueber_den_konnektor
+FAILED tests/test_konnektor.py::test_emoji_einer_person_wird_geprueft - Asser...
+FAILED tests/test_konnektor.py::test_werkzeuge_fuer_personen_nennen_die_angabe_emoji_in_beiden_sprachen
+FAILED tests/test_konnektor.py::test_verlauf_nennt_die_person_der_verbindung_und_claude
+FAILED tests/test_konnektor.py::test_verlauf_unterscheidet_app_und_claude - T...
+FAILED tests/test_konnektor.py::test_eintrag_lesen_endet_mit_der_letzten_aenderung
+FAILED tests/test_konnektor.py::test_eintrag_lesen_nennt_bei_alten_eintraegen_das_anlegen
+FAILED tests/test_konnektor.py::test_werkzeug_eintrag_verlauf_steht_in_der_liste
+FAILED tests/test_konnektor.py::test_eintrag_verlauf_zeigt_die_aenderungen_in_worten
+FAILED tests/test_konnektor.py::test_letzte_aenderung_und_verlauf_auf_englisch
+FAILED tests/test_oberflaeche.py::test_kuerzel_ein_zeichen_und_zweites_bei_gleichem_anfang
+FAILED tests/test_oberflaeche.py::test_kuerzel_bei_weiterem_gleichstand - Ass...
+FAILED tests/test_oberflaeche.py::test_emoji_fuer_eine_person_waehlen_und_leeren
+FAILED tests/test_oberflaeche.py::test_kreise_tragen_ueberall_dieselbe_farbe_und_groesse
+FAILED tests/test_oberflaeche.py::test_eigener_kreis_mit_ring_hell_und_dunkel
+FAILED tests/test_oberflaeche.py::test_kreis_hat_einen_namen_fuer_vorleseprogramme
+FAILED tests/test_oberflaeche.py::test_kreise_und_verlauf_mit_axe[False] - pa...
+FAILED tests/test_oberflaeche.py::test_kreise_und_verlauf_mit_axe[True] - pau...
+FAILED tests/test_oberflaeche.py::test_kreisfarben_kontrast_in_der_gestaltung
+FAILED tests/test_oberflaeche.py::test_zeile_zuletzt_geaendert_in_der_leseansicht
+FAILED tests/test_oberflaeche.py::test_verlauf_aufklappen_zeigt_die_aenderungen
+FAILED tests/test_oberflaeche.py::test_verlauf_laedt_erst_beim_aufklappen - T...
+FAILED tests/test_oberflaeche.py::test_nachziehen_baut_unveraenderte_leseansicht_nicht_neu
+FAILED tests/test_oberflaeche.py::test_aufgeklappter_verlauf_uebersteht_das_nachziehen
+FAILED tests/test_oberflaeche.py::test_alter_eintrag_ohne_verlauf_zeigt_angelegt_am
+FAILED tests/test_speicher.py::test_personen_anlegen_aendern_entfernen - Asse...
+FAILED tests/test_speicher.py::test_farbe_der_reihe_nach_und_danach_die_seltenste
+FAILED tests/test_speicher.py::test_farbe_bleibt_und_ist_keine_eingabe - paul...
+FAILED tests/test_speicher.py::test_emoji_der_person_setzen_leeren_und_pruefen
+FAILED tests/test_speicher.py::test_anlegerin_nimmt_ihr_emoji_ins_neue_event_mit
+FAILED tests/test_speicher.py::test_alte_datenbank_kommt_ohne_verlust_auf_stufe_5
+FAILED tests/test_speicher.py::test_neue_datenbank_hat_stufe_5_mit_verlaufstabelle
+FAILED tests/test_speicher.py::test_verlauf_nennt_wer_wann_und_ueber_welchen_weg
+FAILED tests/test_speicher.py::test_verlauf_ohne_handelnde_person - TypeError...
+FAILED tests/test_speicher.py::test_verlauf_je_feld - TypeError: Planer.eintr...
+FAILED tests/test_speicher.py::test_unterpunkt_abhaken_steht_im_verlauf - Typ...
+FAILED tests/test_speicher.py::test_keine_zeile_ohne_unterschied - TypeError:...
+FAILED tests/test_speicher.py::test_von_selbst_entfallendes_wird_nicht_gemeldet
+FAILED tests/test_speicher.py::test_verlauf_behaelt_hoechstens_50_zeilen - Ty...
+FAILED tests/test_speicher.py::test_verlauf_faellt_mit_dem_eintrag_weg - Type...
+FAILED tests/test_speicher.py::test_name_im_verlauf_ueberdauert_die_person - ...
+FAILED tests/test_speicher.py::test_stille_aenderungen_schreiben_keinen_verlauf
+FAILED tests/test_speicher.py::test_schnelleingabe_kennt_zustaendige_und_handelnde_person
+FAILED tests/test_speicher.py::test_unterschiede_als_reine_funktion - Attribu...
+55 failed, 228 passed in 168.65s (0:02:48)

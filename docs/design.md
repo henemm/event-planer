@@ -40,7 +40,7 @@ Maßgeblich ist der klickbare Entwurf `docs/entwurf/vorschau.html` (erfundene Be
 ## Bausteine
 
 ### Kopfzeile (bleibt beim Rollen oben)
-Symbol, Titel des Events mit Zeitraum klein darunter, Umschalter **Zeitraum | Tag** (Symbole, ab 900 px mit Wort; jeder Knopf mindestens 44 px breit), Filter-Knopf, Kreis mit dem Anfangsbuchstaben der Person.
+Symbol, Titel des Events mit Zeitraum klein darunter, Umschalter **Zeitraum | Tag** (Symbole, ab 900 px mit Wort; jeder Knopf mindestens 44 px breit), Filter-Knopf, Kreis der Person (38 px, siehe „Personen-Kreise“).
 
 - **Filter-Knopf** öffnet drei Schalter: „Nur meine“, „Erledigtes ausblenden“, „Vergangene Tage ausblenden“ (voreingestellt an). Ist „Nur meine“ oder „Erledigtes ausblenden“ aktiv, trägt der Knopf einen Punkt und unter der Kopfzeile steht je ein Hinweis-Knopf („Nur meine ✕“) zum schnellen Abschalten.
 - **Personen-Kreis** öffnet die Einstellungen: Namen wechseln, Kalender abonnieren (alles oder nur meins, Adresse kopieren), Mit Claude verbinden (persönliche Verbindungsadresse kopieren), Erinnerungen (zwei Schalter: eigener Eintrag steht bald an; Frist rückt näher), Sprache.
@@ -63,7 +63,7 @@ Symbol, Titel des Events mit Zeitraum klein darunter, Umschalter **Zeitraum | Ta
 - Links der runde Haken (Tipp hakt ab, ohne zu öffnen; großzügige Tippfläche).
 - Bei fester Uhrzeit darüber klein in der Akzentfarbe „14:00 · 1,5 Std.“ (in der Tag-Ansicht steht die Zeit stattdessen in der Zeitspalte); eine grobe Tageszeit zeigt nur die Gruppe. In „Möglichst bald“: „spätestens 24.12.“, rot, wenn überschritten.
 - Titel mit Emoji davor (eigenes Emoji des Eintrags, sonst das der Art).
-- Fußzeile: Zuständige als Kreise mit Anfangsbuchstaben (eigene Person in der Akzentfarbe) oder Pille „Alle“; Zähler der Unterpunkte „2/4“; Zusatzfelder, die für die Karte freigegeben sind („Kosten 45 €“).
+- Fußzeile: Zuständige als Kreise (siehe „Personen-Kreise“, eigene Person mit Ring) oder Pille „Alle“; Zähler der Unterpunkte „2/4“; Zusatzfelder, die für die Karte freigegeben sind („Kosten 45 €“).
 - **Erledigt** schrumpft die Karte auf eine gedämpfte Zeile (halb durchsichtiger Grund, Titel in Nebentext-Farbe): Haken gefüllt, Titel durchgestrichen, sonst nichts.
 - **Bedienung (Live-Prüfung, Befund 8 und 9):** Die Karte besteht aus zwei Knöpfen nebeneinander, dem Haken und dem Inhalt (öffnet den Eintrag), ohne verschachtelte Bedienelemente; der Name des Inhalt-Knopfs enthält den sichtbaren Text. Jede Karte ist mindestens 44 px hoch; die Tippfläche des Hakens ist mindestens 44 px × 44 px und bleibt auf der eigenen Karte.
 
@@ -72,6 +72,7 @@ Symbol, Titel des Events mit Zeitraum klein darunter, Umschalter **Zeitraum | Ta
 - Darunter nur, was ausgefüllt ist, je Zeile mit Linien-Symbol: Tag und Zeit (mit Ende: „14:00 bis 15:30 Uhr · 1,5 Std.“) bzw. „Möglichst bald“ mit Frist; Zuständige mit Namen; Ort; Notiz; Unterpunkte (hier direkt abhakbar); Zusatzfelder.
 - **„Verschieben auf“**: eine Reihe Pillen mit allen Tagen und „Möglichst bald“; ein Tipp verschiebt sofort. Das ist der Weg zum Verschieben auf dem Handy.
 - Unten „Bearbeiten“ und „Fertig“.
+- **Verlauf (Issue #11):** unter den Knöpfen, unauffällig (Nebentext, 0,8125 rem, Linie oben) die Zeile „Zuletzt geändert von Omi, gestern 18:30“, bei Claude mit „· über Claude“; der Zeitpunkt nach der Uhr des Geräts (heute, gestern, sonst Datum). Rechts „›“, kein Standardmarker; ein Tipp oder die Tastatur klappt die Liste auf: je Änderung Kreis, Name, „über Claude“, Zeitpunkt und was sich geändert hat (Titel alt → neu, Verschoben, Abgehakt, Notiz geändert ohne Wortlaut …), neueste zuerst, „Angelegt“ am Ende. Höchstens 50 Änderungen je Eintrag. Einträge von vor dem Verlauf zeigen nur „Angelegt am …“, nicht aufklappbar.
 
 ### Eintrag bearbeiten
 - Reihenfolge: Titel mit Emoji-Knopf davor (zeigt blass das Emoji der Art; Auswahl öffnet das Emoji-Fenster, siehe unten), Art (Pillen mit Emoji), Tag, „Spätestens bis“ (freiwillig, nur bei „Möglichst bald“), Zeit (Tageszeit | Uhrzeit; bei Uhrzeit Beginn und Dauer, Vorgabe eine Stunde; entfällt bei „Möglichst bald“), Zuständig („Alle“ und die Personen).
@@ -79,7 +80,20 @@ Symbol, Titel des Events mit Zeitraum klein darunter, Umschalter **Zeitraum | Ta
 - Unten „Speichern“, „Abbrechen“, rechts unauffällig „Löschen“. Nach dem Speichern erscheint wieder die Leseansicht.
 - **„Spätestens bis“:** Ein „×“ daneben (Tippfläche 44 px), nur sichtbar mit eingetragener Frist, leert sie. Eine Frist nach dem letzten Tag des Events wird auf den letzten Tag gesetzt, mit der Meldung „Die Frist kann höchstens am letzten Tag des Events liegen (…)“.
 
-### Emoji-Fenster (Eintrag bearbeiten und Arten)
+### Personen-Kreise (Issue #10)
+- Jede Person hat eine feste Farbe aus acht, im Event nach Seltenheit vergeben; sie ändert sich nie. Variante „gedämpft“: Fläche 16 % Farbe auf der Fläche, Schrift 62 % Farbe in der Schriftfarbe; Kontrast in hell und dunkel mindestens 4,5:1 (gerechnet und mit axe geprüft).
+
+| Farbe | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+|---|---|---|---|---|---|---|---|---|
+| Hell | `#2B5FB3` | `#B4501A` | `#7A3FA8` | `#0F6E7C` | `#B0306A` | `#5F6B12` | `#7B5230` | `#4A5568` |
+| Dunkel | `#8FB4F5` | `#F2A36E` | `#C9A2EE` | `#6FCBD9` | `#F28DB8` | `#C3CF6A` | `#D4AD88` | `#AEB9CC` |
+
+- Im Kreis steht das Kürzel: ein Buchstabe, wenn niemand sonst im Event so beginnt („S“, „J“, „M“); sonst zwei Zeichen („Om“, „Op“, „Ol“), etwas kleiner gesetzt. Ein eigenes Emoji steht statt des Kürzels, in derselben Tönung.
+- Der eigene Kreis trägt einen Ring in Schriftfarbe mit schmalem Abstand (statt der früheren gefüllten Akzentfläche), hell und dunkel sichtbar.
+- Größen: 24 px auf Karten, in der Leseansicht, in den Zuständig-Pillen und im Verlauf; 38 px im Kopf, in „Wer bist du?“ und auf der Personen-Seite. Überall dieselbe Farbe und dasselbe Kürzel.
+- **Personen-Seite:** Hinweis „Namen lassen sich direkt ändern. Ein Tipp auf den Kreis wählt ein Emoji. Wer entfernt wird, verliert nur die Zuständigkeit; die Einträge bleiben.“ Der Kreis ist ein Knopf und öffnet das Emoji-Fenster mit der Überschrift „Emoji für Omi wählen“ und „Kein Emoji (Kürzel „Om“ zeigen)“.
+
+### Emoji-Fenster (Eintrag bearbeiten, Arten und Personen)
 - Oben das Feld **„Eigenes Emoji“** mit dem Hinweis „Hier tippen und auf der Emoji-Tastatur eins aussuchen.“ (gewöhnliches Textfeld, Schrift mindestens 16 px, 44 px hoch). Übernommen wird genau ein Emoji; bei Text oder mehreren Emojis erscheint „Bitte genau ein Emoji eingeben, keinen Text.“, und das bisherige bleibt.
 - Darunter die feste Auswahl mit 48 Emojis (die bisherigen 24 und 🎈 🎆 🍰 🍕 🍝 🥘 🍷 🍺 🧃 🧊 🔥 🏕️ 🏖️ 🏔️ 🚲 ✈️ 🚌 🧳 🛏️ 🧺 🐕 👶 💶 📞), jedes mit mindestens 44 px Tippfläche; beim Eintrag zuerst „Kein eigenes Emoji“. Ein frei gesetztes Emoji außerhalb der Auswahl bleibt erhalten und steht auf dem Knopf.
 
