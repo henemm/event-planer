@@ -1,0 +1,357 @@
+{
+  "name": "befunde-live-pruefung",
+  "workflow_type": "feature",
+  "current_phase": "phase8_complete",
+  "created": "2026-12-05T21:38:21.530487",
+  "last_updated": "2026-12-06T08:04:59.783648",
+  "spec_file": "docs/specs/bugfix/befunde-live-pruefung.md",
+  "spec_approved": true,
+  "context_file": "docs/context/befunde-live-pruefung.md",
+  "affected_files": [
+    "/home/hem/event-planer/.claude/worktrees/dreamy-pondering-puppy/paula/__main__.py",
+    "/home/hem/event-planer/.claude/worktrees/dreamy-pondering-puppy/paula/einrichten.py",
+    "/home/hem/event-planer/.claude/worktrees/dreamy-pondering-puppy/paula/einstellungen.py",
+    "/home/hem/event-planer/.claude/worktrees/dreamy-pondering-puppy/paula/mail.py",
+    "/home/hem/event-planer/.claude/worktrees/dreamy-pondering-puppy/paula/regeln.py",
+    "/home/hem/event-planer/.claude/worktrees/dreamy-pondering-puppy/paula/sichern.py",
+    "/home/hem/event-planer/.claude/worktrees/dreamy-pondering-puppy/paula/speicher.py",
+    "/home/hem/event-planer/.claude/worktrees/dreamy-pondering-puppy/paula/texte_de.py",
+    "/home/hem/event-planer/.claude/worktrees/dreamy-pondering-puppy/paula/texte_en.py",
+    "/home/hem/event-planer/.claude/worktrees/dreamy-pondering-puppy/paula/web/app.js"
+  ],
+  "test_artifacts": [
+    {
+      "type": "test_output",
+      "path": "docs/artifacts/befunde-live-pruefung/test-red-output.txt",
+      "description": "pytest tests/: 37 failed, 183 passed, 2 errors in 322.96s (0:05:22) - u. a. ModuleNotFoundError paula.einrichten, AttributeError regeln.emoji_lesen, Spaltenbreite 73 px statt 240 px",
+      "phase": "phase5_tdd_red",
+      "created": "2026-12-06T06:25:54.327176"
+    },
+    {
+      "type": "test_output",
+      "path": "docs/artifacts/befunde-live-pruefung/test-run-output.txt",
+      "description": "All tests PASSED",
+      "phase": "phase6_implement",
+      "created": "2026-12-06T06:49:03.085404"
+    },
+    {
+      "type": "adversary_dialog",
+      "path": "docs/artifacts/befunde-live-pruefung/adversary-dialog.md",
+      "description": "Adversary Dialog Protokoll",
+      "phase": "phase6b_adversary",
+      "created": "2026-12-06T06:53:26.289674"
+    },
+    {
+      "type": "test_output",
+      "path": "docs/artifacts/befunde-live-pruefung/test-run-output.txt",
+      "description": "All tests PASSED: 223 passed",
+      "phase": "phase6_implement",
+      "created": "2026-12-06T07:13:42.629292"
+    },
+    {
+      "type": "test_output",
+      "path": "docs/artifacts/befunde-live-pruefung/test-run-output.txt",
+      "description": "All tests PASSED: 225 passed",
+      "phase": "phase6_implement",
+      "created": "2026-12-06T07:43:35.454760"
+    },
+    {
+      "type": "adversary_dialog",
+      "path": "docs/artifacts/befunde-live-pruefung/adversary-dialog.md",
+      "description": "Adversary Dialog Protokoll",
+      "phase": "phase6b_adversary",
+      "created": "2026-12-06T08:04:00.033274"
+    }
+  ],
+  "is_new_ui": false,
+  "red_test_done": true,
+  "ui_test_red_done": false,
+  "green_approved": true,
+  "adversary_verdict": "VERIFIED:Tests PASSED: 225 passed",
+  "phase_transitions": [
+    {
+      "from": "phase1_context",
+      "to": "phase2_analyse",
+      "at": "2026-12-05T21:38:43.157544",
+      "trigger": "command"
+    },
+    {
+      "from": "phase2_analyse",
+      "to": "phase3_spec",
+      "at": "2026-12-05T21:43:45.230575",
+      "trigger": "command"
+    },
+    {
+      "from": "phase3_spec",
+      "to": "phase3_spec",
+      "at": "2026-12-05T21:55:02.888240",
+      "trigger": "command"
+    },
+    {
+      "from": "phase3_spec",
+      "to": "phase3_spec",
+      "at": "2026-12-06T06:00:57.473951",
+      "trigger": "command"
+    },
+    {
+      "from": "phase3_spec",
+      "to": "phase4_approved",
+      "at": "2026-12-06T06:00:57.612789",
+      "trigger": "auto"
+    },
+    {
+      "from": "phase4_approved",
+      "to": "phase5_tdd_red",
+      "at": "2026-12-06T06:01:16.850160",
+      "trigger": "command"
+    },
+    {
+      "from": "phase5_tdd_red",
+      "to": "phase6_implement",
+      "at": "2026-12-06T06:25:54.611470",
+      "trigger": "command"
+    },
+    {
+      "from": "phase6_implement",
+      "to": "phase6b_adversary",
+      "at": "2026-12-06T06:49:07.529107",
+      "trigger": "command"
+    },
+    {
+      "from": "phase6b_adversary",
+      "to": "phase7_validate",
+      "at": "2026-12-06T06:58:46.115663",
+      "trigger": "command"
+    },
+    {
+      "from": "phase7_validate",
+      "to": "phase6_implement",
+      "at": "2026-12-06T07:10:16.926033",
+      "trigger": "command"
+    },
+    {
+      "from": "phase6_implement",
+      "to": "phase6b_adversary",
+      "at": "2026-12-06T07:13:49.577061",
+      "trigger": "command"
+    },
+    {
+      "from": "phase6b_adversary",
+      "to": "phase6_implement",
+      "at": "2026-12-06T07:38:40.098365",
+      "trigger": "command"
+    },
+    {
+      "from": "phase6_implement",
+      "to": "phase6b_adversary",
+      "at": "2026-12-06T07:58:13.845433",
+      "trigger": "command"
+    },
+    {
+      "from": "phase6b_adversary",
+      "to": "phase7_validate",
+      "at": "2026-12-06T08:04:14.709402",
+      "trigger": "command"
+    },
+    {
+      "from": "phase7_validate",
+      "to": "phase8_complete",
+      "at": "2026-12-06T08:04:59.783620",
+      "trigger": "command"
+    }
+  ],
+  "fix_loop_iterations": 1,
+  "phase_log": [
+    {
+      "phase": "phase1_context",
+      "entered_at": "2026-12-05T21:38:21.561389",
+      "exited_at": "2026-12-05T21:38:43.157550",
+      "duration_min": 0.4
+    },
+    {
+      "phase": "phase2_analyse",
+      "entered_at": "2026-12-05T21:38:43.157550",
+      "exited_at": "2026-12-05T21:43:45.230585",
+      "duration_min": 5.0
+    },
+    {
+      "phase": "phase3_spec",
+      "entered_at": "2026-12-05T21:43:45.230585",
+      "exited_at": "2026-12-05T21:55:02.888248",
+      "duration_min": 11.3
+    },
+    {
+      "phase": "phase3_spec",
+      "entered_at": "2026-12-05T21:55:02.888248",
+      "exited_at": "2026-12-06T06:00:57.473959",
+      "duration_min": 485.9
+    },
+    {
+      "phase": "phase3_spec",
+      "entered_at": "2026-12-06T06:00:57.473959",
+      "exited_at": "2026-12-06T06:00:57.612797",
+      "duration_min": 0.0
+    },
+    {
+      "phase": "phase4_approved",
+      "entered_at": "2026-12-06T06:00:57.612797",
+      "exited_at": "2026-12-06T06:01:16.850167",
+      "duration_min": 0.3
+    },
+    {
+      "phase": "phase5_tdd_red",
+      "entered_at": "2026-12-06T06:01:16.850167",
+      "exited_at": "2026-12-06T06:25:54.611477",
+      "duration_min": 24.6
+    },
+    {
+      "phase": "phase6_implement",
+      "entered_at": "2026-12-06T06:25:54.611477",
+      "exited_at": "2026-12-06T06:49:07.529115",
+      "duration_min": 23.2
+    },
+    {
+      "phase": "phase6b_adversary",
+      "entered_at": "2026-12-06T06:49:07.529115",
+      "exited_at": "2026-12-06T06:58:46.115680",
+      "duration_min": 9.6
+    },
+    {
+      "phase": "phase7_validate",
+      "entered_at": "2026-12-06T06:58:46.115680",
+      "exited_at": "2026-12-06T07:10:16.926041",
+      "duration_min": 11.5
+    },
+    {
+      "phase": "phase6_implement",
+      "entered_at": "2026-12-06T07:10:16.926041",
+      "exited_at": "2026-12-06T07:13:49.577069",
+      "duration_min": 3.5
+    },
+    {
+      "phase": "phase6b_adversary",
+      "entered_at": "2026-12-06T07:13:49.577069",
+      "exited_at": "2026-12-06T07:38:40.098372",
+      "duration_min": 24.8
+    },
+    {
+      "phase": "phase6_implement",
+      "entered_at": "2026-12-06T07:38:40.098372",
+      "exited_at": "2026-12-06T07:58:13.845443",
+      "duration_min": 19.6
+    },
+    {
+      "phase": "phase6b_adversary",
+      "entered_at": "2026-12-06T07:58:13.845443",
+      "exited_at": "2026-12-06T08:04:14.709416",
+      "duration_min": 6.0
+    },
+    {
+      "phase": "phase7_validate",
+      "entered_at": "2026-12-06T08:04:14.709416",
+      "exited_at": "2026-12-06T08:04:59.783628",
+      "duration_min": 0.8
+    },
+    {
+      "phase": "phase8_complete",
+      "entered_at": "2026-12-06T08:04:59.783628",
+      "exited_at": null,
+      "duration_min": null
+    }
+  ],
+  "approvals": [
+    {
+      "gate": "spec",
+      "by": "auto",
+      "mode": "auto",
+      "at": "2026-12-06T06:00:57.613217",
+      "reason": "Ampel gruen im PO-Briefing",
+      "evidence": {
+        "briefing": "docs/briefings/befunde-live-pruefung.md",
+        "briefing_sha256": "5e246b143cfede1ccbf7cb25343a89c6f61381ff5bae92978f71d1cb2ed08244",
+        "spec_sha256": "176f637677d1da688d0a8597fc3fa38f6a5a26265520522e3fc51ab8ec04cc9c",
+        "ampel": "green"
+      }
+    },
+    {
+      "gate": "green",
+      "by": "auto",
+      "mode": "auto",
+      "at": "2026-12-06T06:49:03.246604",
+      "reason": "GREEN-Artefakt vorhanden",
+      "evidence": {
+        "artifact": "docs/artifacts/befunde-live-pruefung/test-run-output.txt"
+      }
+    }
+  ],
+  "adversary_results": [
+    {
+      "at": "2026-12-06T06:53:26.878524",
+      "verdict": "BROKEN:41 Checklisten-Punkt(e) noch offen. Alle muessen bewiesen sein.",
+      "source": "qa_gate"
+    },
+    {
+      "at": "2026-12-06T06:58:14.265818",
+      "verdict": "VERIFIED:Tests PASSED: 222 passed",
+      "source": "qa_gate"
+    },
+    {
+      "at": "2026-12-06T07:10:16.794434",
+      "verdict": "BROKEN",
+      "source": "validate"
+    },
+    {
+      "at": "2026-12-06T07:38:39.961859",
+      "verdict": "BROKEN",
+      "source": "adversary"
+    },
+    {
+      "at": "2026-12-06T08:04:06.018883",
+      "verdict": "VERIFIED:Tests PASSED: 225 passed",
+      "source": "qa_gate"
+    }
+  ],
+  "agent_spawns": 21,
+  "adversary_spawns": 3,
+  "issue_number": "8",
+  "base_commit": "bed0111635f078585755e28185cdd669562f6e2e",
+  "issue_claim": {
+    "issue": "8",
+    "comment_id": 7445854256,
+    "status": "freigegeben",
+    "token": "ece8fae6",
+    "place": "Linux-Rechner",
+    "reach": "herdr",
+    "began": "2026-12-05 21:38 UTC",
+    "created_at": "2026-12-05T21:38:22Z",
+    "updated_at": "2026-12-06T08:08:32Z"
+  },
+  "po_briefing": {
+    "file": "docs/briefings/befunde-live-pruefung.md",
+    "spec_sha256": "176f637677d1da688d0a8597fc3fa38f6a5a26265520522e3fc51ab8ec04cc9c",
+    "spec_frozen_sha256": "5c3857bdaaaf5a00570e45efdd10dcb0490a756fb0ff1eaa285cd590b2517fb9",
+    "created": "2026-12-06T06:00:57",
+    "ampel": "green",
+    "briefing_sha256": "5e246b143cfede1ccbf7cb25343a89c6f61381ff5bae92978f71d1cb2ed08244"
+  },
+  "last_test_run": {
+    "result": "passed",
+    "runner": "pytest",
+    "at": "2026-12-06T08:04:51"
+  },
+  "e2e_scope": "docs-only",
+  "red_test_result": "39 Tests rot (neue Pr\u00fcfungen zu Issue #8), Rest gr\u00fcn",
+  "loc_delta_current": "+0",
+  "loc_delta_test_current": "+29",
+  "adversary_findings_total": 9,
+  "qa_run_stamp": {
+    "source": "file",
+    "output_sha256": "4a14014d673281a9ab9e8640a2f81de576e792eaaa64aab8668640e1955bd6e0",
+    "output_path": "docs/artifacts/befunde-live-pruefung/test-run-adversary-v.txt",
+    "timestamp": "2026-12-06T08:04:06.004892+00:00"
+  },
+  "ship_status": "done",
+  "ship_at": "2026-12-06T08:08:32+00:00",
+  "ship_note": "PR 12 gemergt",
+  "waiting_on": "automatische Pr\u00fcfung der \u00c4nderung vor dem Zusammenf\u00fchren"
+}

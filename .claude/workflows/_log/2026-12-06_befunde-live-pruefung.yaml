@@ -1,0 +1,26 @@
+workflow_id: befunde-live-pruefung
+project: event-planer
+completed_at: 2026-12-06T08:04:59.626720
+phases_completed:
+  - phase1_context
+  - phase2_analyse
+  - phase3_spec
+  - phase4_approved
+  - phase5_tdd_red
+  - phase6_implement
+  - phase6b_adversary
+  - phase7_validate
+phases_skipped:
+phase_skips: []
+override_used: False
+tdd_red_confirmed: True
+adversary_verdict: VERIFIED:Tests PASSED: 225 passed
+adversary_findings_total: 9
+adversary_fix_loop_iterations: 1
+scope_files_changed: 10
+scope_loc_delta: +2600
+effort_budget_exceeded: 0
+agent_spawns: 21
+adversary_spawns: 3
+adversary_results: ["BROKEN:41 Checklisten-Punkt(e) noch offen. Alle muessen bewiesen sein.", "VERIFIED:Tests PASSED: 222 passed", "BROKEN", "BROKEN", "VERIFIED:Tests PASSED: 225 passed"]
+outcome: success

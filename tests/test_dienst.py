@@ -23,7 +23,8 @@ async def fest(dienst):
 
 
 async def test_gesundheit(dienst):
-    assert await (await dienst.get("/api/gesundheit")).json() == {"ok": True}
+    antwort = await (await dienst.get("/api/gesundheit")).json()
+    assert antwort["ok"] is True and isinstance(antwort["version"], str)
 
 
 async def test_betreiber_braucht_den_schluessel(dienst, aiohttp_client, planer):

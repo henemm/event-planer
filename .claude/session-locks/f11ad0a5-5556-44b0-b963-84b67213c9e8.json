@@ -1,0 +1,14 @@
+{
+  "session_id": "f11ad0a5-5556-44b0-b963-84b67213c9e8",
+  "cwd": "/home/hem/event-planer/.claude/worktrees/dreamy-pondering-puppy",
+  "pid": 331321,
+  "started_at": 1796538370.1681693,
+  "last_seen": 1796540280.033472,
+  "boot_id": "13385f11-318e-49f7-aead-d7c5cd1d6eb4",
+  "agent_name": "dreamy-pondering-puppy-d0",
+  "worktree": "dreamy-pondering-puppy",
+  "branch": "befunde-issue-8",
+  "workflow": "befunde-live-pruefung",
+  "issue": "8",
+  "phase": "phase6b_adversary"
+}

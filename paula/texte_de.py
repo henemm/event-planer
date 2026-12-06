@@ -142,6 +142,7 @@ TEXTE = {
     "app.wer.neu.name": "Neuer Name",
     "app.wer.eintragen": "Eintragen",
     "app.wer.wechseln": "Namen wechseln",
+    "app.version": "Version {version}",
     "app.einstellungen": "Einstellungen",
     "app.zurueck": "Zurück",
     "app.kalender": "Kalender abonnieren",
