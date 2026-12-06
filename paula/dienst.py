@@ -17,7 +17,7 @@ from pathlib import Path
 import aiohttp
 from aiohttp import web
 
-from . import erinnern, kalender, konnektor, mail, push, texte
+from . import erinnern, kalender, konnektor, mail, push, texte, versionswort
 from .einstellungen import Einstellungen
 from .regeln import Fehler
 from .speicher import Planer
@@ -107,21 +107,23 @@ def _antwort(planer: Planer, event_id: int, status: int = 200, **inhalt) -> web.
 
 # ---- Allgemein -------------------------------------------------------------------------------------------------
 
-def _version() -> str:
-    """Stand der Software: Kurzkennung und Datum des letzten Commits („ad989a2 · 2026-12-06“), sonst leer."""
+def _version() -> tuple[str, str]:
+    """Stand der Software: merkbarer Name mit Datum („Fuchs-Laterne · 6.12.2026“) und die Commit-Kennung; sonst leer."""
     try:
-        r = subprocess.run(["git", "-C", str(Path(__file__).resolve().parent.parent), "log", "-1", "--format=%h · %cs"],
+        r = subprocess.run(["git", "-C", str(Path(__file__).resolve().parent.parent), "log", "-1", "--format=%h %cs"],
                            capture_output=True, text=True, timeout=5)
-        return r.stdout.strip() if r.returncode == 0 else ""
-    except (OSError, subprocess.SubprocessError):
-        return ""
+        kennung, datum = r.stdout.split() if r.returncode == 0 else ("", "")
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return "", ""
+    j, m, t = datum.split("-")
+    return f"{versionswort.name(kennung)} · {int(t)}.{int(m)}.{j}", kennung
 
 
-VERSION = _version()
+VERSION, KENNUNG = _version()
 
 
 async def gesundheit(anfrage: web.Request) -> web.Response:
-    return web.json_response({"ok": True, "version": VERSION}, headers={"Cache-Control": "no-cache"})
+    return web.json_response({"ok": True, "version": VERSION, "kennung": KENNUNG}, headers={"Cache-Control": "no-cache"})
 
 
 async def app_texte(anfrage: web.Request) -> web.Response:
