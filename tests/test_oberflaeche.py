@@ -4729,6 +4729,58 @@ async def test_hinweis_und_versions_hinweis_nie_zugleich(versionen):
     assert fehler == []
 
 
+# Die Anmeldung des Helfers nachgestellt: Sie dauert länger als das Zeichnen des Plans (SPAET), scheitert (SCHEITERT)
+# oder es gibt gar keinen Service Worker (OHNE_HELFER).
+ANMELDUNG_SPAET = """(() => { const c = navigator.serviceWorker, echt = c.register.bind(c);
+  c.register = (...a) => new Promise(r => setTimeout(r, 1500)).then(() => echt(...a)); })()"""
+ANMELDUNG_SCHEITERT = "navigator.serviceWorker.register = () => Promise.reject(new DOMException('Erfundene Störung', 'SecurityError'))"
+OHNE_HELFER = "delete Navigator.prototype.serviceWorker"
+
+
+async def test_hinweis_blitzt_beim_laden_nicht_vor_dem_versions_hinweis_auf(versionen):
+    # Lücke neben AC-10 (Entscheidung des Tech Leads): GIVEN eine Version „Lamm-Lampe“ wartet schon beim Laden
+    # (iPhone-Safari-Agent, Ida gewählt, kein Merker) / WHEN die Seite lädt, auch wenn der Plan gezeichnet ist, bevor
+    # die Anmeldung des Helfers abgeschlossen ist / THEN war `#tipp` zu keinem Zeitpunkt sichtbar, bis der
+    # Versions-Hinweis mit „Später“ weggetippt ist; danach erscheint er.
+    seite, ausliefern = versionen
+    fehler = []
+    seite.on("pageerror", lambda f: fehler.append(str(f)))
+    neu = seite.locator("#neu")
+    ausliefern("Lamm-Lampe")
+    await seite.evaluate(NACHSEHEN)
+    await expect(neu).to_be_visible(timeout=15000)
+    await seite.context.add_init_script(geraet_skript("iPhone", 5, IPHONE_SAFARI))
+    await seite.context.add_init_script(BEOBACHTER)
+    for spaet in (False, True):
+        if spaet:
+            await seite.context.add_init_script(ANMELDUNG_SPAET)
+        await seite.reload()
+        await expect(neu).to_be_visible(timeout=15000)
+        await expect(neu).to_contain_text("Neue Version verfügbar: Lamm-Lampe")
+        await seite.wait_for_timeout(500)
+        assert await seite.evaluate("navigator.userAgent") == IPHONE_SAFARI
+        assert await beobachtet(seite) == {"beide": 0, "gesehen": 0, "erster": None}, f"aufgeblitzt (späte Anmeldung: {spaet})"
+    assert await seite.evaluate(MERKER) is None
+    await seite.locator("#neuSpaeter").click()
+    await expect(neu).to_be_hidden()
+    await hinweis_da(seite)
+    assert (await beobachtet(seite))["beide"] == 0 and fehler == []
+
+
+@pytest.mark.parametrize("skript", [ANMELDUNG_SPAET, ANMELDUNG_SCHEITERT, OHNE_HELFER], ids=["spaet", "scheitert", "ohne"])
+async def test_hinweis_kommt_auch_bei_spaeter_gescheiterter_oder_fehlender_anmeldung_des_helfers(tipp_seite, skript):
+    # Gegenstück: Der Hinweis wartet nur, bis feststeht, ob eine Version wartet. GIVEN iPhone-Safari, Ida gewählt, und
+    # die Anmeldung des Helfers dauert, scheitert oder es gibt keinen Service Worker / WHEN der Plan gezeichnet ist /
+    # THEN erscheint der Hinweis trotzdem, ohne Skriptfehler.
+    seite = await tipp_seite["oeffnen"]("iphone", skripte=[skript])
+    assert await seite.evaluate("'serviceWorker' in navigator") is (skript != OHNE_HELFER)
+    hinweis = await hinweis_da(seite)
+    assert (await beobachtet(seite))["erster"] == {"titel": TH_TITEL, "text": TH_IPHONE, "knoepfe": [TH_VERSTANDEN]}
+    await seite.locator("#tippVerstanden").click()
+    await expect(hinweis).to_be_hidden()
+    assert await seite.evaluate(MERKER) == "1" and not seite.fehler, seite.fehler
+
+
 async def test_hinweis_ohne_schreibbaren_speicher_ohne_fehler(tipp_seite):
     # AC-11: GIVEN `localStorage.setItem` für `paula.installhinweis` wirft (privater Modus) / WHEN die Person
     # „Verstanden“ tippt / THEN ist der Hinweis ohne Skriptfehler weg und bleibt bis zum Neuladen weg und kommt dann
