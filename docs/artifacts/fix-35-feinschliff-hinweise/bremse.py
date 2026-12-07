@@ -1,4 +1,4 @@
-"""Wegwerf-Hilfe (nicht im Repo): bremst jede Antwort des Dienstes auf /api/, um Last nachzustellen."""
+"""Hilfe zum Nachstellen von Last (Issue #35), kein Teil der Testreihe: bremst als pytest-Plugin die Antworten des Dienstes auf /api/.
 import asyncio
 import os
 import sys
