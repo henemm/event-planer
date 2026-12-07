@@ -6,6 +6,7 @@ vorhandenen Browser (siehe docs/umsetzung.md).
 """
 import asyncio
 import json
+import math
 import os
 import re
 
@@ -15,6 +16,7 @@ pytest.importorskip("playwright")
 from playwright.async_api import async_playwright, expect  # noqa: E402
 
 import beispiel  # noqa: E402
+import bild  # noqa: E402
 from paula.dienst import app_bauen  # noqa: E402
 from paula.einstellungen import Einstellungen  # noqa: E402
 
@@ -5185,4 +5187,271 @@ async def test_hinweis_kommt_auch_wenn_die_anmeldung_des_helfers_haengt(tipp_sei
     await expect(seite.locator("#tipp")).to_be_visible(timeout=12000)
     await hinweis_da(seite)
     assert (await beobachtet(seite))["erster"] == {"titel": TH_TITEL, "text": TH_IPHONE, "knoepfe": [TH_VERSTANDEN]}
+    assert not seite.fehler, seite.fehler
+
+
+# ---- Abgelegte App auf dem iPhone (Issue #27) ------------------------------------------------------------------------
+
+# Auf dem iPhone sagt `navigator.standalone`, dass die App vom Home-Bildschirm läuft (kein anderer Browser kennt es).
+STANDALONE = "Object.defineProperty(Navigator.prototype, 'standalone', { get: () => true, configurable: true })"
+APPLE_GERAETE = ("iphone", "iphone-chrome", "ipad")  # auch das iPad kennt `navigator.standalone`
+HOEHE_FEHLT = "document.documentElement.style.getPropertyValue('--hoehe-fehlt')"
+# Der Wert nach zwei Bildwechseln: Bis dahin hat die Seite auf eine Größenänderung reagiert, falls sie es tut.
+HOEHE_FEHLT_DANACH = "() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(%s))))" % HOEHE_FEHLT
+UNTERKANTEN = """() => Object.fromEntries(['#fab', '#meldung', '#probe'].map(
+  s => [s, document.querySelector(s).getBoundingClientRect().bottom]))"""
+PLUS_UNTEN = "document.querySelector('#fab').getBoundingClientRect().bottom"
+ROLLEN_SCHUTZ = """() => [document.documentElement, document.body].map(e => {
+  const s = getComputedStyle(e); return [s.overscrollBehaviorY, s.overscrollBehaviorX]; })"""
+
+
+@pytest.fixture(params=["chromium", "webkit"])
+async def abgelegt(request, aiohttp_server, planer):
+    """Dienst mit Beispiel-Event und `oeffnen`, das die App in Chromium oder WebKit als ein Gerät aus `GERAETE` zeigt:
+    als abgelegte App (`als_app`; auf dem iPhone meldet dann auch `navigator.standalone` wahr) oder im Browser-Tab,
+    mit Ida als gewählter Person, ohne den Installier-Hinweis, mit `schaerfe` Bildpunkten je CSS-Pixel."""
+    daten = beispiel.anlegen(planer)
+    server = await aiohttp_server(app_bauen(Einstellungen(daten=":memory:"), planer))
+    schluessel = daten["event"]["schluessel"]
+    async with async_playwright() as p:
+        b = await (p.chromium.launch(executable_path=os.environ.get("PAULA_CHROMIUM") or None)
+                   if request.param == "chromium" else p.webkit.launch())
+
+        async def oeffnen(geraet="iphone", als_app=True, groesse=HANDY, dunkel=False, schaerfe=1):
+            agent, plattform, punkte, beruehrung = GERAETE[geraet]
+            kontext = await b.new_context(
+                viewport={"width": groesse[0], "height": groesse[1]}, locale="de-DE", timezone_id="Europe/Berlin",
+                color_scheme="dark" if dunkel else "light", user_agent=agent, has_touch=beruehrung,
+                device_scale_factor=schaerfe)
+            merk = '{"ich": %d}' % daten["personen"]["Ida"]
+            vorweg = [f"if(!localStorage.getItem('paula.{schluessel}'))localStorage.setItem('paula.{schluessel}', '{merk}')",
+                      "localStorage.setItem('paula.installhinweis', '1')", ERLAUBNIS % "default", geraet_skript(plattform, punkte),
+                      *([ALS_APP] if als_app else []), *([STANDALONE] if als_app and geraet in APPLE_GERAETE else [])]
+            for skript in vorweg:
+                await kontext.add_init_script(skript)
+            seite = await kontext.new_page()
+            await seite.clock.set_fixed_time(daten["heute"] + "T10:00:00")
+            seite.fehler = []
+            seite.on("pageerror", lambda f: seite.fehler.append(str(f)))
+            await seite.goto(f"http://{server.host}:{server.port}/e/{schluessel}")
+            await expect(seite.locator("#titel")).to_have_text("Weihnachtstage")
+            assert await seite.evaluate("[navigator.userAgent, navigator.platform, navigator.standalone === true]") == [
+                agent, plattform, als_app and geraet in APPLE_GERAETE]
+            return seite
+
+        yield oeffnen
+        await b.close()
+
+
+async def warten_bis(seite, ausdruck, ms=5000):
+    """Wartet, bis der Ausdruck in der Seite wahr ist. `wait_for_function` geht hier nicht: Es fragt wiederholt mit
+    `eval` nach, und das verbietet die Inhaltsrichtlinie der Seite."""
+    for _ in range(ms // 50):
+        if await seite.evaluate(ausdruck):
+            return
+        await seite.wait_for_timeout(50)
+    raise AssertionError(f"Nach {ms} ms noch nicht wahr: {ausdruck}")
+
+
+async def unteres_zeigen(seite):
+    """Macht alles Untere sichtbar: Plus-Knopf (steht schon), eine Meldung und einen Probe-Hinweis. Der Probe-Hinweis
+    prüft die Regel `.neu`; die echten Hinweise `#neu` und `#tipp` blendet die App selbst ein und aus."""
+    await seite.evaluate("""() => { const m = document.querySelector('#meldung'); m.textContent = 'Probe'; m.showPopover();
+      document.body.insertAdjacentHTML('beforeend', '<div class="neu" id="probe">Probe</div>'); }""")
+    await expect(seite.locator("#fab")).to_be_visible()
+    await expect(seite.locator("#meldung")).to_be_visible()
+    await expect(seite.locator("#probe")).to_be_visible()
+
+
+async def hoehe(seite, breite, hoch, erwartet):
+    """Das Fenster meldet eine neue Größe; sobald die Seite davon erfahren hat (`resize`, in WebKit erst nach einigen
+    Bildwechseln), steht `--hoehe-fehlt` auf dem erwarteten Wert. Der Lauscher hier kommt nach dem der App an die Reihe."""
+    await seite.evaluate("""() => { window.__gemeldet = false;
+      addEventListener('resize', () => { window.__gemeldet = true; }, { once: true }); }""")
+    await seite.set_viewport_size({"width": breite, "height": hoch})
+    await warten_bis(seite, "window.__gemeldet === true")
+    assert await seite.evaluate(HOEHE_FEHLT) == erwartet
+    assert await seite.evaluate("[innerWidth, innerHeight]") == [breite, hoch]
+
+
+async def test_als_app_auf_dem_iphone_bleibt_unteres_unten(abgelegt):
+    # AC-01: GIVEN Paula als abgelegte App auf dem iPhone, Fenster 390 × 844 / WHEN das Fenster bei gleicher Breite
+    # 60 px weniger Höhe meldet und kein Eingabefeld den Fokus hat / THEN ist `--hoehe-fehlt` `60px`, und die
+    # Unterkanten von Plus-Knopf, Meldung und Hinweis liegen dort, wo sie vorher lagen.
+    seite = await abgelegt()
+    await unteres_zeigen(seite)
+    vorher = await seite.evaluate(UNTERKANTEN)
+    assert vorher == {"#fab": 844 - 18, "#meldung": 844 - 20, "#probe": 844 - 88}
+    assert await seite.evaluate(HOEHE_FEHLT_DANACH) == "0px"
+    await expect(seite.locator("[data-hoehe-anker]")).to_have_count(1)
+    await hoehe(seite, 390, 784, "60px")
+    nachher = await seite.evaluate(UNTERKANTEN)
+    for wer, unten in vorher.items():
+        assert abs(nachher[wer] - unten) <= 0.5, (wer, unten, nachher[wer])
+    assert await seite.evaluate("innerHeight") == 784
+    assert not seite.fehler, seite.fehler
+
+
+async def test_als_app_auf_dem_iphone_bleibt_unteres_bei_offener_tastatur_ueber_ihr(abgelegt):
+    # AC-02: GIVEN der Zustand aus AC-01 / WHEN ein Textfeld den Fokus bekommt / THEN ist `--hoehe-fehlt` `0px` (die
+    # Tastatur ist wirklich offen, der Plus-Knopf steht 60 px höher); nach dem Verlassen des Felds wieder `60px`.
+    seite = await abgelegt()
+    await hoehe(seite, 390, 784, "60px")
+    assert await seite.evaluate(PLUS_UNTEN) == 844 - 18
+    feld = seite.locator("#pager .quick:visible").first  # das Schnellfeld des Tags, auf dem Handy sichtbar
+    await feld.focus()
+    await warten_bis(seite, f"{HOEHE_FEHLT} === '0px'")
+    assert await seite.evaluate(PLUS_UNTEN) == 784 - 18
+    await feld.blur()
+    await warten_bis(seite, f"{HOEHE_FEHLT} === '60px'")
+    assert await seite.evaluate(PLUS_UNTEN) == 844 - 18
+    # Ein Knopf ist kein Eingabefeld: Mit ihm im Fokus bleibt der Ausgleich.
+    await seite.locator("#meBtn").focus()
+    assert await seite.evaluate(HOEHE_FEHLT_DANACH) == "60px"
+    assert not seite.fehler, seite.fehler
+
+
+async def test_als_app_auf_dem_iphone_uebernimmt_drehen_keine_hoehe(abgelegt):
+    # AC-03: GIVEN Paula als abgelegte App auf dem iPhone im Hochformat gemessen / WHEN das Fenster 844 × 390 meldet /
+    # THEN ist `--hoehe-fehlt` `0px`; zurück im Hochformat gilt wieder dessen eigenes Maximum.
+    seite = await abgelegt()
+    assert await seite.evaluate(HOEHE_FEHLT_DANACH) == "0px"
+    await hoehe(seite, 844, 390, "0px")
+    await hoehe(seite, 390, 844, "0px")
+    await hoehe(seite, 390, 784, "60px")
+    await hoehe(seite, 844, 390, "0px")
+    assert not seite.fehler, seite.fehler
+
+
+async def test_als_app_auf_dem_iphone_merkt_die_groesste_hoehe_je_breite(abgelegt):
+    # AC-05: GIVEN die Messwerte 798, dann 859 bei Breite 394 (umgekehrte Reihenfolge) / THEN bleibt 859 gemerkt
+    # (Fehlbetrag 61, sobald wieder 798 kommt); eine Messung mit 0 ändert nichts.
+    seite = await abgelegt(groesse=(394, 798))
+    assert await seite.evaluate(HOEHE_FEHLT_DANACH) == "0px"
+    await hoehe(seite, 394, 859, "0px")
+    await hoehe(seite, 394, 798, "61px")
+    # Breite 0 (kommt im Hintergrund vor) ist keine Messung: Der Wert bleibt.
+    await seite.evaluate("""() => { window.__breite = Object.getOwnPropertyDescriptor(window, 'innerWidth');
+      Object.defineProperty(window, 'innerWidth', { get: () => 0, configurable: true });
+      dispatchEvent(new Event('resize')); }""")
+    assert await seite.evaluate("innerWidth") == 0
+    assert await seite.evaluate(HOEHE_FEHLT_DANACH) == "61px"
+    await seite.evaluate("Object.defineProperty(window, 'innerWidth', window.__breite)")
+    assert await seite.evaluate("innerWidth") == 394
+    # Unterkante 0 ebenso.
+    await seite.evaluate("""() => { const anker = document.querySelector('[data-hoehe-anker]');
+      anker.getBoundingClientRect = () => ({ bottom: 0 });
+      dispatchEvent(new Event('resize')); }""")
+    assert await seite.evaluate(HOEHE_FEHLT_DANACH) == "61px"
+    await seite.evaluate("delete document.querySelector('[data-hoehe-anker]').getBoundingClientRect")
+    # Danach wird wieder gemessen: Die volle Höhe ergibt 0.
+    await hoehe(seite, 394, 859, "0px")
+    await hoehe(seite, 394, 798, "61px")
+    assert not seite.fehler, seite.fehler
+
+
+@pytest.mark.parametrize("geraet, als_app", [("iphone", False), ("android", True), ("computer", True), ("ipad", True)])
+async def test_ohne_iphone_als_app_gibt_es_keinen_hoehenausgleich(abgelegt, geraet, als_app):
+    # AC-04: GIVEN (a) ein iPhone im Browser-Tab, (b) ein Android-Gerät oder Computer als abgelegte App / WHEN das
+    # Fenster kleiner wird / THEN ist `--hoehe-fehlt` nicht gesetzt, kein Anker im Dokument, und der Plus-Knopf folgt
+    # dem Fenster wie heute.
+    seite = await abgelegt(geraet=geraet, als_app=als_app)
+    await expect(seite.locator("#fab")).to_be_visible()
+    assert await seite.evaluate(PLUS_UNTEN) == 844 - 18
+    await hoehe(seite, 390, 784, "")
+    await expect(seite.locator("[data-hoehe-anker]")).to_have_count(0)
+    assert await seite.evaluate(PLUS_UNTEN) == 784 - 18
+    assert not seite.fehler, seite.fehler
+
+
+@pytest.mark.parametrize("geraet", ["android", "iphone"])
+async def test_als_app_laesst_sich_die_seite_nicht_ueberrollen(abgelegt, geraet):
+    # AC-06: GIVEN Paula als abgelegte App / THEN haben `html` und `body` `overscroll-behavior-y: none` und
+    # `overscroll-behavior-x: auto`, das Brett rollt waagerecht, die Seite senkrecht.
+    seite = await abgelegt(geraet=geraet)
+    assert await seite.evaluate(ROLLEN_SCHUTZ) == [["none", "auto"], ["none", "auto"]]
+    assert await seite.evaluate("document.documentElement.classList.contains('als-app')") is True
+    await seite.set_viewport_size({"width": 390, "height": 500})
+    # Auf dem Handy steht die Tagesansicht: Dort rollt statt `#board` der Blätterbereich `#pager` waagerecht (Tag für
+    # Tag). Geprüft wird der sichtbare der beiden.
+    wer = await seite.evaluate("""() => { const e = [...document.querySelectorAll('#board, #pager')].find(x => x.getClientRects().length);
+      e.scrollBy({ left: e.clientWidth, behavior: 'instant' }); return e.id; }""")
+    assert wer == "pager"
+    await warten_bis(seite, "document.getElementById('pager').scrollLeft > 0")
+    assert await seite.evaluate("document.documentElement.scrollHeight > innerHeight + 100")
+    await seite.evaluate("scrollTo(0, 200)")
+    await warten_bis(seite, "scrollY > 0")
+    assert not seite.fehler, seite.fehler
+
+
+async def test_im_tab_bleibt_das_ueberrollen_wie_es_ist(abgelegt):
+    # AC-06: GIVEN Paula im Browser-Tab / THEN ist `overscroll-behavior` an `html` und `body` in beiden Richtungen
+    # `auto` („zum Neuladen herunterziehen“ bleibt), und `html` trägt die Klasse `als-app` nicht.
+    seite = await abgelegt(als_app=False)
+    assert await seite.evaluate(ROLLEN_SCHUTZ) == [["auto", "auto"], ["auto", "auto"]]
+    assert await seite.evaluate("document.documentElement.classList.contains('als-app')") is False
+    assert not seite.fehler, seite.fehler
+
+
+async def haken_messen(seite, schaerfe):
+    """Fotografiert das erste angehakte Kästchen der offenen Seite der Einstellungen mit 5 px Rand ringsum und zählt
+    die Bildpunkte, die um mehr als 12 je Farbkanal vom Hintergrund (Eckpunkt des Fotos) abweichen: (Anzahl im
+    Kästchen, Liste der abweichenden außerhalb in CSS-px relativ zur linken oberen Ecke des Kästchens, Maße des
+    Kästchens). Das Kästchen hat 1 CSS-px Spielraum (Kantenglättung)."""
+    kasten = seite.locator("#dlg .sw input:checked").first
+    await kasten.scroll_into_view_if_needed()
+    links, oben, rechts, unten = await kasten.evaluate(
+        "e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; }")
+    x0, y0, x1, y1 = math.floor(links) - 5, math.floor(oben) - 5, math.ceil(rechts) + 5, math.ceil(unten) + 5
+    foto = await seite.screenshot(clip={"x": x0, "y": y0, "width": x1 - x0, "height": y1 - y0}, animations="disabled")
+    breite, hoch, zeilen = bild.lesen(foto)
+    assert (breite, hoch) == ((x1 - x0) * schaerfe, (y1 - y0) * schaerfe)
+    grund, innen, aussen = zeilen[0][0], 0, []
+    for y, zeile in enumerate(zeilen):
+        cy = y0 + (y + 0.5) / schaerfe
+        for x, farbe in enumerate(zeile):
+            if max(abs(farbe[k] - grund[k]) for k in range(3)) <= 12:
+                continue
+            cx = x0 + (x + 0.5) / schaerfe
+            if links - 1 <= cx <= rechts + 1 and oben - 1 <= cy <= unten + 1:
+                innen += 1
+            else:
+                aussen.append((cx - links, cy - oben))
+    return innen, aussen, (rechts - links, unten - oben)
+
+
+def haken_befund(wo, aussen, masse):
+    """Die Meldung für Bildpunkte außerhalb des Kästchens: Anzahl und umschließendes Rechteck."""
+    if not aussen:
+        return ""
+    xs, ys = [p[0] for p in aussen], [p[1] for p in aussen]
+    return (f"{wo}: {len(aussen)} Bildpunkte außerhalb des Kästchens ({masse[0]:g} × {masse[1]:g} CSS-px) weichen vom "
+            f"Hintergrund ab; umschließendes Rechteck in CSS-px ab der linken oberen Ecke des Kästchens: "
+            f"x {min(xs):.2f} bis {max(xs):.2f}, y {min(ys):.2f} bis {max(ys):.2f}")
+
+
+@pytest.mark.parametrize("dunkel", [False, True], ids=["hell", "dunkel"])
+async def test_haken_liegt_im_kaestchen(abgelegt, dunkel):
+    # AC-08: GIVEN „Kalender abonnieren“ und „Arten“, hell und dunkel, in WebKit mit iPhone-Profil und in Chromium /
+    # WHEN ein Haken gesetzt ist / THEN weicht außerhalb des Kästchens (1 px Spielraum) kein Bildpunkt vom Hintergrund
+    # ab; die Prüfung schlägt an, wenn künstlich über den Rand gezeichnet wird (Positivkontrolle).
+    seite = await abgelegt(als_app=False, dunkel=dunkel, schaerfe=3)
+    for wo in ("Kalender abonnieren", "Arten"):
+        if wo == "Arten":
+            await seite.reload()
+            await expect(seite.locator("#titel")).to_have_text("Weihnachtstage")
+            await menue(seite, wo)
+        else:
+            await kalender_seite(seite)
+        await expect(seite.locator("#dlg .sw input:checked").first).to_be_visible()
+        innen, aussen, masse = await haken_messen(seite, 3)
+        assert masse == (20, 20), (wo, masse)
+        assert innen > 0, f"{wo}: Im Kästchen ist nichts gezeichnet"
+        assert not aussen, haken_befund(wo, aussen, masse)
+        # Positivkontrolle: Ein Rahmen außen um das Kästchen wird von derselben Prüfung gefunden.
+        # (Die Regel kommt ins vorhandene Stilblatt: Ein eigenes <style> lässt die Inhaltsrichtlinie der Seite nicht zu.)
+        await seite.evaluate("""() => { const blatt = document.styleSheets[0];
+          blatt.insertRule('#dlg .sw input{outline:3px solid red;outline-offset:0}', blatt.cssRules.length); }""")
+        _, kontrolle, _ = await haken_messen(seite, 3)
+        assert kontrolle and "außerhalb des Kästchens" in haken_befund(wo, kontrolle, masse), wo
     assert not seite.fehler, seite.fehler

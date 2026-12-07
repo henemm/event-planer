@@ -52,6 +52,41 @@ function eventVergessen() {
 // Die installierte App startet im Event, aus dem sie installiert wurde, und springt von dort in das zuletzt geöffnete.
 const MERK_ZULETZT = 'paula.zuletzt';
 const alsApp = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+if (alsApp) document.documentElement.classList.add('als-app');   // app.css: kein Überrollen der Seite als App
+// ---- Höhe als App auf dem iPhone (Issue #27; übernommen von Frieda, Rechenregel wie bei Kotoba) -----------------
+// Nach dem Schließen der Tastatur bleibt die Höhe des Fensters dort manchmal auf dem Stand mit Tastatur stehen: Alles
+// Untere schwebt dann mitten im Bild. Gemessen wird die Unterkante eines unsichtbaren festen Ankers, gemerkt die
+// größte je Breite (die Breite trennt Hoch- und Querformat); der Fehlbetrag steht in --hoehe-fehlt, und Plus-Knopf,
+// Meldung und Hinweise rücken um ihn nach unten. Ein zu kleiner Messwert schadet nicht (das Maximum übergeht ihn),
+// 0 ist keine Messung. Mit einem Eingabefeld im Fokus ist die Tastatur wirklich offen: dann 0.
+// Nur iPhone: Wo ein Fenster bei gleicher Breite niedriger werden darf (Computer, iPad mit Fenstern, Android im
+// geteilten Bild), hielte die Abhilfe das für den Fehler. Kein 100lvh wie bei Kotoba: Paulas Statusleiste ist
+// „default“, und ob lvh dann den sichtbaren Bereich meldet, ist ohne Gerät nicht belegt.
+if (navigator.standalone === true && /iPhone|iPod/.test(navigator.userAgent)) {
+  const anker = document.createElement('div'), hoechste = new Map();   // Breite in px -> größte gesehene Unterkante
+  anker.setAttribute('aria-hidden', 'true');
+  anker.setAttribute('data-hoehe-anker', '');
+  anker.style.cssText = 'position:fixed;left:0;bottom:0;width:1px;height:0;visibility:hidden;pointer-events:none';
+  document.body.append(anker);
+  const tippt = () => {
+    const e = document.activeElement;
+    return !!e && (e.isContentEditable || e.matches('textarea, select, input:not([type=checkbox],[type=radio],[type=button],[type=submit],[type=reset],[type=range],[type=color],[type=file])'));
+  };
+  const messen = () => {
+    const breite = innerWidth, unten = anker.getBoundingClientRect().bottom;
+    if (!breite || !unten) return;   // im Hintergrund kann 0 kommen, das ist keine Messung
+    const max = Math.max(hoechste.get(breite) || 0, unten);
+    hoechste.set(breite, max);
+    const fehlt = tippt() ? 0 : max - unten;
+    document.documentElement.style.setProperty('--hoehe-fehlt', (fehlt > 1 ? fehlt : 0) + 'px');
+  };
+  messen();
+  for (const ev of ['resize', 'orientationchange', 'pageshow', 'focusin']) addEventListener(ev, messen);
+  // Beim Verlassen eines Felds erst messen, wenn der Fokus angekommen ist und die Tastatur zu
+  addEventListener('focusout', () => { setTimeout(messen, 50); setTimeout(messen, 400); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) messen(); });
+  window.visualViewport?.addEventListener('resize', messen);
+}
 try {
   if (alsApp && !sessionStorage.getItem('paula.gestartet')) {
     sessionStorage.setItem('paula.gestartet', '1');

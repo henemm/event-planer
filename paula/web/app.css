@@ -166,7 +166,7 @@ button{cursor:pointer}
 @media (max-width:639px){ .view-span .board{grid-auto-columns:86%} }
 .view-span .strip,.view-span .pager,.view-day .board{display:none}
 
-.fab{position:fixed;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(18px + env(safe-area-inset-bottom,0px));width:58px;height:58px;border-radius:20px;border:0;background:var(--accent);color:var(--on-accent);font-size:1.875rem;line-height:1;box-shadow:0 8px 24px -6px rgba(0,0,0,.4);z-index:6}
+.fab{position:fixed;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(18px + env(safe-area-inset-bottom,0px) - var(--hoehe-fehlt,0px));width:58px;height:58px;border-radius:20px;border:0;background:var(--accent);color:var(--on-accent);font-size:1.875rem;line-height:1;box-shadow:0 8px 24px -6px rgba(0,0,0,.4);z-index:6}
 @media (min-width:640px){ .fab{display:none} }
 
 /* Dialoge */
@@ -253,6 +253,9 @@ details.more>.stack{display:flex;flex-direction:column;gap:16px}
 /* Ergänzungen zur Vorlage */
 html,body{margin:0}
 html{overflow-x:hidden;-webkit-text-size-adjust:100%}
+/* Abgelegte App (Issue #27, aus Kotoba): Die Seite lässt sich nicht über ihren Rand ziehen. Nur senkrecht und nur als
+   App, damit Brett, Zurück-Geste und „zum Neuladen ziehen“ im Browser-Tab bleiben. --hoehe-fehlt: siehe app.js. */
+html.als-app,html.als-app body{overscroll-behavior-y:none}
 [hidden]{display:none!important}
 .neu-name{flex:1 1 160px}
 .loeschen{color:var(--warn);font-size:0.875rem}
@@ -260,7 +263,7 @@ html{overflow-x:hidden;-webkit-text-size-adjust:100%}
 .subs .weg:hover{background:var(--bg)}
 .subs label{flex:1;min-width:0}
 .subs .zeile{display:flex;align-items:center;gap:6px}
-.meldung{position:fixed;inset:auto 0 calc(20px + env(safe-area-inset-bottom,0px)) 0;margin:0 auto;width:fit-content;max-width:calc(100% - 32px);border:0;background:var(--ink);color:var(--bg);border-radius:12px;padding:10px 16px;font-size:0.875rem;box-shadow:0 8px 24px -6px rgba(0,0,0,.4)}
+.meldung{position:fixed;inset:auto 0 calc(20px + env(safe-area-inset-bottom,0px) - var(--hoehe-fehlt,0px)) 0;margin:0 auto;width:fit-content;max-width:calc(100% - 32px);border:0;background:var(--ink);color:var(--bg);border-radius:12px;padding:10px 16px;font-size:0.875rem;box-shadow:0 8px 24px -6px rgba(0,0,0,.4)}
 .seite-hinweis{padding:40px 4px;font-size:1rem}
 @media (prefers-reduced-motion:reduce){ *{scroll-behavior:auto!important;transition:none!important} }
 .db-form{display:contents}
@@ -377,7 +380,7 @@ details.verlauf[open] .pfeil{transform:rotate(90deg)}
 .vliste .was{display:block;color:var(--ink)}
 /* Neue Version (Issue #21): unten, auf dem Handy über dem Plus-Knopf. Mit Änderungsnotizen (Issue #24) eine Spalte,
    die nie über die Kopfzeile wächst; nur die aufgeklappten Einzelheiten (#neuMehr) rollen. */
-.neu{position:fixed;inset:auto 0 calc(20px + env(safe-area-inset-bottom,0px)) 0;margin:0 auto;width:fit-content;max-width:min(calc(100% - 32px),26rem);max-height:calc(100dvh - 190px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));z-index:7;display:flex;flex-direction:column;gap:6px;background:var(--surface);color:var(--ink);border-radius:16px;padding:12px 12px 12px 16px;font-size:0.9375rem;box-shadow:0 8px 24px -6px rgba(0,0,0,.4)}
+.neu{position:fixed;inset:auto 0 calc(20px + env(safe-area-inset-bottom,0px) - var(--hoehe-fehlt,0px)) 0;margin:0 auto;width:fit-content;max-width:min(calc(100% - 32px),26rem);max-height:calc(100dvh - 190px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));z-index:7;display:flex;flex-direction:column;gap:6px;background:var(--surface);color:var(--ink);border-radius:16px;padding:12px 12px 12px 16px;font-size:0.9375rem;box-shadow:0 8px 24px -6px rgba(0,0,0,.4)}
 .neu[hidden]{display:none}
 .neu p,.neu ul{margin:0;color:var(--muted)}
 .neu ul{padding-left:1.2em}
@@ -387,7 +390,7 @@ details.verlauf[open] .pfeil{transform:rotate(90deg)}
 .neu-mehr{flex:none;align-self:flex-start;border:0;background:none;padding:0;min-height:44px;color:var(--accent);font-weight:600}
 .neu-zeile{flex:none;display:flex;justify-content:flex-end;gap:10px}
 .neu .btn{padding:8px 14px;min-height:44px}
-@media (max-width:639px){ .neu{bottom:calc(88px + env(safe-area-inset-bottom,0px))} }
+@media (max-width:639px){ .neu{bottom:calc(88px + env(safe-area-inset-bottom,0px) - var(--hoehe-fehlt,0px))} }
 
 /* Einstellungen: Statuszeile und Knopf unter der Versionszeile (Issue #25) */
 .version-block{text-align:center}
