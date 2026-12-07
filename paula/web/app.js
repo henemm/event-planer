@@ -144,10 +144,13 @@ const t = (schluessel, angaben) => fuellen(T['app.' + schluessel] ?? '', angaben
 const te = (schluessel, angaben) => esc(t(schluessel, angaben));
 
 async function texteLaden(neu) {
+  const vorher = sprache;
   const antwort = await fetch('/api/texte/' + encodeURIComponent(neu), { cache: 'no-cache' });
   T = await antwort.json();
   sprache = neu;
   document.documentElement.lang = neu;
+  // Echter Sprachwechsel (nicht das erste Laden): Die Hinweise unten und der Block in den Einstellungen ziehen mit (Issue #35).
+  if (vorher && vorher !== neu) { neueVersionZeigen(); versionBlock(); }
 }
 
 const datum = iso => new Date(iso + 'T12:00:00');
@@ -1291,13 +1294,20 @@ dlg.addEventListener('close', () => { offen = null; if (plan && !st.ich) wer(); 
 // Eine neue Version wartet im Hintergrund, bis man auf „Aktualisieren“ tippt (sw.js). Der Hinweis erscheint nur, wenn
 // nichts Ungespeichertes offen ist: kein Dialog, kein angefangenes Schnellfeld. Er kommt wieder, sobald das zu ist.
 let helfer = null, gewollt = false, spaeter = '';
-let helferFest = !navigator.serviceWorker; // die Anmeldung ist durch (oder gescheitert): es steht fest, ob eine Version wartet
+// Die Anmeldung ist durch, gescheitert oder hängt länger als `HELFER_FRIST_MS`: Es gilt als geklärt, ob eine Version wartet.
+let helferFest = !navigator.serviceWorker;
+const HELFER_FRIST_MS = 6000; // liefert `register()` so lange nichts, wartet der Hinweis `#tipp` nicht länger (Issue #35)
 const wartet = () => (helfer?.waiting && navigator.serviceWorker.controller ? helfer.waiting : null);
 const eingabeOffen = () => dlg.open || [...document.querySelectorAll('.quick')].some(f => f.value.trim());
-const helferFragen = (w, typ) => new Promise(fertig => {
+/** Fragt den Helfer; nach 1 s gilt die Antwort als leer. Trifft sie danach doch noch ein, geht sie an `verspaetet` (Issue #35). */
+const helferFragen = (w, typ, verspaetet) => new Promise(fertig => {
   const kanal = new MessageChannel();
-  kanal.port1.onmessage = m => fertig(String(m.data || ''));
-  setTimeout(() => fertig(''), 1000);
+  let abgelaufen = false;
+  const zeit = setTimeout(() => { abgelaufen = true; fertig(''); }, 1000);
+  kanal.port1.onmessage = m => {
+    const antwort = String(m.data || '');
+    if (!abgelaufen) { clearTimeout(zeit); fertig(antwort); } else if (antwort) verspaetet?.(antwort);
+  };
   w.postMessage({ typ }, [kanal.port2]);
 });
 const versionVon = w => helferFragen(w, 'version');
@@ -1306,12 +1316,15 @@ const versionVon = w => helferFragen(w, 'version');
 // die die wartende Version mehr hat als die laufende (von < n ≤ bis), neueste zuerst.
 const hoechsteNotiz = katalog => Math.max(0, ...Object.keys(katalog).map(s => +(/^app\.notiz\.(\d+)\.satz$/.exec(s)?.[1] ?? 0)));
 /** Liest die neuen Notizen aus dem Vorrat der wartenden Version (der laufende Helfer lieferte die alten Texte).
- *  Jeder Fehler ergibt eine leere Liste; ein Helfer vor #24 nennt seine Kennung nicht und landet ebenfalls dort. */
-async function notizenDerWartenden(w) {
+ *  Jeder Fehler ergibt eine leere Liste; ein Helfer vor #24 nennt seine Kennung nicht und landet ebenfalls dort.
+ *  Nennt er sie erst nach der Zeitgrenze, wird sie gemerkt, und Hinweis und Einstellungen lesen neu (Issue #35). */
+async function notizenDerWartenden(w, fuer) {
   try {
-    const vorrat = 'paula-' + await helferFragen(w, 'kennung');
+    const kennung = w.kennung || await helferFragen(w, 'kennung', spaet => { w.kennung = spaet; w.gelesen = null; neueVersionZeigen(); versionBlock(); });
+    w.kennung ||= kennung; // nie eine inzwischen spät eingetroffene Kennung mit der leeren Antwort überschreiben
+    const vorrat = 'paula-' + kennung;
     if (!await caches.has(vorrat)) return []; // nicht einfach öffnen: das legte einen leeren Vorrat an
-    const katalog = await (await (await caches.open(vorrat)).match('/api/texte/' + sprache)).json();
+    const katalog = await (await (await caches.open(vorrat)).match('/api/texte/' + fuer)).json();
     const notizen = [];
     for (let n = hoechsteNotiz(katalog); n > hoechsteNotiz(T); n--) {
       const satz = katalog[`app.notiz.${n}.satz`], punkte = [];
@@ -1320,6 +1333,15 @@ async function notizenDerWartenden(w) {
     }
     return notizen;
   } catch { return []; }
+}
+/** Die Notizen der wartenden Version in der Sprache der Seite: je Helfer und Sprache einmal gelesen, auch wenn
+ *  Hinweis und Einstellungen zugleich fragen (Issue #35). `w.notizen` ist das Ergebnis des letzten Lesens. */
+function notizenVon(w) {
+  if (w.gelesen?.sprache !== sprache) {
+    const lauf = w.gelesen = { sprache, notizen: notizenDerWartenden(w, sprache) };
+    lauf.notizen.then(n => { if (w.gelesen === lauf) w.notizen = n; });
+  }
+  return w.gelesen.notizen;
 }
 // Notiztexte kommen nur über textContent in die Seite.
 const el = (art, text, klasse) => { const e = document.createElement(art); e.textContent = text; if (klasse) e.className = klasse; return e; };
@@ -1334,7 +1356,7 @@ mehrKnopf.setAttribute('aria-controls', 'neuMehr');
 mehrKnopf.onclick = () => { neuAuf = !neuAuf; neueVersionZeigen(); };
 // Hinweis auf das Ablegen als App (`#tipp`, Issue #26): einmal je Gerät, nur wo es ein Angebot gibt (iPhone/iPad in Safari oder
 // ein gemerktes `beforeinstallprompt` auf einem Gerät mit Berührung), und nie zugleich mit dem Versions-Hinweis.
-// Er wartet deshalb beim Laden, bis der Helfer angemeldet ist (`helferFest`): Eine schon wartende Version geht vor.
+// Er wartet deshalb beim Laden, bis der Helfer angemeldet ist (`helferFest`, höchstens `HELFER_FRIST_MS`): Eine schon wartende Version geht vor.
 const TIPP_MERKER = 'paula.installhinweis'; // gilt fürs Gerät, nicht je Event
 let tippErledigt = false; // getippt; hält bis zum Neuladen, auch wenn sich der Merker nicht schreiben lässt
 const tippGemerkt = () => { try { return localStorage.getItem(TIPP_MERKER) === '1'; } catch { return false; } };
@@ -1350,16 +1372,19 @@ function tippFaellig() {
 /** Blendet den Hinweis ein oder aus; gerufen nur am Ende von `neueVersionZeigen()` und `neuVerbergen()`. */
 function tippZeigen() {
   const da = tippFaellig();
+  // Nur abweichende Werte setzen: Ein sichtbarer Hinweis mit role="status" wird sonst erneut angesagt (Issue #35).
+  const setze = (e, was, wert) => { if (e[was] !== wert) e[was] = wert; };
   if (da) { // der Inhalt steht vor dem Einblenden, damit role="status" ihn vorliest
-    $('#tippTitel').textContent = t('installhinweis.titel');
-    $('#tippText').textContent = t(einbau ? 'installhinweis.android' : 'installhinweis.iphone');
-    $('#tippSpaeter').textContent = t('installhinweis.spaeter');
-    $('#tippInstallieren').textContent = t('installhinweis.installieren');
-    $('#tippVerstanden').textContent = t('installhinweis.verstanden');
-    $('#tippSpaeter').hidden = $('#tippInstallieren').hidden = !einbau;
-    $('#tippVerstanden').hidden = !!einbau;
+    setze($('#tippTitel'), 'textContent', t('installhinweis.titel'));
+    setze($('#tippText'), 'textContent', t(einbau ? 'installhinweis.android' : 'installhinweis.iphone'));
+    setze($('#tippSpaeter'), 'textContent', t('installhinweis.spaeter'));
+    setze($('#tippInstallieren'), 'textContent', t('installhinweis.installieren'));
+    setze($('#tippVerstanden'), 'textContent', t('installhinweis.verstanden'));
+    setze($('#tippSpaeter'), 'hidden', !einbau);
+    setze($('#tippInstallieren'), 'hidden', !einbau);
+    setze($('#tippVerstanden'), 'hidden', !!einbau);
   }
-  $('#tipp').hidden = !da;
+  setze($('#tipp'), 'hidden', !da);
 }
 function neuVerbergen() {
   $('#neu').hidden = true;
@@ -1370,7 +1395,8 @@ async function neueVersionZeigen() {
   const w = wartet();
   if (!w || !plan || !sprache || eingabeOffen()) return neuVerbergen(); // ohne geladene Texte gäbe es keine Notizen zu lesen
   const version = w.version ??= await versionVon(w);
-  const notizen = w.notizen ??= await notizenDerWartenden(w);
+  const notizen = await notizenVon(w);
+  if (notizen !== w.notizen) return; // überholt (Sprache gewechselt oder späte Kennung): der neuere Aufruf zeichnet
   if (wartet() !== w || eingabeOffen() || spaeter === (version || '-')) return neuVerbergen();
   if (!notizen.length) neuAuf = false;
   const mehrere = notizen.length > 1, kurz = $('#neuKurz'), mehr = $('#neuMehr');
@@ -1399,7 +1425,7 @@ let pruefung = ''; // solange eine Prüfung läuft: der Schlüssel ihrer Meldung
 async function versionBlock(meldung = '') {
   const w = wartet();
   if (w) w.version ??= await versionVon(w);
-  if (w && sprache) w.notizen ??= await notizenDerWartenden(w);
+  if (w && sprache) await notizenVon(w);
   if (offen?.art !== 'einstellungen' || !helfer || !$('#version')) return;
   if (!$('#versionBlock')) $('#version').insertAdjacentHTML('afterend',
     '<div class="version-block" id="versionBlock"><p class="hint" id="versionStatus" role="status"></p><p class="hint" id="versionSatz" hidden></p><button class="btn" id="versionKnopf" type="button"></button></div>');
@@ -1456,6 +1482,7 @@ function helferAnmelden() {
   let neuGeladen = false;
   // Neu laden nur nach dem Tipp, nicht beim ersten Besuch (da übernimmt der Helfer nur die Seite).
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (gewollt && !neuGeladen) { neuGeladen = true; location.reload(); } });
+  setTimeout(() => { if (!helferFest) { helferFest = true; neueVersionZeigen(); } }, HELFER_FRIST_MS);
   navigator.serviceWorker.register('/sw.js').then(reg => {
     helfer = reg;
     helferFest = true;
