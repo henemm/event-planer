@@ -1,0 +1,42 @@
+# Neue Tests (Teile 1 bis 3) gegen den Stand vor der Änderung: 6 rot
+E       assert 18 == 0
+tests/test_oberflaeche.py:5109: AssertionError
+E       AssertionError: Locator expected to have text 'New version available: Lamm-Lampe'
+E       Actual value: Neue Version verfügbar: Lamm-Lampe 
+tests/test_oberflaeche.py:5142: AssertionError
+E       AssertionError: Locator expected to have text 'New version available: Lamm-Lampe'
+E       Actual value: Neue Version verfügbar: Lamm-Lampe 
+tests/test_oberflaeche.py:5142: AssertionError
+E       AssertionError: Locator expected to have text 'Der Kalender zeigt jetzt die Feiertage.'
+E       Actual value: Kleine Fehlerbehebungen und Verbesserungen. 
+tests/test_oberflaeche.py:5166: AssertionError
+E       AssertionError: Locator expected to have text 'Der Kalender zeigt jetzt die Feiertage.'
+E       Actual value: Kleine Fehlerbehebungen und Verbesserungen. 
+tests/test_oberflaeche.py:5166: AssertionError
+E       AssertionError: Locator expected to be visible
+E       Actual value: hidden 
+tests/test_oberflaeche.py:5184: AssertionError
+FAILED tests/test_oberflaeche.py::test_sichtbarer_app_hinweis_wird_nicht_neu_gesetzt
+FAILED tests/test_oberflaeche.py::test_notizen_wechseln_mit_der_sprache_ohne_neuladen[chromium]
+FAILED tests/test_oberflaeche.py::test_notizen_wechseln_mit_der_sprache_ohne_neuladen[webkit]
+FAILED tests/test_oberflaeche.py::test_spaete_kennung_zeigt_die_notizen_doch_noch[chromium]
+FAILED tests/test_oberflaeche.py::test_spaete_kennung_zeigt_die_notizen_doch_noch[webkit]
+FAILED tests/test_oberflaeche.py::test_hinweis_kommt_auch_wenn_die_anmeldung_des_helfers_haengt
+6 failed, 223 deselected in 71.33s (0:01:11)
+
+# Teil 4, alte Fassung der drei Tests bei langsamem Dienst (Antworten auf /api/ um 0,7 s verzögert)
+E       assert [True, True, False, False] == [True, True, True, False]
+tests/test_oberflaeche.py:279: AssertionError
+FAILED tests/test_oberflaeche.py::test_unterpunkte_und_haken_in_der_leseansicht
+1 failed, 2 passed, 220 deselected in 26.43s
+
+# Teil 4, alte Fassung bei um 7 s verzögertem Nachziehen (?seit=)
+E       AssertionError: Locator expected to be visible
+E       Actual value: None
+tests/test_oberflaeche.py:544: AssertionError
+E       AssertionError: Locator expected to contain text 'Am Kamin'
+E       Actual value: Donnerstag, 24. Dezember17:30 bis 18:30 Uhr · 1 Std.AlleWohnzimmer 
+tests/test_oberflaeche.py:557: AssertionError
+FAILED tests/test_oberflaeche.py::test_app_haelt_sich_ueber_den_stand_zaehler_aktuell
+FAILED tests/test_oberflaeche.py::test_offene_leseansicht_zieht_nach - Assert...
+2 failed, 221 deselected in 25.11s

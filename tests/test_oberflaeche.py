@@ -21,6 +21,9 @@ from paula.einstellungen import Einstellungen  # noqa: E402
 HANDY, TABLET, DESKTOP = (390, 844), (820, 1100), (1280, 900)
 # Ob ein Test-Browser Mitteilungen erlaubt, hängt von seiner Bauart ab (ohne Fenster sind sie gesperrt). Die Tests
 # legen es deshalb selbst fest: noch nicht gefragt; wer fragt, bekommt die Erlaubnis.
+# So lange darf es dauern, bis die App eine Änderung im Dienst nachgezogen hat (sie fragt alle 4 s; unter Last kommt
+# die Antwort spät). Tests warten auf den Zustand, nicht eine feste Zeit (Issue #35).
+NACHZIEHEN_MS = 30000
 ERLAUBNIS = """(() => { let stand = '%s';
   Object.defineProperty(Notification, 'permission', { get: () => stand });
   Notification.requestPermission = async () => (stand = 'granted'); })()"""
@@ -276,7 +279,7 @@ async def test_unterpunkte_und_haken_in_der_leseansicht(buehne):
     await expect(dialog.locator(".subs label")).to_have_text(["Kartoffeln kochen", "Brühe ansetzen", "Gurken schneiden", "Abschmecken"])
     await dialog.get_by_label("Gurken schneiden").check()
     await expect(karte.locator(".cnt")).to_have_text("3/4")
-    assert [u["erledigt"] for u in eintrag(buehne, "Kartoffelsalat vorbereiten")["unterpunkte"]] == [True, True, True, False]
+    await warte_bis(lambda: [u["erledigt"] for u in eintrag(buehne, "Kartoffelsalat vorbereiten")["unterpunkte"]] == [True, True, True, False])
     await dialog.locator("#vDone").click()
     await expect(dialog.locator(".vk")).to_have_text("Essen · erledigt")
     await expect(karte).to_have_class(re.compile(r"\bdone\b"))
@@ -541,11 +544,11 @@ async def test_app_haelt_sich_ueber_den_stand_zaehler_aktuell(buehne):
     await feld.fill("halb getippt")
     # Jemand anderes ändert den Plan (hier direkt im Dienst).
     buehne["planer"].schnelleingabe(buehne["nr"], {"tag": buehne["heute"], "text": "20:30 Weihnachtslieder"}, buehne["personen"]["Tom"])
-    await expect(heute.locator(".card", has_text="Weihnachtslieder")).to_be_visible(timeout=10000)
+    await expect(heute.locator(".card", has_text="Weihnachtslieder")).to_be_visible(timeout=NACHZIEHEN_MS)
     await expect(feld).to_have_value("halb getippt")  # Angefangenes übersteht das Auffrischen
     await expect(feld).to_be_focused()
-    await seite.wait_for_timeout(4500)
-    assert 304 in abfragen and 200 in abfragen  # ohne Neues antwortet der Dienst nur „nichts neu“
+    # Ohne Neues antwortet der Dienst nur „nichts neu“ (beim nächsten Nachziehen, wann immer es unter Last ankommt).
+    await warte_bis(lambda: 304 in abfragen and 200 in abfragen, NACHZIEHEN_MS / 1000)
 
 
 async def test_offene_leseansicht_zieht_nach(buehne):
@@ -554,9 +557,9 @@ async def test_offene_leseansicht_zieht_nach(buehne):
     dialog = seite.locator("#dlg")
     nummer = eintrag(buehne, "Bescherung")["id"]
     buehne["planer"].eintrag_aendern(buehne["nr"], nummer, {"ort": "Am Kamin"})
-    await expect(dialog.locator(".vl")).to_contain_text("Am Kamin", timeout=10000)
+    await expect(dialog.locator(".vl")).to_contain_text("Am Kamin", timeout=NACHZIEHEN_MS)
     buehne["planer"].eintrag_loeschen(buehne["nr"], nummer)
-    await expect(dialog).to_be_hidden(timeout=10000)
+    await expect(dialog).to_be_hidden(timeout=NACHZIEHEN_MS)
 
 
 async def test_englisch_fuer_eine_person(buehne):
@@ -2787,7 +2790,8 @@ async def versionen(request, aiohttp_server, planer, tmp_path, monkeypatch, helf
     """Dienst mit Beispiel-Event, eine Seite der App im gewählten Browser und `ausliefern`, das eine neue Version
     bereitstellt: neue Prüfsumme, neues Versionswort, App-Dateien aus einer Kopie (mit Probe-Zeile, ohne `fehlt`).
     `notizen` (Issue #24) kommt vorher in beide Textkataloge: `{n: {"de": (satz, [punkte]), "en": (satz, [punkte])}}`;
-    `ohne_kennung` liefert einen Helfer aus, der wie vor #24 nicht auf `{typ: 'kennung'}` antwortet."""
+    `ohne_kennung` liefert einen Helfer aus, der wie vor #24 nicht auf `{typ: 'kennung'}` antwortet; mit
+    `kennung_nach_ms` (Issue #35) antwortet er darauf erst nach dieser Zeit."""
     import shutil
     from paula import dienst, texte
     daten = beispiel.anlegen(planer)
@@ -2803,7 +2807,7 @@ async def versionen(request, aiohttp_server, planer, tmp_path, monkeypatch, helf
         await expect(seite.locator("#titel")).to_have_text("Weihnachtstage")
         await helfer_bereit(seite)
 
-        def ausliefern(wort, fehlt=None, notizen=None, ohne_kennung=False):
+        def ausliefern(wort, fehlt=None, notizen=None, ohne_kennung=False, kennung_nach_ms=0):
             for n, je_sprache in (notizen or {}).items():
                 for sprache, (satz, punkte) in je_sprache.items():
                     monkeypatch.setitem(texte.KATALOGE[sprache], f"app.notiz.{n}.satz", satz)
@@ -2821,6 +2825,12 @@ async def versionen(request, aiohttp_server, planer, tmp_path, monkeypatch, helf
                 assert len(zeilen) - len(bleibt) == 1 and any("=== 'version'" in z for z in bleibt), (
                     "sw.js: Die Antwort auf {typ: 'kennung'} steht nicht in einer eigenen Zeile (Spec #24: eine Zeile)")
                 (kopie / "sw.js").write_text("".join(bleibt), encoding="utf-8")
+            if kennung_nach_ms:
+                helfer = (kopie / "sw.js").read_text(encoding="utf-8")
+                sofort = "e.ports[0]?.postMessage(KENNUNG);"
+                assert helfer.count(sofort) == 1, "sw.js: Die Antwort auf {typ: 'kennung'} sieht anders aus als erwartet"
+                (kopie / "sw.js").write_text(helfer.replace(
+                    sofort, "setTimeout(() => e.ports[0]?.postMessage(KENNUNG), %d);" % kennung_nach_ms), encoding="utf-8")
             monkeypatch.setattr(dienst, "WEB", kopie)
             monkeypatch.setattr(dienst, "STAND_DER_APP", "probe-" + wort)
             monkeypatch.setattr(dienst, "VERSION", wort + " · 24.12.2026")
@@ -5069,3 +5079,109 @@ async def test_hinweis_ueberdeckt_plus_knopf_und_kopfzeile_nie(tipp_seite, groes
         await expect(seite.locator("#e-t")).to_be_visible()
         assert not seite.fehler
         await seite.context.close()
+
+
+# ---- Feinschliff an den Hinweisen unten (Issue #35) ------------------------------------------------------------
+
+# Zählt ab jetzt jede Änderung an `#tipp`: Kinder, Text und Attribute (auch ein gleich gebliebener Wert zählt).
+TIPP_ZAEHLER = """() => { window.__tippGesetzt = 0;
+  new MutationObserver(liste => { window.__tippGesetzt += liste.length; }).observe(document.querySelector('#tipp'),
+    { subtree: true, childList: true, characterData: true, attributes: true }); }"""
+ANMELDUNG_HAENGT = "navigator.serviceWorker.register = () => new Promise(() => {})"
+# Zählt ab jetzt die Fragen nach der Kennung an jeden Helfer.
+KENNUNG_ZAEHLER = """() => { window.__kennungFragen = 0; const echt = ServiceWorker.prototype.postMessage;
+  ServiceWorker.prototype.postMessage = function (nachricht, ...rest) {
+    if (nachricht?.typ === 'kennung') window.__kennungFragen++;
+    return echt.call(this, nachricht, ...rest); }; }"""
+
+
+async def test_sichtbarer_app_hinweis_wird_nicht_neu_gesetzt(tipp_seite):
+    # AC-01: GIVEN der Hinweis `#tipp` ist sichtbar / WHEN ein zweites `beforeinstallprompt` oder `appinstalled`
+    # eintrifft oder im Schnellfeld Leerzeichen getippt werden / THEN wird an `#tipp` nichts gesetzt (ein
+    # Vorleseprogramm sagte ihn sonst erneut an).
+    seite = await tipp_seite["oeffnen"]("android")
+    await angebot(seite)
+    await hinweis_da(seite, TH_ANDROID, (TH_SPAETER, TH_INSTALLIEREN))
+    await seite.evaluate(TIPP_ZAEHLER)
+    await angebot(seite)  # zweites Angebot des Browsers
+    await seite.locator("#pager .quick").first.press_sequentially("  ")
+    await seite.wait_for_timeout(300)
+    assert await seite.evaluate("window.__tippGesetzt") == 0
+    await hinweis_da(seite, TH_ANDROID, (TH_SPAETER, TH_INSTALLIEREN))
+    assert not seite.fehler
+    await seite.context.close()
+    seite = await tipp_seite["oeffnen"]("iphone")
+    await hinweis_da(seite)
+    await seite.evaluate(TIPP_ZAEHLER)
+    await seite.evaluate("dispatchEvent(new Event('appinstalled'))")
+    await seite.locator("#pager .quick").first.press_sequentially("  ")
+    await seite.wait_for_timeout(300)
+    assert await seite.evaluate("window.__tippGesetzt") == 0
+    await hinweis_da(seite)
+    # AC-02: Weicht der Wert ab (das Angebot des Browsers trifft ein), wird er gesetzt.
+    await angebot(seite)
+    await hinweis_da(seite, TH_ANDROID, (TH_SPAETER, TH_INSTALLIEREN))
+    assert await seite.evaluate("window.__tippGesetzt") > 0 and not seite.fehler
+
+
+async def test_notizen_wechseln_mit_der_sprache_ohne_neuladen(versionen, planer):
+    # AC-03: GIVEN eine Version mit drei neuen Notizen wartet, der Hinweis ist deutsch / WHEN Idas Sprache auf Englisch
+    # gestellt wird und die App nachzieht / THEN zeigen Hinweis und Einstellungen ohne Neuladen die englischen Notizen.
+    seite, ausliefern = versionen
+    fehler = []
+    seite.on("pageerror", lambda f: fehler.append(str(f)))
+    drei = probe_notizen(hoechste_notiz(), 3)
+    await version_wartet(seite, ausliefern, "Lamm-Lampe", drei)
+    await expect(seite.locator("#neuKurz li")).to_have_text(saetze(drei))
+    geladen = await seite.evaluate("performance.timeOrigin")
+    nr = planer.event_zu_schluessel(seite.url.rstrip("/").rsplit("/", 1)[1])
+    ida = next(p["id"] for p in planer.personen(nr) if p["name"] == "Ida")
+    planer.person_aendern(nr, ida, {"sprache": "en"})
+    await expect(seite.locator("html")).to_have_attribute("lang", "en", timeout=NACHZIEHEN_MS)
+    knopf = seite.locator("#neuMehrKnopf")
+    await expect(seite.locator("#neuTitel")).to_have_text("New version available: Lamm-Lampe")
+    await expect(seite.locator("#neuSatz")).to_have_text("3 updates at once:")
+    await expect(seite.locator("#neuKurz li")).to_have_text(saetze(drei, "en"))
+    await expect(seite.locator("#neu button")).to_have_text(["More info", "Later", "Update"])
+    await knopf.click()
+    await expect(knopf).to_have_text("Less")
+    await expect(seite.locator("#neuMehr li")).to_have_text([p for _, punkte in gruppen(drei, "en") for p in punkte])
+    # Der Block in den Einstellungen zeigt dieselben Notizen.
+    await versionsblock(seite)
+    await expect(seite.locator("#versionSatz")).to_have_text("3 updates at once:")
+    await expect(seite.locator("#versionBlock li")).to_have_text(saetze(drei, "en"))
+    assert await seite.evaluate("performance.timeOrigin") == geladen, "die Seite wurde neu geladen"
+    assert fehler == []
+
+
+async def test_spaete_kennung_zeigt_die_notizen_doch_noch(versionen):
+    # AC-04: GIVEN die wartende Version antwortet auf `kennung` erst nach der Zeitgrenze von 1 s / WHEN der Hinweis
+    # erscheint / THEN zeigt er kurz darauf die Notiz statt dauerhaft den Standardsatz.
+    seite, ausliefern = versionen
+    fehler = []
+    seite.on("pageerror", lambda f: fehler.append(str(f)))
+    h = hoechste_notiz()
+    eine = probe_notizen(h, 1)
+    await version_wartet(seite, ausliefern, "Lamm-Lampe", eine, kennung_nach_ms=1600)
+    await expect(seite.locator("#neuSatz")).to_have_text(saetze(eine)[0], timeout=10000)
+    await expect(seite.locator("#neuMehrKnopf")).to_have_text(N_MEHR)
+    # AC-05: Ein Helfer, der nie antwortet, bleibt beim Standardsatz und wird nur einmal gefragt.
+    await seite.evaluate(KENNUNG_ZAEHLER)
+    await version_wartet(seite, ausliefern, "Lamm-Leiter", probe_notizen(h, 2), ohne_kennung=True)
+    await expect(seite.locator("#neuSatz")).to_have_text(N_STANDARD)
+    await seite.locator("#pager .quick").first.press_sequentially("   ")  # zeichnet den Hinweis dreimal neu
+    await seite.wait_for_timeout(1500)
+    await expect(seite.locator("#neuSatz")).to_have_text(N_STANDARD)
+    assert await seite.evaluate("window.__kennungFragen") == 1
+    assert fehler == []
+
+
+async def test_hinweis_kommt_auch_wenn_die_anmeldung_des_helfers_haengt(tipp_seite):
+    # AC-06: GIVEN iPhone-Safari, Ida gewählt, und die Anmeldung des Helfers liefert nie ein Ergebnis / WHEN der Plan
+    # gezeichnet ist / THEN wartet der Hinweis erst (eine wartende Version ginge vor) und erscheint nach der Zeitgrenze.
+    seite = await tipp_seite["oeffnen"]("iphone", skripte=[ANMELDUNG_HAENGT])
+    await hinweis_weg(seite, 2000)
+    await expect(seite.locator("#tipp")).to_be_visible(timeout=12000)
+    await hinweis_da(seite)
+    assert (await beobachtet(seite))["erster"] == {"titel": TH_TITEL, "text": TH_IPHONE, "knoepfe": [TH_VERSTANDEN]}
+    assert not seite.fehler, seite.fehler
