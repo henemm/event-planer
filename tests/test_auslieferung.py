@@ -878,3 +878,50 @@ def test_wortlaut_der_notiz_zum_dauerhaften_speicher():
     staende = list(eintraege.items())
     assert staende[:2] == [(STAND_ERSTE_NOTIZ, 1), (STAND_ZWEITE_NOTIZ, 2)], staende
     assert len(staende) >= 3 and staende[2][1] == 3 and staende[2][0] not in (STAND_ERSTE_NOTIZ, STAND_ZWEITE_NOTIZ), staende
+
+
+# ---- Abgelegte App auf dem iPhone (Issue #27) ------------------------------------------------------------------------
+
+# Wortlaut aus der Mini-Spec docs/specs/fast/iphone-eigenheiten.md: Schlüssel -> (Deutsch, Englisch).
+FUENFTE_NOTIZ = {
+    "app.notiz.5.satz": ("Als App auf dem iPhone bleibt jetzt alles Untere an seinem Platz.",
+                         "As an app on the iPhone, everything at the bottom now stays in place."),
+    "app.notiz.5.punkt.1": ("Plus-Knopf, Hinweise und Meldungen stehen auch nach dem Schließen der Tastatur am unteren Rand.",
+                            "The plus button, hints and messages stay at the bottom edge after the keyboard closes."),
+    "app.notiz.5.punkt.2": ("Als App lässt sich die Seite nicht mehr über ihren Rand hinausziehen.",
+                            "As an app, the page no longer stretches past its edge when you pull it."),
+}
+# Die Stände der App, mit denen die Notizen 1 bis 4 ausgeliefert wurden (#24, #26, #28, #35), in dieser Reihenfolge.
+STAENDE_BIS_NOTIZ_4 = [(STAND_ERSTE_NOTIZ, 1), (STAND_ZWEITE_NOTIZ, 2), ("b291155920406853", 3), ("1cf9caf7c5af17c6", 4)]
+
+
+def test_wortlaut_der_notiz_zur_app_auf_dem_iphone():
+    # AC-09: GIVEN die Kataloge und tests/notizen_stand.json / WHEN sie geprüft werden / THEN hat Notiz 5 in beiden
+    # Sprachen den Wortlaut der Mini-Spec (ein Satz, zwei Punkte, einzeilig, ohne { und }), die Notiznummern laufen
+    # lückenlos ab 1, die Notizen 1 bis 3 sind unverändert, und die Stände der Notizen 1 bis 4 stehen vor dem Stand
+    # dieser Auslieferung mit dem Wert 5. (Dass er der Stand der App ist, prüft test_jede_app_version_hat_eine_notiz.)
+    de, en = texte.KATALOGE["de"], texte.KATALOGE["en"]
+    for schluessel, (deutsch, englisch) in FUENFTE_NOTIZ.items():
+        assert de.get(schluessel) == deutsch, schluessel
+        assert en.get(schluessel) == englisch, schluessel
+        assert not OHNE_UMLAUT.search(deutsch), deutsch
+        for wortlaut in (deutsch, englisch):
+            assert "{" not in wortlaut and "}" not in wortlaut and "\n" not in wortlaut, schluessel
+    for katalog in (de, en):
+        assert sorted(s for s in katalog if s.startswith("app.notiz.5.")) == sorted(FUENFTE_NOTIZ)
+        nummern = sorted({int(m.group(1)) for m in (re.match(r"app\.notiz\.(\d+)\.", s) for s in katalog) if m})
+        assert nummern[:5] == [1, 2, 3, 4, 5] and nummern == list(range(1, len(nummern) + 1)), nummern
+    for schluessel, wortlaut in {**ERSTE_NOTIZ, **ZWEITE_NOTIZ, **DRITTE_NOTIZ}.items():  # bleiben, wie ausgeliefert
+        assert (de.get(schluessel), en.get(schluessel)) == wortlaut, schluessel
+    for sprache in ("de", "en"):
+        assert "app.notiz.5.satz" in texte.fuer_app(sprache), sprache
+    # Die Notiz steht nur im Katalog, nicht im Code der App.
+    for datei in ("app.js", "index.html", "sw.js"):
+        inhalt = (WEB / datei).read_text(encoding="utf-8")
+        for wortlaut in FUENFTE_NOTIZ["app.notiz.5.satz"]:
+            assert wortlaut not in inhalt, (datei, wortlaut)
+    # Der neue Stand ist angehängt; die vier Stände davor bleiben stehen.
+    eintraege = json.loads((Path(__file__).parent / "notizen_stand.json").read_text(encoding="utf-8"))
+    staende = list(eintraege.items())
+    assert staende[:4] == STAENDE_BIS_NOTIZ_4, staende
+    assert len(staende) >= 5 and staende[4][1] == 5 and staende[4][0] not in dict(STAENDE_BIS_NOTIZ_4), staende
