@@ -5194,6 +5194,7 @@ async def test_hinweis_kommt_auch_wenn_die_anmeldung_des_helfers_haengt(tipp_sei
 
 # Auf dem iPhone sagt `navigator.standalone`, dass die App vom Home-Bildschirm läuft (kein anderer Browser kennt es).
 STANDALONE = "Object.defineProperty(Navigator.prototype, 'standalone', { get: () => true, configurable: true })"
+APPLE_GERAETE = ("iphone", "iphone-chrome", "ipad")  # auch das iPad kennt `navigator.standalone`
 HOEHE_FEHLT = "document.documentElement.style.getPropertyValue('--hoehe-fehlt')"
 # Der Wert nach zwei Bildwechseln: Bis dahin hat die Seite auf eine Größenänderung reagiert, falls sie es tut.
 HOEHE_FEHLT_DANACH = "() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(%s))))" % HOEHE_FEHLT
@@ -5225,7 +5226,7 @@ async def abgelegt(request, aiohttp_server, planer):
             merk = '{"ich": %d}' % daten["personen"]["Ida"]
             vorweg = [f"if(!localStorage.getItem('paula.{schluessel}'))localStorage.setItem('paula.{schluessel}', '{merk}')",
                       "localStorage.setItem('paula.installhinweis', '1')", ERLAUBNIS % "default", geraet_skript(plattform, punkte),
-                      *([ALS_APP] if als_app else []), *([STANDALONE] if als_app and geraet.startswith("iphone") else [])]
+                      *([ALS_APP] if als_app else []), *([STANDALONE] if als_app and geraet in APPLE_GERAETE else [])]
             for skript in vorweg:
                 await kontext.add_init_script(skript)
             seite = await kontext.new_page()
@@ -5235,7 +5236,7 @@ async def abgelegt(request, aiohttp_server, planer):
             await seite.goto(f"http://{server.host}:{server.port}/e/{schluessel}")
             await expect(seite.locator("#titel")).to_have_text("Weihnachtstage")
             assert await seite.evaluate("[navigator.userAgent, navigator.platform, navigator.standalone === true]") == [
-                agent, plattform, als_app and geraet.startswith("iphone")]
+                agent, plattform, als_app and geraet in APPLE_GERAETE]
             return seite
 
         yield oeffnen
@@ -5349,7 +5350,7 @@ async def test_als_app_auf_dem_iphone_merkt_die_groesste_hoehe_je_breite(abgeleg
     assert not seite.fehler, seite.fehler
 
 
-@pytest.mark.parametrize("geraet, als_app", [("iphone", False), ("android", True), ("computer", True)])
+@pytest.mark.parametrize("geraet, als_app", [("iphone", False), ("android", True), ("computer", True), ("ipad", True)])
 async def test_ohne_iphone_als_app_gibt_es_keinen_hoehenausgleich(abgelegt, geraet, als_app):
     # AC-04: GIVEN (a) ein iPhone im Browser-Tab, (b) ein Android-Gerät oder Computer als abgelegte App / WHEN das
     # Fenster kleiner wird / THEN ist `--hoehe-fehlt` nicht gesetzt, kein Anker im Dokument, und der Plus-Knopf folgt
