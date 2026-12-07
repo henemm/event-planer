@@ -5147,7 +5147,8 @@ async def test_notizen_wechseln_mit_der_sprache_ohne_neuladen(versionen, planer)
     await expect(knopf).to_have_text("Less")
     await expect(seite.locator("#neuMehr li")).to_have_text([p for _, punkte in gruppen(drei, "en") for p in punkte])
     # Der Block in den Einstellungen zeigt dieselben Notizen.
-    await versionsblock(seite)
+    await seite.click("#meBtn")  # nicht `versionsblock()`: das erwartet die deutsche Überschrift
+    await expect(seite.locator("#dlg h2")).to_have_text("Settings")
     await expect(seite.locator("#versionSatz")).to_have_text("3 updates at once:")
     await expect(seite.locator("#versionBlock li")).to_have_text(saetze(drei, "en"))
     assert await seite.evaluate("performance.timeOrigin") == geladen, "die Seite wurde neu geladen"

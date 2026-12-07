@@ -1,0 +1,14 @@
+# Teil 4, neue Fassung der drei Tests bei langsamem Dienst (Hilfe: bremse.py in diesem Ordner, als pytest-Plugin geladen)
+
+## Antworten auf /api/ um 0,7 s verzögert (PAULA_BREMSE=0.7)
+3 passed, 226 deselected in 24.46s
+
+## Nachziehen (?seit=) um 7 s verzögert (PAULA_BREMSE_SEIT=7), fünf Läufe nacheinander
+3 passed, 226 deselected in 39.07s
+3 passed, 226 deselected in 75.71s (0:01:15)
+3 passed, 226 deselected in 58.58s
+3 passed, 226 deselected in 38.90s
+3 passed, 226 deselected in 40.28s
+
+Ein sechster Lauf davor war bei test_offene_leseansicht_zieht_nach rot; zu der Zeit lief auf dem Rechner ein
+zweiter Testlauf parallel. Allein wiederholt: vier von vier grün, danach die fünf Läufe oben.
