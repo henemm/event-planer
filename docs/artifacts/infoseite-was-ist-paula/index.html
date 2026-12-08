@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Entwurf Infoseite Paula</title>
+<meta name="claude:search" content="Entwurf einer Infoseite „Was ist Paula?“ für einen gemeinsamen Planer privater Feste. Zeigt Grundprinzipien als Karten, Handy-Bilder aus einem erfundenen Beispiel-Event zum Wischen, Beispiel-Gespräche als Sprechblasen und erste Schritte, umschaltbar Deutsch und Englisch.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Figtree:wght@400;500;600&display=swap">
+<style>
+/* VOICE everyday, ruhig: Paulas eigene Gestaltung (docs/design.md), keine neue Bildsprache
+   IDEA die Seiten ohne Event von Paula (Blatt mit weißen Karten), ergänzt um Galerie und Sprechblasen
+   PICTURE echte Handy-Bilder aus dem Beispiel-Event in einer Wisch-Galerie
+   COLOUR Seitengrund #F2F4F0, Fläche weiß, Akzent #1F6F5B; dunkel nach design.md
+   TYPE Bricolage Grotesque für Überschriften, Figtree für Text (Paulas Schriften)
+   LAYOUT eine Spalte bis 680px, am Handy dieselbe Reihenfolge */
+:root{color-scheme:light dark;--bg:light-dark(#F2F4F0,#111614);--surface:light-dark(#FFFFFF,#1D2523);--col:light-dark(#E8EBE5,#171D1B);--ink:light-dark(#1A2521,#E9EEEB);--muted:light-dark(#4C5752,#98A49F);--line:light-dark(#D3D9D0,#2B3532);--accent:light-dark(#1F6F5B,#62C7AB);--on:light-dark(#FFFFFF,#0F1513);--shadow:0 1px 2px rgba(20,30,25,.06),0 6px 16px -8px rgba(20,30,25,.18);--fd:"Bricolage Grotesque","Figtree",system-ui,sans-serif;--ft:"Figtree",system-ui,sans-serif}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.5 var(--ft);overflow-x:clip}
+.probe{background:var(--col);border-bottom:1px solid var(--line);padding:10px 16px;font-size:14px;display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;justify-content:center}
+.probe label{display:flex;gap:8px;align-items:center;min-height:44px;cursor:pointer}
+.probe input{width:20px;height:20px;accent-color:var(--accent)}
+.blatt{max-width:680px;margin:0 auto;padding:18px 16px 48px;display:flex;flex-direction:column;gap:16px}
+.kopf{display:flex;align-items:center;gap:10px;font:700 19px/1.1 var(--fd);letter-spacing:-.01em}
+.kopf svg{width:32px;height:32px;flex:none}
+.kopf a{margin-left:auto;font:500 15px var(--ft)}
+a{color:var(--accent)}
+.karte{background:var(--surface);border-radius:22px;padding:22px 20px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:14px}
+h1{font:700 clamp(30px,7vw,40px)/1.05 var(--fd);letter-spacing:-.02em;margin:0;text-wrap:balance}
+h2{font:700 22px/1.2 var(--fd);margin:0;letter-spacing:-.01em}
+h3{font:600 16px/1.3 var(--ft);margin:0}
+p{margin:0}
+.lead{font-size:17px}
+.leise{color:var(--muted);font-size:15px}
+.knoepfe{display:flex;flex-wrap:wrap;gap:10px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 18px;border-radius:14px;font:600 16px var(--ft);text-decoration:none;border:0;cursor:pointer}
+.btn.haupt{background:var(--accent);color:var(--on)}
+.btn.still{background:var(--col);color:var(--ink)}
+.prinzipien{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:12px}
+.prinzip{background:var(--bg);border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:4px}
+.galerie{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:6px;margin:0 -4px}
+.galerie figure{flex:0 0 min(78%,260px);scroll-snap-align:start;margin:0 4px;display:flex;flex-direction:column;gap:8px}
+.galerie img{width:100%;aspect-ratio:390/700;object-fit:cover;object-position:top;border-radius:18px;border:1px solid var(--line);display:block}
+.galerie figcaption{font-size:15px;color:var(--muted)}
+.gal-fuss{display:flex;align-items:center;gap:8px}
+.gal-fuss .btn{width:44px;padding:0;font-size:20px}
+.gal-fuss span{margin-left:auto;color:var(--muted);font-size:14px}
+.gespraech{border-top:1px solid var(--line);padding-top:14px;display:flex;flex-direction:column;gap:8px}
+.gespraech:first-of-type{border-top:0;padding-top:0}
+.blase{max-width:86%;padding:10px 14px;border-radius:18px;display:flex;flex-direction:column;gap:2px}
+.blase small{font-size:13px;font-weight:600;color:var(--muted)}
+.blase.person{align-self:flex-end;background:color-mix(in srgb,var(--accent) 14%,var(--surface));border-bottom-right-radius:6px}
+.blase.claude{align-self:flex-start;background:var(--col);border-bottom-left-radius:6px}
+ol{margin:0;padding-left:1.4em;display:flex;flex-direction:column;gap:8px}
+.fuss{display:flex;flex-wrap:wrap;gap:8px 18px;justify-content:space-between;align-items:center;color:var(--muted);font-size:15px;padding:0 4px}
+.sprachen{display:flex;gap:4px;align-items:center}
+.sprachen button{background:none;border:0;min-height:44px;padding:0 8px;font:inherit;color:var(--accent);text-decoration:underline;cursor:pointer}
+.sprachen button[aria-current]{color:var(--ink);text-decoration:none;font-weight:600}
+[hidden]{display:none!important}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+@media(prefers-reduced-motion:no-preference){.galerie{scroll-behavior:smooth}}
+</style>
+</head>
+<body>
+<div class="probe"><strong>Entwurf</strong><span>Erfundene Beispieldaten.</span>
+  <label><input type="checkbox" id="dabei"> Ansicht für jemanden, der schon ein Event geöffnet hat</label></div>
+<main class="blatt">
+  <header class="kopf"><svg viewBox="0 0 56 56" aria-hidden="true"><rect x="4" y="4" width="48" height="48" rx="14" fill="var(--accent)"/><rect x="15" y="14" width="26" height="5" rx="2.5" fill="var(--on)" opacity=".55"/><path d="M17 33l7 7 15-15" fill="none" stroke="var(--on)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Paula plant</span><a href="#" data-t="link"></a></header>
+  <section class="karte">
+    <h1 data-t="titel"></h1>
+    <p class="lead" data-t="lead"></p>
+    <div class="knoepfe"><a class="btn haupt" href="#" id="zu" hidden data-t="zu"></a></div>
+    <p class="leise" data-t="kein_link"></p>
+  </section>
+  <section class="karte"><h2 data-t="prinzipien"></h2><div class="prinzipien" id="prinzipien"></div></section>
+  <section class="karte"><h2 data-t="bilder"></h2><p class="leise" data-t="bilder_ein"></p>
+    <div class="galerie" id="galerie" tabindex="0"></div>
+    <div class="gal-fuss"><button class="btn still" id="zurueck" aria-label="‹">‹</button><button class="btn still" id="vor" aria-label="›">›</button><span id="zaehler"></span></div></section>
+  <section class="karte"><h2 data-t="gespraeche"></h2><p class="leise" data-t="gespraeche_ein"></p><div id="gespraeche" style="display:flex;flex-direction:column;gap:14px"></div></section>
+  <section class="karte"><h2 data-t="schritte"></h2><ol id="schritte"></ol></section>
+  <footer class="fuss"><a href="#" data-t="link"></a><span class="sprachen"><span data-t="sprache"></span>: <button data-s="de">Deutsch</button><button data-s="en">English</button></span></footer>
+</main>
+<script>
+{
+const T = {
+de: {
+ titel: "Was ist Paula?",
+ lead: "Paula plant ist ein gemeinsamer Plan für Feste und Feiertage mit Familie und Freunden: Jeder Tag ist eine Spalte, alle sehen denselben Plan und haken ab, was erledigt ist. In der App oder im Gespräch mit Claude.",
+ zu: "Zu deinen Events",
+ kein_link: "Paula ist für Events gedacht, zu denen du einen Link bekommen hast. Du hast noch keinen? Frag die Person, die plant.",
+ link: "Link verloren?",
+ prinzipien: "So funktioniert Paula",
+ p: [
+  ["Ein Plan je Event", "Weihnachtstage, Geburtstag, Familienfest: Jedes Event hat seinen eigenen Plan mit Zeitraum und den Menschen, die dabei sind."],
+  ["Ein Link statt Konto", "Wer den Link hat, ist dabei. Kein Konto, kein Passwort. Paula ist für private Feiern gemacht, nicht für Geheimes."],
+  ["„Wer bist du?“", "Beim ersten Öffnen tippst du deinen Namen an. Das Gerät merkt ihn sich; so weiß Paula, was deins ist."],
+  ["Tage als Spalten", "Jeder Tag ist eine Spalte wie im Kalender, von früh bis abends geordnet. Am Handy steht ein Tag vorn, die anderen sind einen Wisch entfernt."],
+  ["Möglichst bald", "Was vor dem Fest erledigt sein muss, steht in einer eigenen Spalte, auf Wunsch mit „spätestens bis“."],
+  ["Abhaken, auch ohne Netz", "Ein Tipp auf den Kreis, fertig. Ohne Netz bleibt der Plan sichtbar; Haken werden nachgetragen, sobald wieder Netz da ist."],
+  ["Im eigenen Kalender", "Jede Person kann den Plan in ihrer Kalender-App abonnieren: alles oder nur, was sie selbst betrifft."],
+  ["Erinnerungen", "Auf dem Handy erinnert Paula an deine Einträge: 30 Minuten vor einer Uhrzeit, sonst am Morgen um 8."],
+  ["Mit Claude verbinden", "Wer Claude nutzt, verbindet Paula einmal und plant dann auch im Gespräch: lesen, eintragen, abhaken. Alles, was die App kann, geht auch dort."]],
+ bilder: "So sieht Paula aus",
+ bilder_ein: "Bilder aus dem erfundenen Event „Weihnachtstage“ mit Ida, Karl, Tom und Lea, aufgenommen am Handy.",
+ b: [["wer","Beim ersten Öffnen: Wer bist du?"],["tag","Ein Tag als Ablauf, von früh bis abends. Oben der Hinweis auf eine Frist."],["zeitraum","„Möglichst bald“: was vor dem Fest erledigt sein muss."],["eintrag","Ein Eintrag mit Notiz und Unterpunkten zum Abhaken."]],
+ zaehler: "Bild {i} von {n}",
+ gespraeche: "Beispiele aus dem Gespräch mit Claude",
+ gespraeche_ein: "So kann es klingen, wenn du Paula mit Claude verbunden hast. Die Gespräche sind erfunden, wie das Event dazu.",
+ g: [
+  ["Was steht heute an?", "Ida", [
+   "Was steht heute für mich an?",
+   "Heute ist Heiligabend. Für dich stehen zwei Dinge im Plan: vormittags „Kartoffelsalat vorbereiten“ (2 von 4 Unterpunkten erledigt) und „Geschenke einpacken“ mit Lea, spätestens heute. Dazu für alle: um 14:00 der Spaziergang am See, um 17:30 die Bescherung.",
+   "Die Gurken sind geschnitten.",
+   "Abgehakt: „Gurken schneiden“ bei „Kartoffelsalat vorbereiten“. Jetzt fehlt nur noch „Abschmecken“."]],
+  ["Etwas eintragen", "Tom", [
+   "Trag für Freitag ein: halb fünf Schlitten fahren am Kirchberg, alle kommen mit.",
+   "Ich trage ein: „Schlitten fahren“ am Freitag, 25.12., 16:30 bis 17:30, am Kirchberg, für alle. Passt das so?",
+   "Ja, aber für zwei Stunden.",
+   "Steht im Plan, 16:30 bis 18:30. Alle sehen es sofort in der App, und wer den Kalender abonniert hat, auch dort."]],
+  ["Was ist noch offen?", "Karl", [
+   "Was ist vor dem Fest noch offen, und wer kümmert sich?",
+   "In „Möglichst bald“ sind drei Dinge offen: „Geschenke einpacken“ (Ida und Lea, spätestens heute, 3 von 5 erledigt), „Leihstühle zurückbringen“ (Tom, spätestens 27.12.) und „Tischkarten basteln“ (Lea, ohne Frist). Baum, Getränke und Gästezimmer sind erledigt."]]],
+ schritte: "So fängst du an",
+ s: ["Öffne den Link, den du zu deinem Event bekommen hast.",
+     "Tippe deinen Namen an. Fehlt er, trag dich neu ein.",
+     "Leg Paula auf den Startbildschirm; dann öffnet sie sich wie eine App.",
+     "Wenn du magst: Kalender abonnieren, Erinnerungen einschalten oder Claude verbinden. Alles liegt hinter deinem Namenskreis oben rechts."],
+ sprache: "Sprache"
+},
+en: {
+ titel: "What is Paula?",
+ lead: "Paula plant is a shared plan for celebrations and holidays with family and friends: every day is a column, everyone sees the same plan and ticks off what is done. In the app or in a conversation with Claude.",
+ zu: "To your events",
+ kein_link: "Paula is meant for events you have been sent a link to. Don't have one yet? Ask the person who is planning.",
+ link: "Lost your link?",
+ prinzipien: "How Paula works",
+ p: [
+  ["One plan per event", "Christmas, a birthday, a family get-together: every event has its own plan with its dates and the people who are part of it."],
+  ["A link instead of an account", "Whoever has the link is in. No account, no password. Paula is made for private celebrations, not for secrets."],
+  ["“Who are you?”", "The first time you open it, you tap your name. The device remembers it, so Paula knows what is yours."],
+  ["Days as columns", "Every day is a column, like in a calendar, ordered from early to evening. On a phone one day is in front, the others are a swipe away."],
+  ["As soon as possible", "Whatever has to be done before the celebration gets its own column, with a “due by” date if you like."],
+  ["Tick off, even offline", "One tap on the circle and it's done. Without a connection the plan stays visible; ticks are sent as soon as you are back online."],
+  ["In your own calendar", "Everyone can subscribe to the plan in their calendar app: everything, or just what concerns them."],
+  ["Reminders", "On your phone Paula reminds you of your entries: 30 minutes before a set time, otherwise at 8 in the morning."],
+  ["Connect Claude", "If you use Claude, connect Paula once and plan in conversation too: read, add, tick off. Everything the app can do works there as well."]],
+ bilder: "What Paula looks like",
+ bilder_ein: "Pictures from the made-up event “Christmas days” with Ida, Karl, Tom and Lea, taken on a phone.",
+ b: [["wer","Opening it for the first time: who are you?"],["tag","A day from early to evening. At the top, a reminder of something due today."],["zeitraum","“As soon as possible”: what has to be done before the celebration."],["eintrag","An entry with a note and sub-items to tick off."]],
+ zaehler: "Picture {i} of {n}",
+ gespraeche: "Examples from a conversation with Claude",
+ gespraeche_ein: "This is how it can sound once you have connected Paula to Claude. The conversations are made up, just like the event.",
+ g: [
+  ["What's on today?", "Ida", [
+   "What's on for me today?",
+   "It's Christmas Eve. You have two things in the plan: “Prepare potato salad” in the morning (2 of 4 sub-items done) and “Wrap presents” with Lea, due today. For everyone: the walk by the lake at 14:00 and presents at 17:30.",
+   "The cucumbers are chopped.",
+   "Ticked off: “Chop cucumbers” in “Prepare potato salad”. Only “Season to taste” is left."]],
+  ["Adding something", "Tom", [
+   "Add for Friday: sledging at the church hill at half past four, everyone's coming.",
+   "I'll add “Sledging” on Friday, 25 Dec, 16:30 to 17:30, at the church hill, for everyone. Is that right?",
+   "Yes, but make it two hours.",
+   "It's in the plan, 16:30 to 18:30. Everyone sees it in the app right away, and in their calendar if they have subscribed."]],
+  ["What's still open?", "Karl", [
+   "What still needs doing before the celebration, and who is on it?",
+   "Three things are open in “As soon as possible”: “Wrap presents” (Ida and Lea, due today, 3 of 5 done), “Return the hired chairs” (Tom, due 27 Dec) and “Make place cards” (Lea, no date). The tree, the drinks and the guest room are done."]]],
+ schritte: "How to start",
+ s: ["Open the link you were sent for your event.",
+     "Tap your name. If it's missing, add yourself.",
+     "Put Paula on your home screen; it then opens like an app.",
+     "If you like: subscribe to the calendar, turn on reminders or connect Claude. You'll find it all behind your name circle at the top right."],
+ sprache: "Language"
+}};
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let sp = "de";
+function zaehlen() {
+  const g = $("#galerie"), n = g.children.length;
+  const i = Math.min(n, Math.round(g.scrollLeft / (g.children[0].offsetWidth + 12)) + 1);
+  $("#zaehler").textContent = T[sp].zaehler.replace("{i}", i).replace("{n}", n);
+}
+function zeigen() {
+  const t = T[sp];
+  document.documentElement.lang = sp;
+  document.querySelectorAll("[data-t]").forEach(e => e.textContent = t[e.dataset.t]);
+  $("#prinzipien").innerHTML = t.p.map(([h, x]) => `<div class="prinzip"><h3>${esc(h)}</h3><p>${esc(x)}</p></div>`).join("");
+  $("#galerie").innerHTML = t.b.map(([f, x]) => `<figure><img src="${f}.png" alt="${esc(x)}" loading="lazy"><figcaption>${esc(x)}</figcaption></figure>`).join("");
+  $("#gespraeche").innerHTML = t.g.map(([h, wer, zeilen]) => `<div class="gespraech"><h3>${esc(h)}</h3>${zeilen.map((z, i) =>
+    `<div class="blase ${i % 2 ? "claude" : "person"}"><small>${esc(i % 2 ? "Claude" : wer)}</small><span>${esc(z)}</span></div>`).join("")}</div>`).join("");
+  $("#schritte").innerHTML = t.s.map(x => `<li>${esc(x)}</li>`).join("");
+  document.querySelectorAll("[data-s]").forEach(b => b.toggleAttribute("aria-current", b.dataset.s === sp));
+  zaehlen();
+}
+document.querySelectorAll("[data-s]").forEach(b => b.addEventListener("click", () => { sp = b.dataset.s; zeigen(); }));
+$("#dabei").addEventListener("change", e => { $("#zu").hidden = !e.target.checked; });
+document.querySelectorAll('a[href="#"]').forEach(a => a.addEventListener("click", e => e.preventDefault()));
+const blaettern = r => { const g = $("#galerie"); g.scrollBy({ left: r * (g.children[0].offsetWidth + 12) }); };
+$("#zurueck").addEventListener("click", () => blaettern(-1));
+$("#vor").addEventListener("click", () => blaettern(1));
+$("#galerie").addEventListener("keydown", e => { if (e.key === "ArrowRight") blaettern(1); if (e.key === "ArrowLeft") blaettern(-1); });
+$("#galerie").addEventListener("scroll", zaehlen, { passive: true });
+zeigen();
+}
+</script>
+</body>
+</html>
