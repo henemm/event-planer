@@ -78,6 +78,12 @@ Confirmation:
   Status: CONFIRMED
 
 Confirmation:
+  AC: Side effects (Notiz 9, Englisch)
+  Code reference: paula/texte_en.py:185
+  Evidence: Zeilen 185-186 tragen app.notiz.9.satz („The start page now shows what’s new right away.“) und app.notiz.9.punkt.1 („Until now, it could keep showing the old version on the iPhone for a while.“); Wortlaut stimmt mit dem Issue-#47-Kommentar des PO (8.12.2026) überein, Schlüssel passen zu texte_de.py:186-187.
+  Status: CONFIRMED
+
+Confirmation:
   AC: AC-10
   Code reference: tests/test_auslieferung.py:1198
   Evidence: Gesamte Suite 542 passed laut docs/artifacts/sw-vorrat-nur-app/green-targeted.txt (nicht neu gelaufen, nur gezielt wiederholt).
@@ -158,6 +164,37 @@ Checklist: 15/15 points proven.
 - fp:5d6db8119e5490d6e2f325f9d525b0e72c3e9666e1d9e647175bf71dc264e15b  docs/umsetzung.md
 - fp:a645d936f0389c02ad64167a92153bddef8ce15ebc4693c65325e4c2c46411fc  paula/dienst.py
 - fp:5c7ab3a16470d46d9f49cf7ff68f8a59fa07d8d3a8a18de5013d87da602aeb32  paula/texte_de.py
+- fp:c14e6c1ea9debd79248639627d05e55201e6cf3192bba251a62ca44462e462b3  paula/web/info.js
+- fp:99149ab1c5e91e1a42ed359cd937e160ebb0b0707798fa405dcfcc60420014da  paula/web/seite.js
+- fp:fafce17a6471efd3a88aad4185d57f3e5b336d5bd7257b8b742f25225ccd183a  tests/test_auslieferung.py
+- fp:dc7e250709aae9318a6a7dd36a19f15ae5d0c69db4e3180b7e60df050c6c3d37  tests/test_oberflaeche.py
+
+## Geprüfte Dateien
+
+- sha256:8fad95a0bfc50439185aa7eb2f65274b100dd6689ff9636d80dfa55ffdcae6bf  docs/umsetzung.md
+- sha256:d1b0dde66224188892ae2ff37047c4a60986bef0797279eb7f67eec9094f1ab9  paula/dienst.py
+- sha256:4c79d43d3d9217df1c0bfe318917977c1b84b579eed5b63abcaf3147f1c56447  paula/texte_de.py
+- sha256:920d4c8209cd54b5a52676544c65ebb2df9e50c6798224a179caa2af3b056871  paula/texte_en.py
+- sha256:cb3b214b8ff68783c045ace0e60d395404fa752a2176f9984031ac3f51153e04  paula/web/info.js
+- sha256:188e11f3579637685f3f64efc7fa8e47fcd8c4aa3f08c410828ed197218151b5  paula/web/seite.js
+- sha256:ab68460f8357f18eba5de34a49e3ffebc1dccca000aea3e07ba3eb45df8f556d  tests/test_auslieferung.py
+- sha256:ce4a7d8dc4e2873c95d326ff6f03b6d898de6cc9b00a8155c2f4156baf0ed620  tests/test_oberflaeche.py
+
+## Prüfbasis
+
+- base: f75af03c9e78ad2b623cc00150c9d211d748c4a5
+- blob:24a624581a0856239fca9d7534b0b70b69f25ada  docs/umsetzung.md
+- blob:77d0dd2049f2158a86d204378a5a54951429fd5a  paula/dienst.py
+- blob:6037f8798ca3a7b2135848b1580febb371680d81  paula/texte_de.py
+- blob:6045d657e31d57f75e8d6e08c0e8a2bb08652df9  paula/texte_en.py
+- blob:f05d8fcada0d68d94d39d3d8f9979e2098f2bb60  paula/web/info.js
+- blob:2c24779ea69ce13e849e8304fec56f1d88587169  paula/web/seite.js
+- blob:a6b4ff4c3addba88bd5785327b5ee90da552b3fe  tests/test_auslieferung.py
+- blob:b1e71e91ad9e2b8bf29bfc1b09c8f4cd19d9120f  tests/test_oberflaeche.py
+- fp:5d6db8119e5490d6e2f325f9d525b0e72c3e9666e1d9e647175bf71dc264e15b  docs/umsetzung.md
+- fp:a645d936f0389c02ad64167a92153bddef8ce15ebc4693c65325e4c2c46411fc  paula/dienst.py
+- fp:5c7ab3a16470d46d9f49cf7ff68f8a59fa07d8d3a8a18de5013d87da602aeb32  paula/texte_de.py
+- fp:befdbb21465fe510d0117302e3b8ff087e8ac86ae0176bd673dcf0ed9119c73b  paula/texte_en.py
 - fp:c14e6c1ea9debd79248639627d05e55201e6cf3192bba251a62ca44462e462b3  paula/web/info.js
 - fp:99149ab1c5e91e1a42ed359cd937e160ebb0b0707798fa405dcfcc60420014da  paula/web/seite.js
 - fp:fafce17a6471efd3a88aad4185d57f3e5b336d5bd7257b8b742f25225ccd183a  tests/test_auslieferung.py
