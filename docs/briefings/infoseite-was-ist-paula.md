@@ -1,3 +1,9 @@
+---
+spec_file: docs/specs/feature/infoseite-was-ist-paula.md
+spec_sha256: f3346bac85e86a116d21ac93613d0703ec8493f6701c92fabb40353be50d53b7
+spec_frozen_sha256: 98e25434ffbb8c217dba7bbf3b68191b2b6b01db232c73b6fd5d015f64eee921
+---
+
 # PO-Briefing: infoseite-was-ist-paula
 
 - **Spec:** docs/specs/feature/infoseite-was-ist-paula.md
