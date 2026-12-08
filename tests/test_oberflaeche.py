@@ -2918,6 +2918,76 @@ async def test_unvollstaendiges_update_wird_verworfen(versionen):
     await expect(seite.locator("#neu")).to_contain_text("Lamm-Leiter", timeout=15000)
 
 
+# ---- Seiten ohne Event am Vorrat vorbei (Issue #47) ---------------------------------------------------------------
+# Die Seiten ohne Event (/, /neu, /link, /admin) liegen im Geltungsbereich des Helfers. Sie laden ihre Dateien und
+# Texte unter /web/…, das der Helfer nicht abfängt, und zeigen so immer den Stand des Servers; die App unter /e/…
+# behält ihren Vorrat bis „Aktualisieren“.
+
+SEITEN_OHNE_EVENT = ("/", "/neu", "/link", "/admin")
+SEITE_GELADEN = """async () => { const links = [...document.querySelectorAll('link[rel=stylesheet]')];
+  if (!links.length) return 'keine Gestaltung';
+  const texte = await Promise.all(links.map(l => fetch(l.href).then(r => r.text())));
+  return texte.every(t => t.includes('/* Probe #21 */')); }"""
+GENUTZTE_PFADE = "performance.getEntriesByType('resource').map(r => new URL(r.name).pathname)"
+VORRAT_PFADE = """async () => { const pfade = [];
+  for (const name of (await caches.keys()).filter(n => n.startsWith('paula-')))
+    for (const r of await (await caches.open(name)).keys()) pfade.push(new URL(r.url).pathname);
+  return pfade; }"""
+
+
+async def seite_ohne_event(app, pfad):
+    """Zweite Seite im Kontext der App, also unter Kontrolle des Helfers, auf einer Seite ohne Event."""
+    seite = await app.context.new_page()
+    await seite.goto(app.url.split("/e/")[0] + pfad)
+    await expect(seite.locator("h1").first).not_to_have_text("")
+    assert await seite.evaluate("!!navigator.serviceWorker.controller"), f"{pfad}: nicht unter Kontrolle des Helfers"
+    return seite
+
+
+@pytest.mark.parametrize("pfad", SEITEN_OHNE_EVENT)
+async def test_seite_ohne_event_bekommt_neue_gestaltung_ohne_aktualisieren(versionen, pfad):
+    # AC-1: GIVEN die App ist offen, der Helfer läuft, eine zweite Seite zeigt eine Seite ohne Event / WHEN eine neue
+    # Version ausgeliefert und die zweite Seite neu geladen wird, ohne „Aktualisieren“ / THEN kommt die neue
+    # Gestaltung an; die App selbst behält ihren Stand (AC-3).
+    app, ausliefern = versionen
+    seite = await seite_ohne_event(app, pfad)
+    assert await seite.evaluate(SEITE_GELADEN) is False
+    ausliefern("Lamm-Lampe")
+    await seite.reload()
+    await expect(seite.locator("h1").first).not_to_have_text("")
+    assert await seite.evaluate(SEITE_GELADEN) is True, f"{pfad}: Gestaltung kommt aus dem Vorrat der App"
+    assert not await app.evaluate(GELADEN)  # die App bleibt bei ihrem Stand, bis „Aktualisieren“ getippt ist
+    await seite.close()
+
+
+async def test_infoseite_zeigt_neue_texte_ohne_aktualisieren(versionen, monkeypatch):
+    # AC-2: GIVEN die Infoseite unter Kontrolle des Helfers / WHEN ein Text im Katalog geändert und die Seite neu
+    # geladen wird / THEN steht der neue Text frisch vom Server darauf.
+    from paula import texte
+    app, _ = versionen
+    seite = await seite_ohne_event(app, "/")
+    alt = await seite.locator("h1").inner_text()
+    monkeypatch.setitem(texte.KATALOGE["de"], "app.info.titel", "Was ist Paula? (Probe #47)")
+    await seite.reload()
+    await expect(seite.locator("h1")).to_have_text("Was ist Paula? (Probe #47)")
+    assert alt != "Was ist Paula? (Probe #47)"
+    await seite.close()
+
+
+async def test_seiten_ohne_event_landen_nicht_im_vorrat(versionen):
+    # AC-9: GIVEN die App war geöffnet (Vorrat angelegt) / WHEN danach /, /neu, /link und /admin besucht werden /
+    # THEN laden sie ihre Dateien unter /web/, und im Vorrat liegt nichts unter /web/.
+    app, _ = versionen
+    for pfad in SEITEN_OHNE_EVENT:
+        seite = await seite_ohne_event(app, pfad)
+        genutzt = await seite.evaluate(GENUTZTE_PFADE)
+        assert "/web/app.css" in genutzt, (pfad, genutzt)
+        assert not [p for p in genutzt if p.startswith(("/app/", "/api/texte/"))], (pfad, genutzt)
+        await seite.close()
+    vorrat = await app.evaluate(VORRAT_PFADE)
+    assert vorrat and not [p for p in vorrat if p.startswith("/web/")], vorrat
+
+
 # ---- „Auf Neueres prüfen“ und „Aktualisieren“ in den Einstellungen (Issue #25) ----------------------------------------
 # Die vier Fälle der Prüfung sind eine Kopie aus Frieda (engine/tests/pwa_browser.mjs ab Zeile 106), dazu „wartet nach
 # Später“ (Kotoba). `sw.js` wird im Dienst der Bühne verzögert (Fixture `helfer_dienst`).
@@ -5656,7 +5726,7 @@ async def test_infoseite_gespraeche_als_sprechblasen(infoseite):
 
 async def test_infoseite_zeigt_vier_bilder_je_sprache(infoseite):
     # AC-09: GIVEN die Galerie / WHEN geladen / THEN vier Bilder in der Reihenfolge wer, tag, zeitraum, eintrag aus
-    # /app/info/<name>-<sprache>.webp, alt gleich Bildunterschrift, alle geladen.
+    # /web/info/<name>-<sprache>.webp (Issue #47: am Vorrat vorbei), alt gleich Bildunterschrift, alle geladen.
     for sprache, locale in (("de", "de-DE"), ("en", "en-GB")):
         seite = await infoseite["oeffnen"](sprache=locale)
         figuren = seite.locator("figure")
@@ -5664,7 +5734,7 @@ async def test_infoseite_zeigt_vier_bilder_je_sprache(infoseite):
         for i, name in enumerate(("wer", "tag", "zeitraum", "eintrag")):
             bild = figuren.nth(i).locator("img")
             quelle = await bild.get_attribute("src")
-            assert quelle.endswith(f"/app/info/{name}-{sprache}.webp"), quelle
+            assert quelle.endswith(f"/web/info/{name}-{sprache}.webp"), quelle
             alt = await bild.get_attribute("alt")
             assert alt and alt.strip() == (await figuren.nth(i).locator("figcaption").inner_text()).strip(), (name, alt)
             await bild.scroll_into_view_if_needed()
