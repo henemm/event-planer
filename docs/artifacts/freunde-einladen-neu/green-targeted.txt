@@ -1,0 +1,24 @@
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-9.2.0, pluggy-1.7.0
+rootdir: /home/hem/event-planer/.claude/worktrees/zany-seeking-wadler
+configfile: pytest.ini
+plugins: asyncio-1.5.0, aiohttp-1.1.1
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 145 items / 107 deselected / 38 selected
+
+tests/test_speicher.py .................                                 [ 44%]
+tests/test_dienst.py .......                                             [ 63%]
+tests/test_auslieferung.py ..............                                [100%]
+
+====================== 38 passed, 107 deselected in 0.37s ======================
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-9.2.0, pluggy-1.7.0
+rootdir: /home/hem/event-planer/.claude/worktrees/zany-seeking-wadler
+configfile: pytest.ini
+plugins: asyncio-1.5.0, aiohttp-1.1.1
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 259 items / 228 deselected / 31 selected
+
+tests/test_oberflaeche.py ...............................                [100%]
+
+================ 31 passed, 228 deselected in 86.32s (0:01:26) =================

@@ -23,6 +23,7 @@ Gedächtnis zwischen den Sitzungen. Je Arbeitspaket eine frische Sitzung; sie li
 | 14 | Haken ohne Netz robuster: Die abgelegte App bittet den Browser, ihre Daten nicht zu verdrängen; kein Umzug nach IndexedDB (Issue #28) | gebaut (6.12.2026); Mini-Spec `docs/specs/fast/haken-ohne-netz.md` |
 | 15 | Feinschliff an den Hinweisen unten: Notizen wechseln mit der Sprache, späte Kennung wird angenommen, hängende Anmeldung hält den App-Hinweis nicht auf, `#tipp` wird nur bei abweichendem Wert gesetzt (Issue #35) | gebaut (7.12.2026); Mini-Spec `docs/specs/fast/fix-35-feinschliff-hinweise.md` |
 | 16 | Abgelegte App auf dem iPhone: Höhenausgleich, kein Überrollen, Prüfung von Symbol und Haken (Issue #27) | gebaut (7.12.2026); Mini-Spec `docs/specs/fast/iphone-eigenheiten.md` |
+| 17 | Eigenes Event ohne Admin: offene Seite `/neu` mit Bremsen (Issue #39) | gebaut (8.12.2026); Spec `docs/specs/feature/freunde-einladen-neu.md`; nginx-Ort `/api/neu` auf dem Server einspielen |
 
 Nach Paket 2 hat der Product Owner die laufende Web-App mit erfundenen Beispieldaten als Bildschirmfotos gesehen (Handy, Tablet, Desktop, hell und dunkel). In Paket 3 hat er die Verwaltungs-Dialoge vorab als Entwurf gesehen und freigegeben („So bauen“), danach die fertigen Dialoge als Bildschirmfotos. In Paket 4 hat er die Liste der Werkzeuge mit ihren deutschen Beschreibungen und Beispiel-Gespräche als Entwurf gesehen. In Paket 4b hat er die neuen Seiten der Einstellungen und drei Beispiel-Gespräche mit mehreren Events als Entwurf gesehen und freigegeben („So bauen“), dazu entschieden: E-Mail-Adresse beim Anlegen freiwillig. In Paket 5 hat er als Entwurf gesehen, wie Einträge in einer Kalender-App aussehen (Titel, Notiz, neuer Hinweistext), und freigegeben („So bauen“), dazu entschieden: zusätzlich ein Abo für alle eigenen Events. In Paket 6 hat er Wortlaut und Aussehen der Mitteilungen, die Zeile „Ohne Netz“, die Seite „Erinnerungen“ und „App installieren“ als Entwurf gesehen und freigegeben („So bauen“), dazu entschieden: Paula erinnert selbst mit festen Zeiten, ohne Einstellung (siehe „Erinnerungen“). In Paket 7 hat er Admin-Seite, „Link verloren?“ und den Wortlaut der Mail als Entwurf gesehen und freigegeben, dazu entschieden: „Admin“ statt „Betreiber“ in allem Sichtbaren; Paula läuft neben Frieda unter eigener Unteradresse, eingerichtet von einer Claude-Sitzung auf dem Server; Mails über Brevo.
 
@@ -176,6 +177,16 @@ Mini-Spec `docs/specs/fast/iphone-eigenheiten.md`. Bewährtes aus den anderen Ap
 - **Was die Tests nicht können:** Den Höhenfehler selbst gibt es nur auf dem echten iPhone; die Tests stellen ihn nach, indem das Fenster bei gleicher Breite weniger Höhe meldet. Ob Unteres dort unten bleibt, bestätigt der Product Owner am Gerät (Kommentar im Issue).
 - **Notiz 5** (`app.notiz.5.satz`, `.punkt.1`, `.punkt.2`) in beiden Katalogen, Wortlaut aus der Mini-Spec; der Stand steht in `tests/notizen_stand.json`.
 
+## Eigenes Event ohne Admin (Issue #39)
+
+Spec `docs/specs/feature/freunde-einladen-neu.md`. Entscheidung des Product Owners vom 8.12.2026: Variante B, offene Seite statt Einladungslink.
+
+- **Seite `/neu`** (`neu.html`, `neu.js`, nach dem Muster der Seiten ohne Event): Gerüst ohne Texte, Sprache des Browsers, strenge Köpfe wie `/link`. Felder Titel, „Erster Tag“, „Letzter Tag“ (leer: der erste Tag), „Dein Name“, freiwillig E-Mail-Adresse; Fehler im `role="alert"`-Absatz, die Eingaben bleiben stehen. Nach dem Anlegen merkt das Gerät `paula.<schluessel>` mit `ich` und `paula.neu` wie `eventNeu()` und öffnet `/e/<schluessel>`; dort zeigt die App einmal das vorhandene Blatt „‹Titel› ist angelegt“.
+- **Schnittstelle `POST /api/neu`:** `{titel, erster_tag, letzter_tag, name, email?, sprache?}` (Sprache aus dem Körper, sonst vom Browser); Antwort 201 `{"event": …}` mit `ich` wie beim eigenen Event. Im Speicher `Planer.event_anlegen_offen`: Name und Adresse werden vor dem Anlegen geprüft, Unsinn liefert die vorhandenen 400-Codes und schreibt nichts; die Person bekommt eine eigene Verbindung zu Claude und ist Anleger. Mailversand wird nicht gebraucht.
+- **Bremsen** (nur im Speicher, ein Neustart setzt sie zurück): 3 neue Events je Stunde je Herkunft (`neu_herkunft`, `X-Real-IP` nur vom Server davor) und 30 je 24 Stunden gesamt (`neu_gesamt`); voll: 429 `zu_viele_events`. Die Bremsen prüfen vorher (`Bremse.frei`) und zählen erst nach dem Gelingen (`Bremse.zaehlen`); eine mit 400 abgelehnte Eingabe zählt nicht. Dazu nginx: `location = /api/neu` mit der vorhandenen Zone `paula_link`.
+- **Texte:** `app.neu_event.*` (das Präfix `app.neu.*` gehört dem Versions-Hinweis) und `fehler.zu_viele_events` in beiden Katalogen; **Notiz 6** (`app.notiz.6.satz`, `.punkt.1`, `.punkt.2`), Stand in `tests/notizen_stand.json`.
+- **Nicht hier:** `GET /` leitet weiter wie bisher nach `/link`, und nichts verweist auf `/neu`; beides gehört zu Issue #40.
+
 ## Kalender-Arten je Person (Issue #22)
 
 Spec `docs/specs/feature/kalender-arten-je-person.md`; Entwurf A, vom Product Owner am 6.12.2026 freigegeben (Bilder und Seite unter `docs/artifacts/kalender-arten-je-person/`).
@@ -257,6 +268,7 @@ Alles JSON. Fehler: `{"fehler": "<code>", "meldung": "<Text in der Sprache der P
 | `GET /api/gesundheit` | lebt der Dienst |
 | `GET /` | leitet nach `/link` |
 | `GET /link`, `POST /api/link` | „Link verloren?“: Seite; `{"email", "sprache"}` schickt die Links an diese Adresse, Antwort immer `{"ok": true}` (400 `email`, 429 `zu_viele`, 503 `mail_fehlt`) |
+| `GET /neu`, `POST /api/neu` | „Dein eigenes Event“ ohne Admin: Seite; `{"titel", "erster_tag", "letzter_tag", "name", "email"?, "sprache"?}` legt ein Event an, die Person ist Anleger; Antwort 201 `{"event": …}` mit `ich` (400 bei Unsinn, 429 `zu_viele_events`: 3 je Stunde je Herkunft, 30 je 24 Stunden) |
 | `GET /admin` | Admin-Seite (Zugang mit dem Betreiber-Schlüssel) |
 | `GET /e/<s>`, `GET /app/<datei>` | Web-App eines Events und ihre Dateien |
 | `GET /sw.js` | Service Worker der App (ohne Netz, Mitteilungen) |
