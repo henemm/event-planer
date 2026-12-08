@@ -32,7 +32,7 @@ _STATUS = {"unbekannt": 404, "kein_zugang": 403, "nur_anleger": 403, "zu_viele":
 WEB = Path(__file__).parent / "web"  # die Web-App: statische Dateien, vom Dienst selbst ausgeliefert
 # Die Arten der Dateien stehen hier fest (nicht jedes System kennt alle Endungen); anderes liefert der Dienst nicht aus.
 _DATEI_ARTEN = {".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".txt": "text/plain",
-                ".png": "image/png", ".html": "text/html"}
+                ".png": "image/png", ".html": "text/html", ".webp": "image/webp"}
 # Symbole der installierten App (erzeugt aus symbol.svg, siehe docs/umsetzung.md).
 _SYMBOLE = (("symbol-192.png", "192x192", "any"), ("symbol-512.png", "512x512", "any"), ("symbol-maske-512.png", "512x512", "maskable"))
 ERINNERN_ALLE_S = 60  # so oft schaut der Dienst nach fälligen Erinnerungen
@@ -228,8 +228,8 @@ async def link_seite(anfrage: web.Request) -> web.StreamResponse:
 
 
 async def wurzel_seite(anfrage: web.Request) -> web.StreamResponse:
-    """Wer nur die Adresse der Instanz kennt, sucht vermutlich seinen Link."""
-    raise web.HTTPFound("/link")
+    """Infoseite „Was ist Paula?“ für alle, die nur die Adresse der Instanz kennen; „Link verloren?“ ist dort verlinkt."""
+    return web.FileResponse(WEB / "info.html", headers=_SEITE_KOEPFE)
 
 
 def _herkunft(anfrage: web.Request) -> str:

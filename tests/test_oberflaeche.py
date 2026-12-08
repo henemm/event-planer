@@ -1227,7 +1227,7 @@ async def ohne_event(aiohttp_server, planer, browser, tmp_path):
 
 
 async def test_link_erneut_schicken(ohne_event):
-    seite = await ohne_event["oeffnen"]("/")
+    seite = await ohne_event["oeffnen"]("/link")  # die Startadresse zeigt seit Issue #40 die Infoseite
     await expect(seite.get_by_role("heading", name="Link verloren?")).to_be_visible()
     await seite.get_by_label("E-Mail-Adresse").fill("keine-adresse")
     await seite.get_by_role("button", name="Links schicken").click()
@@ -5534,3 +5534,285 @@ async def test_neu_bremse_zeigt_ihre_meldung(ohne_event):
     await expect(seite.get_by_role("button", name="Event anlegen")).to_be_enabled()
     assert len(planer.events()) == vorher and seite.url.endswith("/neu")
     assert not seite.fehler
+# ---- Infoseite (Issue #40) -------------------------------------------------------------------------------------------
+# Die Startseite „Was ist Paula?“; Nummern (AC-…) aus docs/specs/feature/infoseite-was-ist-paula.md. Erfundene Daten.
+
+INFO_H2 = {"de": ["So funktioniert Paula", "So sieht Paula aus", "Beispiele aus dem Gespräch mit Claude", "So fängst du an"],
+           "en": ["How Paula works", "What Paula looks like", "Examples from a conversation with Claude", "How to start"]}
+INFO_GESPRAECHE = [("Was steht heute an?", "Ida", 4), ("Etwas eintragen", "Tom", 4), ("Was ist noch offen?", "Karl", 2)]
+# Gemerkte Events eines Geräts, das schon zwei (erfundene) Events geöffnet hat.
+GEMERKT = json.dumps([{"s": "weihnacht", "titel": "Weihnachtstage", "von": "2026-12-23", "bis": "2026-12-27"},
+                      {"s": "silvester", "titel": "Silvester am See", "von": "2026-12-31", "bis": "2027-01-01"}])
+# Alle Überschriften der Seite in ihrer Reihenfolge, mit Ebene.
+UEBERSCHRIFTEN = "[...document.querySelectorAll('h1,h2,h3,h4,h5,h6')].map(h => [Number(h.tagName[1]), h.textContent.trim()])"
+
+
+@pytest.fixture
+async def infoseite(aiohttp_server, planer, browser):
+    """Dienst mit Beispiel-Event; `oeffnen` zeigt die Startadresse in einer Sprache, Größe und Helligkeit."""
+    beispiel.anlegen(planer)
+    server = await aiohttp_server(app_bauen(Einstellungen(daten=":memory:"), planer))
+    basis = f"http://{server.host}:{server.port}"
+
+    async def oeffnen(pfad="/", groesse=HANDY, sprache="de-DE", dunkel=False, speicher=None, vorher=None):
+        kontext = await browser.new_context(viewport={"width": groesse[0], "height": groesse[1]}, locale=sprache,
+                                            color_scheme="dark" if dunkel else "light", has_touch=groesse[0] < 1100)
+        for schluessel, wert in (speicher or {}).items():
+            await kontext.add_init_script(f"localStorage.setItem({json.dumps(schluessel)}, {json.dumps(wert)})")
+        if vorher:
+            await kontext.add_init_script(vorher)
+        seite = await kontext.new_page()
+        seite.fehler = []
+        seite.on("pageerror", lambda f: seite.fehler.append(str(f)))
+        seite.on("console", lambda m: seite.fehler.append(m.text) if m.type == "error" else None)
+        await seite.goto(basis + pfad)
+        await expect(seite.locator("h1")).not_to_have_text("")  # die Texte sind geladen
+        await expect(seite.locator("ol > li")).to_have_count(4)
+        return seite
+
+    return {"oeffnen": oeffnen, "basis": basis}
+
+
+def zu_deinen_events(seite, sprache="de"):
+    return seite.get_by_role("link", name={"de": "Zu deinen Events", "en": "To your events"}[sprache], exact=True)
+
+
+async def lage(locator):
+    return await locator.evaluate("e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; }")
+
+
+async def test_infoseite_hat_den_aufbau(infoseite):
+    # AC-07: GIVEN ein Gerät ohne gemerktes Event, Deutsch, Handybreite / WHEN / geöffnet ist / THEN Kopf mit
+    # „Link verloren?“, eine h1, dann die vier Karten in Reihenfolge und der Fuß; kein Knopf „Zu deinen Events“.
+    seite = await infoseite["oeffnen"]()
+    assert seite.url.rstrip("/") == infoseite["basis"]  # keine Weiterleitung
+    await expect(seite).to_have_title("Was ist Paula?")
+    await expect(seite.locator("html")).to_have_attribute("lang", "de")
+    await expect(seite.locator("h1")).to_have_count(1)
+    await expect(seite.locator("h1")).to_have_text("Was ist Paula?")
+    await expect(seite.get_by_text("Paula plant", exact=True).first).to_be_visible()
+    await expect(seite.get_by_text("Paula ist für Events gedacht, zu denen du einen Link bekommen hast.", exact=False)).to_be_visible()
+    ueberschriften = await seite.evaluate(UEBERSCHRIFTEN)
+    assert [t for e, t in ueberschriften if e == 2] == INFO_H2["de"], ueberschriften
+    # Unter „So funktioniert Paula“ neun Kacheln, unter den Gesprächen drei Überschriften.
+    zwischen = {}
+    aktuell = None
+    for ebene, text in ueberschriften:
+        if ebene == 2:
+            aktuell = text
+        elif ebene == 3:
+            zwischen.setdefault(aktuell, []).append(text)
+    assert len(zwischen.get("So funktioniert Paula", [])) == 9, zwischen
+    assert zwischen["So funktioniert Paula"][0] == "Ein Plan je Event" and zwischen["So funktioniert Paula"][8] == "Mit Claude verbinden"
+    assert zwischen.get("Beispiele aus dem Gespräch mit Claude") == [g[0] for g in INFO_GESPRAECHE], zwischen
+    await expect(seite.locator("figure img")).to_have_count(4)
+    schritte = seite.locator("ol > li")
+    await expect(schritte).to_have_count(4)
+    await expect(schritte.first).to_have_text("Öffne den Link, den du zu deinem Event bekommen hast.")
+    # „Link verloren?“ oben (über der h1) und unten (unter den Schritten), beide auf /link.
+    links = seite.get_by_role("link", name="Link verloren?", exact=True)
+    await expect(links).to_have_count(2)
+    for i in range(2):
+        assert (await links.nth(i).get_attribute("href")) == "/link"
+    assert (await lage(links.first))[3] <= (await lage(seite.locator("h1")))[1]
+    assert (await lage(links.last))[1] >= (await lage(schritte.last))[3]
+    await expect(seite.get_by_role("link", name="Deutsch", exact=True)).to_be_visible()
+    await expect(seite.get_by_role("link", name="English", exact=True)).to_be_visible()
+    await expect(zu_deinen_events(seite)).to_have_count(0)
+    await expect(seite.get_by_text("Entwurf")).to_have_count(0)
+    assert not seite.fehler
+
+
+async def test_infoseite_gespraeche_als_sprechblasen(infoseite):
+    # AC-08: GIVEN die Gespräche / WHEN gezeichnet / THEN Zeile 1 und 3 Person rechts mit Etikett, 2 und 4 Claude
+    # links mit Etikett „Claude“; „Was ist noch offen?“ zwei Blasen, die anderen vier.
+    seite = await infoseite["oeffnen"]()
+    gespraeche = await seite.evaluate("""() => { const gruppen = new Map();
+      for (const b of document.querySelectorAll('.blase')) {
+        const r = b.getBoundingClientRect();
+        if (!gruppen.has(b.parentElement)) gruppen.set(b.parentElement, []);
+        gruppen.get(b.parentElement).push({ person: b.classList.contains('person'), claude: b.classList.contains('claude'),
+          text: b.innerText.trim(), links: r.left, rechts: r.right });
+      }
+      return [...gruppen].map(([g, blasen]) => ({ titel: (g.querySelector('h3') || {}).textContent, blasen })); }""")
+    assert [g["titel"] for g in gespraeche] == [g[0] for g in INFO_GESPRAECHE], gespraeche
+    for (titel, person, zeilen), gespraech in zip(INFO_GESPRAECHE, gespraeche):
+        blasen = gespraech["blasen"]
+        assert len(blasen) == zeilen, (titel, blasen)
+        for i, blase in enumerate(blasen):
+            if i % 2 == 0:
+                assert blase["person"] and not blase["claude"], (titel, i)
+                assert blase["text"].startswith(person), (titel, i, blase["text"])
+            else:
+                assert blase["claude"] and not blase["person"], (titel, i)
+                assert blase["text"].startswith("Claude"), (titel, i, blase["text"])
+        person_blasen = [b for b in blasen if b["person"]]
+        claude_blasen = [b for b in blasen if b["claude"]]
+        # Die Person spricht rechts, Claude links.
+        assert min(b["rechts"] for b in person_blasen) > max(b["rechts"] for b in claude_blasen), (titel, blasen)
+        assert min(b["links"] for b in person_blasen) > min(b["links"] for b in claude_blasen), (titel, blasen)
+    assert not seite.fehler
+
+
+async def test_infoseite_zeigt_vier_bilder_je_sprache(infoseite):
+    # AC-09: GIVEN die Galerie / WHEN geladen / THEN vier Bilder in der Reihenfolge wer, tag, zeitraum, eintrag aus
+    # /app/info/<name>-<sprache>.webp, alt gleich Bildunterschrift, alle geladen.
+    for sprache, locale in (("de", "de-DE"), ("en", "en-GB")):
+        seite = await infoseite["oeffnen"](sprache=locale)
+        figuren = seite.locator("figure")
+        await expect(figuren).to_have_count(4)
+        for i, name in enumerate(("wer", "tag", "zeitraum", "eintrag")):
+            bild = figuren.nth(i).locator("img")
+            quelle = await bild.get_attribute("src")
+            assert quelle.endswith(f"/app/info/{name}-{sprache}.webp"), quelle
+            alt = await bild.get_attribute("alt")
+            assert alt and alt.strip() == (await figuren.nth(i).locator("figcaption").inner_text()).strip(), (name, alt)
+            await bild.scroll_into_view_if_needed()
+            # Python-Playwright kennt kein expect.poll: warten, bis das Bild geladen ist (naturalWidth > 0).
+            await seite.wait_for_function("b => b.complete && b.naturalWidth > 0", arg=await bild.element_handle(), timeout=5000)
+        if sprache == "de":
+            await expect(figuren.first.locator("figcaption")).to_have_text("Beim ersten Öffnen: Wer bist du?")
+        else:
+            await expect(figuren.first.locator("figcaption")).to_have_text("Opening it for the first time: who are you?")
+        assert not seite.fehler
+
+
+async def test_knopf_zu_deinen_events_nur_bei_bekanntem_event(infoseite):
+    # AC-10: GIVEN paula.events mit zwei Events und paula.zuletzt = silvester / WHEN / geöffnet / THEN Knopf
+    # „Zu deinen Events“ auf /e/silvester; fehlt, passt nicht, kaputt oder wirft: kein Knopf, kein Fehler.
+    bekannt = {"paula.events": GEMERKT, "paula.zuletzt": "silvester"}
+    seite = await infoseite["oeffnen"](speicher=bekannt)
+    knopf = zu_deinen_events(seite)
+    await expect(knopf).to_be_visible()
+    assert await knopf.get_attribute("href") == "/e/silvester"
+    assert (await lage(knopf))[3] <= (await lage(seite.get_by_role("heading", name="So funktioniert Paula")))[1]  # oben
+    assert seite.url.rstrip("/") == infoseite["basis"] and not seite.fehler
+    # Die Infoseite schreibt nichts ins Gerät.
+    assert await seite.evaluate("localStorage.getItem('paula.zuletzt')") == "silvester"
+    assert await seite.evaluate("localStorage.length") == 2
+    englisch = await infoseite["oeffnen"]("/?sprache=en", speicher=bekannt)
+    await expect(zu_deinen_events(englisch, "en")).to_be_visible()
+    assert await zu_deinen_events(englisch, "en").get_attribute("href") == "/e/silvester"
+    faelle = {
+        "ohne zuletzt": ({"paula.events": GEMERKT}, None),
+        "zuletzt unbekannt": ({"paula.events": GEMERKT, "paula.zuletzt": "fruehling"}, None),
+        "events kaputt": ({"paula.events": "{kein json", "paula.zuletzt": "silvester"}, None),
+        "events kein Feld": ({"paula.events": '{"s": "silvester"}', "paula.zuletzt": "silvester"}, None),
+        "lesen wirft": (bekannt, "Storage.prototype.getItem = function () { throw new DOMException('gesperrt', 'SecurityError'); };"),
+    }
+    for fall, (speicher, vorher) in faelle.items():
+        seite = await infoseite["oeffnen"](speicher=speicher, vorher=vorher)
+        await expect(zu_deinen_events(seite)).to_have_count(0)
+        await expect(seite.locator("h1")).to_have_text("Was ist Paula?")
+        assert seite.url.rstrip("/") == infoseite["basis"], fall
+        assert not seite.fehler, (fall, seite.fehler)
+
+
+async def test_infoseite_sprache_per_adresse_vor_browsersprache(infoseite):
+    # AC-11: ?sprache= geht vor der Browsersprache; unbekannter Wert oder keiner: Browsersprache, sonst Deutsch.
+    for pfad, locale, erwartet in (("/?sprache=en", "de-DE", "en"), ("/?sprache=de", "en-GB", "de"), ("/?sprache=fr", "en-GB", "en"),
+                                   ("/?sprache=fr", "de-DE", "de"), ("/", "en-GB", "en"), ("/", "fr-FR", "de")):
+        seite = await infoseite["oeffnen"](pfad, sprache=locale)
+        titel = {"de": "Was ist Paula?", "en": "What is Paula?"}[erwartet]
+        await expect(seite.locator("html")).to_have_attribute("lang", erwartet)
+        await expect(seite).to_have_title(titel)
+        await expect(seite.locator("h1")).to_have_text(titel)
+        assert not seite.fehler, (pfad, locale)
+
+
+async def test_infoseite_umschalter_mit_aria_current(infoseite):
+    # AC-12: „Deutsch“ und „English“ sind Links auf ?sprache=de|en, der gewählte trägt aria-current="true", beide
+    # mindestens 44 px hoch; ein Tipp auf den anderen schaltet die ganze Seite um.
+    seite = await infoseite["oeffnen"]()
+    deutsch = seite.get_by_role("link", name="Deutsch", exact=True)
+    englisch = seite.get_by_role("link", name="English", exact=True)
+    assert (await deutsch.get_attribute("href")).endswith("?sprache=de")
+    assert (await englisch.get_attribute("href")).endswith("?sprache=en")
+    await expect(deutsch).to_have_attribute("aria-current", "true")
+    assert await englisch.get_attribute("aria-current") is None
+    for link in (deutsch, englisch):
+        assert (await link.bounding_box())["height"] >= 44
+    await englisch.click()
+    await expect(seite.locator("h1")).to_have_text("What is Paula?")
+    await expect(seite).to_have_title("What is Paula?")
+    await expect(seite.locator("html")).to_have_attribute("lang", "en")
+    await expect(seite.locator("figure figcaption").first).to_have_text("Opening it for the first time: who are you?")
+    assert (await seite.locator("figure img").first.get_attribute("src")).endswith("wer-en.webp")
+    await expect(seite.get_by_role("heading", name="What's on today?")).to_be_visible()
+    await expect(seite.locator("ol > li").first).to_have_text("Open the link you were sent for your event.")
+    await expect(seite.get_by_role("link", name="English", exact=True)).to_have_attribute("aria-current", "true")
+    assert await seite.get_by_role("link", name="Deutsch", exact=True).get_attribute("aria-current") is None
+    await expect(seite.get_by_role("link", name="Lost your link?", exact=True)).to_have_count(2)
+    assert not seite.fehler
+
+
+async def test_infoseite_galerie_blaettert_mit_knoepfen_und_tasten(infoseite):
+    # AC-13: „›“ blättert ein Bild weiter, der Zähler folgt; „‹“ zurück; Pfeiltasten bei Fokus ebenso; an den Enden
+    # bleibt die Galerie stehen; Knöpfe mindestens 44 × 44 px mit zugänglichem Namen.
+    for locale, zaehler, vor_name, zurueck_name in (("de-DE", "Bild {} von 4", "Nächstes Bild", "Voriges Bild"),
+                                                    ("en-GB", "Picture {} of 4", "Next picture", "Previous picture")):
+        seite = await infoseite["oeffnen"](sprache=locale)
+        figuren = seite.locator("figure")
+        galerie = seite.locator(":has(> figure)")
+        await expect(galerie).to_have_count(1)
+        vor = seite.get_by_role("button", name=vor_name, exact=True)
+        zurueck = seite.get_by_role("button", name=zurueck_name, exact=True)
+        for knopf in (vor, zurueck):
+            groesse = await knopf.bounding_box()
+            assert groesse["width"] >= 44 and groesse["height"] >= 44, groesse
+        await galerie.scroll_into_view_if_needed()
+        stand = seite.get_by_text(re.compile(zaehler.format(r"\d") + "$"))
+        await expect(stand).to_have_text(zaehler.format(1))
+        await zurueck.click()  # am ersten Bild bleibt sie stehen
+        await expect(stand).to_have_text(zaehler.format(1))
+        await vor.click()
+        await expect(stand).to_have_text(zaehler.format(2))
+        await expect(figuren.nth(1)).to_be_in_viewport(ratio=0.9)
+        await zurueck.click()
+        await expect(stand).to_have_text(zaehler.format(1))
+        await expect(figuren.nth(0)).to_be_in_viewport(ratio=0.9)
+        await galerie.focus()
+        assert await galerie.evaluate("g => g === document.activeElement"), "die Galerie ist per Tastatur fokussierbar"
+        for erwartet in (2, 3, 4, 4):  # am letzten Bild bleibt sie stehen
+            await seite.keyboard.press("ArrowRight")
+            await expect(stand).to_have_text(zaehler.format(erwartet))
+        await expect(figuren.nth(3)).to_be_in_viewport(ratio=0.9)
+        await vor.click()
+        await expect(stand).to_have_text(zaehler.format(4))
+        await galerie.focus()
+        await seite.keyboard.press("ArrowLeft")
+        await expect(stand).to_have_text(zaehler.format(3))
+        await kein_seitliches_rollen(seite)
+        assert not seite.fehler
+
+
+async def test_infoseite_rollt_am_handy_nicht_seitlich(infoseite):
+    # AC-14: auf 390 und 320 px Breite, Deutsch und Englisch, ist die Seite nicht breiter als das Fenster.
+    for breite in (390, 320):
+        for locale in ("de-DE", "en-GB"):
+            seite = await infoseite["oeffnen"](groesse=(breite, 800), sprache=locale)
+            await kein_seitliches_rollen(seite)
+            # Die Galerie rollt in sich: sie ist breiter im Inhalt als im Fenster.
+            assert await seite.locator(":has(> figure)").evaluate("g => g.scrollWidth > g.clientWidth")
+            assert not seite.fehler
+
+
+async def test_infoseite_zugaenglich_hell_und_dunkel(infoseite):
+    # AC-15: Deutsch und Englisch, hell und dunkel, Handybreite: kein Verstoß gegen color-contrast, kein schwerer oder
+    # kritischer Verstoß; genau eine h1, Überschriften folgen aufeinander, jedes Bild hat Alternativtext.
+    from axe_playwright_python.async_playwright import Axe
+
+    for locale in ("de-DE", "en-GB"):
+        for dunkel in (False, True):
+            seite = await infoseite["oeffnen"](sprache=locale, dunkel=dunkel)
+            wo = (locale, "dunkel" if dunkel else "hell")
+            assert await axe(seite, "color-contrast") == [], wo
+            ergebnis = await Axe().run(seite)
+            schwer = [(v["id"], [n["target"] for n in v["nodes"]]) for v in ergebnis.response["violations"]
+                      if v.get("impact") in ("serious", "critical")]
+            assert schwer == [], (wo, schwer)
+            ebenen = [e for e, _ in await seite.evaluate(UEBERSCHRIFTEN)]
+            assert ebenen.count(1) == 1 and ebenen[0] == 1, (wo, ebenen)
+            assert all(b <= a + 1 for a, b in zip(ebenen, ebenen[1:])), (wo, ebenen)
+            assert await seite.evaluate("[...document.images].every(b => (b.getAttribute('alt') || '').trim())"), wo
+            assert not seite.fehler, wo

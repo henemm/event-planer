@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex">
+<title>Paula plant</title>
+<meta name="theme-color" content="#F2F4F0" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111614" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="/app/symbol.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/app/symbol-apple-180.png">
+<link rel="stylesheet" href="/app/app.css">
+</head>
+<body>
+<!-- Infoseite unter / (Issue #40). Gerüst ohne sichtbare Texte: alle Wortlaute setzt info.js aus dem Textkatalog. -->
+<main class="blatt info">
+  <header class="blatt-kopf">
+    <svg class="mark" viewBox="0 0 56 56" aria-hidden="true"><rect x="4" y="4" width="48" height="48" rx="14" fill="var(--accent)"/><rect x="15" y="14" width="26" height="5" rx="2.5" fill="var(--on-accent)" opacity=".55"/><path d="M17 33l7 7 15-15" fill="none" stroke="var(--on-accent)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span id="name"></span>
+    <a class="info-link" href="/link" id="linkOben"></a>
+  </header>
+  <section class="blatt-karte">
+    <h1 id="titel"></h1>
+    <p class="info-lead" id="lead"></p>
+    <div class="info-knoepfe" id="zuOrt" hidden><a class="btn" id="zu"></a></div>
+    <p class="info-leise" id="keinLink"></p>
+  </section>
+  <section class="blatt-karte">
+    <h2 id="prinzipienTitel"></h2>
+    <div class="info-prinzipien" id="prinzipien"></div>
+  </section>
+  <section class="blatt-karte">
+    <h2 id="bilderTitel"></h2>
+    <p class="info-leise" id="bilderEin"></p>
+    <div class="info-galerie" id="galerie" tabindex="0" role="region"></div>
+    <div class="info-gal-fuss">
+      <button class="btn quiet" id="zurueck" type="button">‹</button>
+      <button class="btn quiet" id="vor" type="button">›</button>
+      <span id="zaehler" aria-live="polite"></span>
+    </div>
+  </section>
+  <section class="blatt-karte">
+    <h2 id="gespraecheTitel"></h2>
+    <p class="info-leise" id="gespraecheEin"></p>
+    <div class="info-gespraeche" id="gespraeche"></div>
+  </section>
+  <section class="blatt-karte">
+    <h2 id="schritteTitel"></h2>
+    <ol class="info-schritte" id="schritte"></ol>
+  </section>
+  <footer class="info-fuss">
+    <a class="info-link" href="/link" id="linkUnten"></a>
+    <span class="info-sprachen"><span id="spracheText"></span><a id="spracheDe" href="?sprache=de" lang="de"></a><a id="spracheEn" href="?sprache=en" lang="en"></a></span>
+  </footer>
+</main>
+<script type="module" src="/app/info.js"></script>
+</body>
+</html>

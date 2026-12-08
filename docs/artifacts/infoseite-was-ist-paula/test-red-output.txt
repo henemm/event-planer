@@ -1,0 +1,212 @@
+FF................................FFFFF................................. [ 14%]
+........................................................................ [ 29%]
+........................................................................ [ 43%]
+...............................F........................................ [ 58%]
+........................................................................ [ 73%]
+...............................................FFFFFFFFF................ [ 87%]
+...........................................................              [100%]
+=================================== FAILURES ===================================
+_________________ test_seiten_ohne_event_mit_strengen_koepfen __________________
+tests/test_auslieferung.py:60: in test_seiten_ohne_event_mit_strengen_koepfen
+    assert antwort.status == 200 and skript in await antwort.text(), pfad
+E   AssertionError: /
+E   assert (302 == 200)
+E    +  where 302 = <ClientResponse(http://127.0.0.1:44157/) [302 Found]>\n<CIMultiDictProxy('Content-Type': 'text/plain; charset=utf-8', '...n': '/link', 'Content-Length': '10', 'Date': 'Tue, 08 Dec 2026 17:22:06 GMT', 'Server': 'Python/3.12 aiohttp/3.14.5')>\n.status
+____________ test_seiten_laden_nichts_fremdes_und_kennen_ihre_texte ____________
+tests/test_auslieferung.py:70: in test_seiten_laden_nichts_fremdes_und_kennen_ihre_texte
+    inhalt = (WEB / datei).read_text(encoding="utf-8")
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/lib/python3.12/pathlib.py:1029: in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/lib/python3.12/pathlib.py:1015: in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   FileNotFoundError: [Errno 2] No such file or directory: '/home/hem/event-planer/.claude/worktrees/issue-40-infoseite/paula/web/info.html'
+___________ test_infoseite_wird_unter_der_startadresse_ausgeliefert ____________
+tests/test_auslieferung.py:984: in test_infoseite_wird_unter_der_startadresse_ausgeliefert
+    assert antwort.status == 200, antwort.status
+E   AssertionError: 302
+E   assert 302 == 200
+E    +  where 302 = <ClientResponse(http://127.0.0.1:45545/) [302 Found]>\n<CIMultiDictProxy('Content-Type': 'text/plain; charset=utf-8', '...n': '/link', 'Content-Length': '10', 'Date': 'Tue, 08 Dec 2026 17:22:06 GMT', 'Server': 'Python/3.12 aiohttp/3.14.5')>\n.status
+_________________ test_texte_der_infoseite_in_beiden_katalogen _________________
+tests/test_auslieferung.py:1002: in test_texte_der_infoseite_in_beiden_katalogen
+    assert vorhanden == INFO_SCHLUESSEL, (sprache, sorted(INFO_SCHLUESSEL - vorhanden), sorted(vorhanden - INFO_SCHLUESSEL))
+E   AssertionError: ('de', ['app.info.bild.eintrag', 'app.info.bild.tag', 'app.info.bild.vor', 'app.info.bild.wer', 'app.info.bild.zaehler', 'app.info.bild.zeitraum', ...], [])
+E   assert set() == {'app.info.bi...eitraum', ...}
+E     
+E     Extra items in the right set:
+E     'app.info.prinzipien'
+E     'app.info.gespraech.heute.titel'
+E     'app.info.prinzip.9.text'
+E     'app.info.zu'
+E     'app.info.sprache.de'...
+E     
+E     ...Full output truncated, use '-vv' to show
+____________________ test_wortlaut_der_notiz_zur_infoseite _____________________
+tests/test_auslieferung.py:1028: in test_wortlaut_der_notiz_zur_infoseite
+    assert de.get(schluessel) == deutsch, schluessel
+E   AssertionError: app.notiz.6.satz
+E   assert None == 'Die Startseite von Paula plant erklärt jetzt, was Paula ist.'
+E    +  where None = <built-in method get of dict object at 0x7b8eadb94200>('app.notiz.6.satz')
+E    +    where <built-in method get of dict object at 0x7b8eadb94200> = {'art.programm': 'Programm', 'art.essen': 'Essen', 'art.einkauf': 'Einkauf', 'art.aufgabe': 'Aufgabe', ...}.get
+_________________ test_infobilder_je_sprache_mit_richtigem_typ _________________
+tests/test_auslieferung.py:1058: in test_infobilder_je_sprache_mit_richtigem_typ
+    assert antwort.status == 200, (name, sprache)
+E   AssertionError: ('wer', 'de')
+E   assert 404 == 200
+E    +  where 404 = <ClientResponse(http://127.0.0.1:39987/app/info/wer-de.webp) [404 Not Found]>\n<CIMultiDictProxy('Content-Type': 'text/...rset=utf-8', 'Content-Length': '14', 'Date': 'Tue, 08 Dec 2026 17:22:06 GMT', 'Server': 'Python/3.12 aiohttp/3.14.5')>\n.status
+_________________ test_infobilder_werkzeug_benennt_die_bilder __________________
+tests/test_auslieferung.py:1077: in test_infobilder_werkzeug_benennt_die_bilder
+    quelle = pfad.read_text(encoding="utf-8")
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/lib/python3.12/pathlib.py:1029: in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/lib/python3.12/pathlib.py:1015: in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   FileNotFoundError: [Errno 2] No such file or directory: '/home/hem/event-planer/.claude/worktrees/issue-40-infoseite/werkzeuge/infobilder.py'
+___________ test_frist_leeren_und_speichern_in_jedem_browser[webkit] ___________
+tests/test_oberflaeche.py:1897: in test_frist_leeren_und_speichern_in_jedem_browser
+    assert not seite.fehler
+E   AssertionError: assert not ['/127.0.0.1:42711/api/e/NIm2GHDg4ZmZzFWMGjOJ_Q?seit=4 due to access control checks.']
+E    +  where ['/127.0.0.1:42711/api/e/NIm2GHDg4ZmZzFWMGjOJ_Q?seit=4 due to access control checks.'] = <Page url='http://127.0.0.1:42711/e/NIm2GHDg4ZmZzFWMGjOJ_Q'>.fehler
+________________________ test_infoseite_hat_den_aufbau _________________________
+tests/test_oberflaeche.py:5510: in test_infoseite_hat_den_aufbau
+    seite = await infoseite["oeffnen"]()
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_oberflaeche.py:5493: in oeffnen
+    await expect(seite.locator("ol > li")).to_have_count(4)
+E   AssertionError: Locator expected to have count '4'
+E   Actual value: 0 
+E   Call log:
+E     - Expect "to_have_count" locator("ol > li") with timeout 5000ms
+E     - waiting for locator("ol > li")
+E       14 × locator resolved to 0 elements
+E          - unexpected value "0"
+__________________ test_infoseite_gespraeche_als_sprechblasen __________________
+tests/test_oberflaeche.py:5552: in test_infoseite_gespraeche_als_sprechblasen
+    seite = await infoseite["oeffnen"]()
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_oberflaeche.py:5493: in oeffnen
+    await expect(seite.locator("ol > li")).to_have_count(4)
+E   AssertionError: Locator expected to have count '4'
+E   Actual value: 0 
+E   Call log:
+E     - Expect "to_have_count" locator("ol > li") with timeout 5000ms
+E     - waiting for locator("ol > li")
+E       14 × locator resolved to 0 elements
+E          - unexpected value "0"
+_________________ test_infoseite_zeigt_vier_bilder_je_sprache __________________
+tests/test_oberflaeche.py:5584: in test_infoseite_zeigt_vier_bilder_je_sprache
+    seite = await infoseite["oeffnen"](sprache=locale)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_oberflaeche.py:5493: in oeffnen
+    await expect(seite.locator("ol > li")).to_have_count(4)
+E   AssertionError: Locator expected to have count '4'
+E   Actual value: 0 
+E   Call log:
+E     - Expect "to_have_count" locator("ol > li") with timeout 5000ms
+E     - waiting for locator("ol > li")
+E       14 × locator resolved to 0 elements
+E          - unexpected value "0"
+_____________ test_knopf_zu_deinen_events_nur_bei_bekanntem_event ______________
+tests/test_oberflaeche.py:5606: in test_knopf_zu_deinen_events_nur_bei_bekanntem_event
+    seite = await infoseite["oeffnen"](speicher=bekannt)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_oberflaeche.py:5493: in oeffnen
+    await expect(seite.locator("ol > li")).to_have_count(4)
+E   AssertionError: Locator expected to have count '4'
+E   Actual value: 0 
+E   Call log:
+E     - Expect "to_have_count" locator("ol > li") with timeout 5000ms
+E     - waiting for locator("ol > li")
+E       14 × locator resolved to 0 elements
+E          - unexpected value "0"
+____________ test_infoseite_sprache_per_adresse_vor_browsersprache _____________
+tests/test_oberflaeche.py:5637: in test_infoseite_sprache_per_adresse_vor_browsersprache
+    seite = await infoseite["oeffnen"](pfad, sprache=locale)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_oberflaeche.py:5493: in oeffnen
+    await expect(seite.locator("ol > li")).to_have_count(4)
+E   AssertionError: Locator expected to have count '4'
+E   Actual value: 0 
+E   Call log:
+E     - Expect "to_have_count" locator("ol > li") with timeout 5000ms
+E     - waiting for locator("ol > li")
+E       14 × locator resolved to 0 elements
+E          - unexpected value "0"
+__________________ test_infoseite_umschalter_mit_aria_current __________________
+tests/test_oberflaeche.py:5648: in test_infoseite_umschalter_mit_aria_current
+    seite = await infoseite["oeffnen"]()
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_oberflaeche.py:5493: in oeffnen
+    await expect(seite.locator("ol > li")).to_have_count(4)
+E   AssertionError: Locator expected to have count '4'
+E   Actual value: 0 
+E   Call log:
+E     - Expect "to_have_count" locator("ol > li") with timeout 5000ms
+E     - waiting for locator("ol > li")
+E       14 × locator resolved to 0 elements
+E          - unexpected value "0"
+___________ test_infoseite_galerie_blaettert_mit_knoepfen_und_tasten ___________
+tests/test_oberflaeche.py:5676: in test_infoseite_galerie_blaettert_mit_knoepfen_und_tasten
+    seite = await infoseite["oeffnen"](sprache=locale)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_oberflaeche.py:5493: in oeffnen
+    await expect(seite.locator("ol > li")).to_have_count(4)
+E   AssertionError: Locator expected to have count '4'
+E   Actual value: 0 
+E   Call log:
+E     - Expect "to_have_count" locator("ol > li") with timeout 5000ms
+E     - waiting for locator("ol > li")
+E       14 × locator resolved to 0 elements
+E          - unexpected value "0"
+_________________ test_infoseite_rollt_am_handy_nicht_seitlich _________________
+tests/test_oberflaeche.py:5715: in test_infoseite_rollt_am_handy_nicht_seitlich
+    seite = await infoseite["oeffnen"](groesse=(breite, 800), sprache=locale)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_oberflaeche.py:5493: in oeffnen
+    await expect(seite.locator("ol > li")).to_have_count(4)
+E   AssertionError: Locator expected to have count '4'
+E   Actual value: 0 
+E   Call log:
+E     - Expect "to_have_count" locator("ol > li") with timeout 5000ms
+E     - waiting for locator("ol > li")
+E       14 × locator resolved to 0 elements
+E          - unexpected value "0"
+__________________ test_infoseite_zugaenglich_hell_und_dunkel __________________
+tests/test_oberflaeche.py:5729: in test_infoseite_zugaenglich_hell_und_dunkel
+    seite = await infoseite["oeffnen"](sprache=locale, dunkel=dunkel)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_oberflaeche.py:5493: in oeffnen
+    await expect(seite.locator("ol > li")).to_have_count(4)
+E   AssertionError: Locator expected to have count '4'
+E   Actual value: 0 
+E   Call log:
+E     - Expect "to_have_count" locator("ol > li") with timeout 5000ms
+E     - waiting for locator("ol > li")
+E       14 × locator resolved to 0 elements
+E          - unexpected value "0"
+=========================== short test summary info ============================
+FAILED tests/test_auslieferung.py::test_seiten_ohne_event_mit_strengen_koepfen
+FAILED tests/test_auslieferung.py::test_seiten_laden_nichts_fremdes_und_kennen_ihre_texte
+FAILED tests/test_auslieferung.py::test_infoseite_wird_unter_der_startadresse_ausgeliefert
+FAILED tests/test_auslieferung.py::test_texte_der_infoseite_in_beiden_katalogen
+FAILED tests/test_auslieferung.py::test_wortlaut_der_notiz_zur_infoseite - As...
+FAILED tests/test_auslieferung.py::test_infobilder_je_sprache_mit_richtigem_typ
+FAILED tests/test_auslieferung.py::test_infobilder_werkzeug_benennt_die_bilder
+FAILED tests/test_oberflaeche.py::test_frist_leeren_und_speichern_in_jedem_browser[webkit]
+FAILED tests/test_oberflaeche.py::test_infoseite_hat_den_aufbau - AssertionEr...
+FAILED tests/test_oberflaeche.py::test_infoseite_gespraeche_als_sprechblasen
+FAILED tests/test_oberflaeche.py::test_infoseite_zeigt_vier_bilder_je_sprache
+FAILED tests/test_oberflaeche.py::test_knopf_zu_deinen_events_nur_bei_bekanntem_event
+FAILED tests/test_oberflaeche.py::test_infoseite_sprache_per_adresse_vor_browsersprache
+FAILED tests/test_oberflaeche.py::test_infoseite_umschalter_mit_aria_current
+FAILED tests/test_oberflaeche.py::test_infoseite_galerie_blaettert_mit_knoepfen_und_tasten
+FAILED tests/test_oberflaeche.py::test_infoseite_rollt_am_handy_nicht_seitlich
+FAILED tests/test_oberflaeche.py::test_infoseite_zugaenglich_hell_und_dunkel
+17 failed, 474 passed in 577.27s (0:09:37)
+
+# Hinweis: test_frist_leeren_und_speichern_in_jedem_browser[webkit] scheiterte nur unter Last (abgebrochene Anfrage beim Seitenwechsel); einzeln wiederholt: 3 passed. Unabhängig von #40.
