@@ -1223,7 +1223,7 @@ async def ohne_event(aiohttp_server, planer, browser, tmp_path):
         await seite.goto(f"http://{server.host}:{server.port}{pfad}")
         return seite
 
-    return {"oeffnen": oeffnen, "postfach": postfach, "planer": planer}
+    return {"oeffnen": oeffnen, "postfach": postfach, "planer": planer, "server": server}
 
 
 async def test_link_erneut_schicken(ohne_event):
@@ -5455,3 +5455,82 @@ async def test_haken_liegt_im_kaestchen(abgelegt, dunkel):
         _, kontrolle, _ = await haken_messen(seite, 3)
         assert kontrolle and "außerhalb des Kästchens" in haken_befund(wo, kontrolle, masse), wo
     assert not seite.fehler, seite.fehler
+
+
+# ---- Eigenes Event ohne Admin: Seite /neu (Issue #39) --------------------------------------------------------------
+# Spec: docs/specs/feature/freunde-einladen-neu.md (Tests 9 bis 11). Alle Angaben sind erfunden.
+
+async def neu_ausfuellen(seite, titel, erster, letzter, name, email="", deutsch=True):
+    felder = (("Wie heißt das Event?", "Erster Tag", "Letzter Tag", "Dein Name", "E-Mail-Adresse (freiwillig)") if deutsch
+              else ("What is the event called?", "First day", "Last day", "Your name", "Email address (optional)"))
+    for feld, wert in zip(felder, (titel, erster, letzter, name, email)):
+        if wert:
+            await seite.get_by_label(feld, exact=True).fill(wert)
+
+
+@pytest.mark.parametrize("groesse", [HANDY, DESKTOP])
+async def test_neu_event_anlegen_und_oeffnen(ohne_event, groesse):
+    # AC-01/AC-08: GIVEN ein Browser ohne gemerktes Event, Deutsch / WHEN /neu ausgefüllt und „Event anlegen“ getippt
+    # wird / THEN öffnet sich /e/<schluessel>, die gewählte Person ist der Name, das Blatt „‹Titel› ist angelegt“ steht
+    # genau einmal da (nach dem Neuladen nicht mehr), und die Seite rollt nicht seitlich.
+    planer = ohne_event["planer"]
+    seite = await ohne_event["oeffnen"]("/neu", groesse=groesse)
+    await expect(seite.get_by_role("heading", name="Dein eigenes Event")).to_be_visible()
+    await expect(seite.get_by_text("Ein Urlaub, ein Fest, ein Umzug: Hier legst du es an.", exact=False)).to_be_visible()
+    await expect(seite.get_by_text("Damit kannst du dir den Link später noch einmal schicken lassen.", exact=False)).to_be_visible()
+    await expect(seite.get_by_label("E-Mail-Adresse (freiwillig)", exact=True)).to_have_attribute("type", "email")
+    await kein_seitliches_rollen(seite)
+    assert "style=" not in await seite.content()
+    await neu_ausfuellen(seite, "Sommerfest am See", "2027-07-02", "2027-07-04", "Mara", "Mara@Beispiel.example")
+    await seite.get_by_role("button", name="Event anlegen").click()
+    await expect(seite.locator("#dlg h2")).to_have_text("Sommerfest am See ist angelegt")
+    neu = next(e for e in planer.events() if e["titel"] == "Sommerfest am See")
+    assert seite.url.endswith("/e/" + neu["schluessel"])
+    [mara] = planer.personen(neu["id"])
+    assert mara["name"] == "Mara" and neu["anleger"] == mara["id"] and neu["hat_email"]
+    gemerkt = await seite.evaluate(f"JSON.parse(localStorage.getItem('paula.{neu['schluessel']}'))")
+    assert gemerkt["ich"] == mara["id"]
+    await expect(seite.locator("#link")).to_have_text(seite.url)
+    await seite.click("#dlg .x")
+    await expect(seite.locator(".ev h1")).to_have_text("Sommerfest am See")
+    await seite.reload()
+    await expect(seite.locator(".ev h1")).to_have_text("Sommerfest am See")
+    await expect(seite.locator("#dlg")).to_be_hidden()  # das Blatt kommt nur einmal, und „Wer bist du?“ gar nicht
+    await kein_seitliches_rollen(seite)
+    assert not seite.fehler
+
+
+async def test_neu_auf_englisch_mit_leerem_letzten_tag(ohne_event):
+    # AC-01/AC-07: GIVEN ein Browser mit Sprache Englisch / WHEN /neu geöffnet und mit leerem „Last day“ gesendet wird /
+    # THEN stehen alle Texte englisch, der letzte Tag ist der erste, und das Event öffnet sich.
+    planer = ohne_event["planer"]
+    seite = await ohne_event["oeffnen"]("/neu", sprache="en-GB")
+    await expect(seite.get_by_role("heading", name="Your own event")).to_be_visible()
+    await expect(seite.get_by_text("A holiday, a party, a move: create it here.", exact=False)).to_be_visible()
+    await expect(seite.get_by_text("Nobody else sees it.", exact=False)).to_be_visible()
+    await neu_ausfuellen(seite, "Garden party", "2027-06-12", "", "Mara", deutsch=False)
+    await seite.get_by_role("button", name="Create event").click()
+    await expect(seite.locator("#dlg h2")).to_have_text(re.compile(r"^Garden party"))
+    neu = next(e for e in planer.events() if e["titel"] == "Garden party")
+    assert neu["tage"] == ["2027-06-12"] and neu["sprache"] == "en" and not neu["hat_email"]
+    assert seite.url.endswith("/e/" + neu["schluessel"])
+    assert not seite.fehler
+
+
+async def test_neu_bremse_zeigt_ihre_meldung(ohne_event):
+    # AC-09: GIVEN die Bremse ist voll / WHEN gesendet wird / THEN steht „Gerade zu viele neue Events. Bitte später noch
+    # einmal.“ im Fehlerabsatz, die Eingaben bleiben stehen, und der Knopf ist wieder frei.
+    from paula.dienst import BREMSEN
+
+    ohne_event["server"].app[BREMSEN]["neu_gesamt"].anzahl = 0
+    planer = ohne_event["planer"]
+    vorher = len(planer.events())
+    seite = await ohne_event["oeffnen"]("/neu")
+    await neu_ausfuellen(seite, "Sommerfest am See", "2027-07-02", "2027-07-04", "Mara")
+    await seite.get_by_role("button", name="Event anlegen").click()
+    await expect(seite.get_by_role("alert")).to_have_text("Gerade zu viele neue Events. Bitte später noch einmal.")
+    await expect(seite.get_by_label("Wie heißt das Event?", exact=True)).to_have_value("Sommerfest am See")
+    await expect(seite.get_by_label("Dein Name", exact=True)).to_have_value("Mara")
+    await expect(seite.get_by_role("button", name="Event anlegen")).to_be_enabled()
+    assert len(planer.events()) == vorher and seite.url.endswith("/neu")
+    assert not seite.fehler

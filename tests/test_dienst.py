@@ -759,3 +759,107 @@ def test_stand_pruefung_meldet_fehlende_notiz():
     # Die letzte Nummer ist nicht die höchste Notiz im Katalog.
     eine({"aaaa1111": 1, "bbbb2222": 2}, "bbbb2222", 3, '"bbbb2222": 3')
     eine({"aaaa1111": 1, "bbbb2222": 3}, "bbbb2222", 2, '"bbbb2222": 2')
+
+
+# ---- Eigenes Event ohne Admin: POST /api/neu (Issue #39) -----------------------------------------------------------
+# Spec: docs/specs/feature/freunde-einladen-neu.md (Tests 3 bis 6). Alle Angaben und Adressen sind erfunden.
+
+MARA = {"titel": "Sommerfest am See", "erster_tag": "2027-07-02", "letzter_tag": "2027-07-04", "name": "Mara"}
+
+
+def _neu_bremsen(dienst):
+    from paula.dienst import BREMSEN
+    return dienst.app[BREMSEN]["neu_herkunft"], dienst.app[BREMSEN]["neu_gesamt"]
+
+
+async def _neu(dienst, herkunft="198.51.100.1", **daten):
+    return await dienst.post("/api/neu", json={**MARA, **daten}, headers={"X-Real-IP": herkunft})
+
+
+async def test_neu_legt_ein_event_ohne_admin_an(dienst):
+    # AC-04: GIVEN gültige Angaben / WHEN POST /api/neu / THEN 201 mit event.schluessel und event.ich, und das Event
+    # ist unter /e/<schluessel> mit dieser Person nutzbar; ohne eingerichteten Mailversand geht es auch.
+    antwort = await _neu(dienst, email="Mara@Beispiel.example", sprache="en")
+    assert antwort.status == 201
+    event = (await antwort.json())["event"]
+    assert event["schluessel"] and event["ich"] == event["anleger"] and event["sprache"] == "en" and event["hat_email"]
+    assert "anleger_email" not in event and "Mara@" not in json.dumps(event)
+    pfad = "/api/e/" + event["schluessel"]
+    stand = await (await dienst.get(pfad)).json()
+    assert [(p["id"], p["name"]) for p in stand["personen"]] == [(event["ich"], "Mara")]
+    assert (await dienst.get(f"{pfad}/personen/{event['ich']}/adressen")).status == 200
+    assert (await dienst.get("/e/" + event["schluessel"])).status == 200
+    # Ohne Sprache im Körper gilt die des Browsers.
+    zweites = await dienst.post("/api/neu", json=MARA, headers={"Accept-Language": "en-GB", "X-Real-IP": "198.51.100.2"})
+    assert zweites.status == 201 and (await zweites.json())["event"]["sprache"] == "en"
+
+
+async def test_neu_unsinn_wird_abgelehnt_und_zaehlt_nicht(dienst):
+    # AC-06/AC-11: GIVEN Unsinn (leerer Titel, kein Name, kaputte Adresse) / WHEN er wiederholt kommt und danach drei
+    # gültige Aufrufe derselben Herkunft / THEN 400 mit dem vorhandenen Code, nichts zählt, und alle drei gültigen
+    # Aufrufe werden noch angenommen.
+    herkunft, gesamt = _neu_bremsen(dienst)
+    for _ in range(3):
+        for falsch, code in (({"titel": ""}, "titel"), ({"name": None}, "name"), ({"email": "keine-adresse"}, "email"),
+                             ({"erster_tag": "2027-07-05"}, "zeitraum"), ({"anleger": 1}, "eingabe")):
+            antwort = await _neu(dienst, **falsch)
+            assert antwort.status == 400 and (await antwort.json())["fehler"] == code, falsch
+    assert not any(herkunft.zeiten.values()) and not any(gesamt.zeiten.values())
+    for _ in range(3):
+        assert (await _neu(dienst)).status == 201
+
+
+async def test_neu_bremse_je_herkunft(dienst, planer):
+    # AC-09: GIVEN drei gelungene Aufrufe einer Herkunft in einer Stunde / WHEN der vierte kommt / THEN 429
+    # zu_viele_events mit dem Text der Spec; eine andere Herkunft kommt durch, nach einer Stunde geht es wieder.
+    herkunft, _ = _neu_bremsen(dienst)
+    assert (herkunft.anzahl, herkunft.sekunden) == (3, 3600)
+    uhr = [1000.0]
+    herkunft.uhr = lambda: uhr[0]
+    for _ in range(3):
+        assert (await _neu(dienst)).status == 201
+    vorher = len(planer.events())
+    zu_viel = await _neu(dienst)
+    assert zu_viel.status == 429
+    antwort = await zu_viel.json()
+    assert antwort["fehler"] == "zu_viele_events"
+    assert antwort["meldung"] == "Gerade zu viele neue Events. Bitte später noch einmal."
+    assert len(planer.events()) == vorher  # abgewiesen, bevor etwas geschrieben wird
+    englisch = await _neu(dienst, sprache="en")
+    assert (await englisch.json())["meldung"] == "Too many new events right now. Please try again later."
+    assert (await _neu(dienst, herkunft="198.51.100.9")).status == 201
+    uhr[0] += 3601
+    assert (await _neu(dienst)).status == 201
+
+
+def test_neu_herkunft_nur_vom_server_davor():
+    # AC-09: X-Real-IP gilt nur, wenn der Aufruf von 127.0.0.1 oder ::1 kommt; sonst zählt die Adresse des Aufrufers.
+    from unittest import mock
+
+    from aiohttp.test_utils import make_mocked_request
+
+    from paula.dienst import _herkunft
+
+    def anfrage(direkt):
+        transport = mock.Mock()
+        transport.get_extra_info.side_effect = lambda name, vorgabe=None: (direkt, 4711) if name == "peername" else vorgabe
+        return make_mocked_request("POST", "/api/neu", headers={"X-Real-IP": "198.51.100.1"}, transport=transport)
+
+    assert _herkunft(anfrage("127.0.0.1")) == "198.51.100.1"
+    assert _herkunft(anfrage("::1")) == "198.51.100.1"
+    assert _herkunft(anfrage("203.0.113.5")) == "203.0.113.5"
+
+
+async def test_neu_bremse_gesamt(dienst):
+    # AC-10: GIVEN 30 gelungene Aufrufe in 24 Stunden von wechselnden Herkünften / WHEN der 31. kommt / THEN 429
+    # zu_viele_events; nach Ablauf des Fensters geht es wieder.
+    _, gesamt = _neu_bremsen(dienst)
+    assert (gesamt.anzahl, gesamt.sekunden) == (30, 24 * 3600)
+    uhr = [5000.0]
+    gesamt.uhr = lambda: uhr[0]
+    for i in range(30):
+        assert (await _neu(dienst, herkunft=f"198.51.100.{i + 10}")).status == 201, i
+    zu_viel = await _neu(dienst, herkunft="203.0.113.77")
+    assert zu_viel.status == 429 and (await zu_viel.json())["fehler"] == "zu_viele_events"
+    uhr[0] += 24 * 3600 + 1
+    assert (await _neu(dienst, herkunft="203.0.113.77")).status == 201

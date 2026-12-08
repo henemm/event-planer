@@ -1,0 +1,112 @@
+..................................FFFF.................................. [ 14%]
+.FFF.F.................................................................. [ 28%]
+........................................................................ [ 43%]
+........................................................................ [ 57%]
+........................................................................ [ 71%]
+...................................................FFFF................. [ 86%]
+....................................................FFFFFFFFFFFF......   [100%]
+=================================== FAILURES ===================================
+E   AssertionError: assert (404 == 200)
+     +  where 404 = <ClientResponse(http://127.0.0.1:35199/neu) [404 Not Found]>\n<CIMultiDictProxy('Content-Type': 'text/plain; charset=utf-8', 'Content-Length': '14', 'Date': 'Tue, 08 Dec 2026 16:53:06 GMT', 'Server': 'Python/3.12 aiohttp/3.14.5')>\n.status
+/home/hem/event-planer/.claude/worktrees/zany-seeking-wadler/tests/test_auslieferung.py:965: AssertionError: assert (404 == 200)
+E   FileNotFoundError: [Errno 2] No such file or directory: '/home/hem/event-planer/.claude/worktrees/zany-seeking-wadler/paula/web/neu.html'
+/usr/lib/python3.12/pathlib.py:1015: FileNotFoundError: [Errno 2] No such file or directory: '/home/hem/event-planer/.claude/worktrees/zany-seeking-wadler/paula/web/neu.html'
+E   AssertionError: location = /api/neu fehlt
+    assert None
+/home/hem/event-planer/.claude/worktrees/zany-seeking-wadler/tests/test_auslieferung.py:1002: AssertionError: location = /api/neu fehlt
+E   AssertionError: app.neu_event.titel
+    assert None == 'Dein eigenes Event'
+     +  where None = <built-in method get of dict object at 0x724dd8f8fbc0>('app.neu_event.titel')
+     +    where <built-in method get of dict object at 0x724dd8f8fbc0> = {'art.programm': 'Programm', 'art.essen': 'Essen', 'art.einkauf': 'Einkauf', 'art.aufgabe': 'Aufgabe', ...}.get
+/home/hem/event-planer/.claude/worktrees/zany-seeking-wadler/tests/test_auslieferung.py:1015: AssertionError: app.neu_event.titel
+E   AssertionError: assert 404 == 201
+     +  where 404 = <ClientResponse(http://127.0.0.1:42763/api/neu) [404 Not Found]>\n<CIMultiDictProxy('Content-Type': 'text/plain; charset=utf-8', 'Content-Length': '14', 'Date': 'Tue, 08 Dec 2026 16:53:06 GMT', 'Server': 'Python/3.12 aiohttp/3.14.5')>\n.status
+/home/hem/event-planer/.claude/worktrees/zany-seeking-wadler/tests/test_dienst.py:783: AssertionError: assert 404 == 201
+E   KeyError: 'neu_herkunft'
+/home/hem/event-planer/.claude/worktrees/zany-seeking-wadler/tests/test_dienst.py:772: KeyError: 'neu_herkunft'
+E   KeyError: 'neu_herkunft'
+/home/hem/event-planer/.claude/worktrees/zany-seeking-wadler/tests/test_dienst.py:772: KeyError: 'neu_herkunft'
+E   KeyError: 'neu_herkunft'
+/home/hem/event-planer/.claude/worktrees/zany-seeking-wadler/tests/test_dienst.py:772: KeyError: 'neu_herkunft'
+E   AssertionError: Locator expected to be visible
+    Actual value: None
+    Error: element(s) not found 
+    Call log:
+      - Expect "to_be_visible" get_by_role("heading", name="Dein eigenes Event") with timeout 5000ms
+      - waiting for get_by_role("heading", name="Dein eigenes Event")
+    
+    Aria snapshot:
+    - text: "404: Not Found"
+/home/hem/event-planer/.claude/worktrees/zany-seeking-wadler/tests/test_oberflaeche.py:5478: AssertionError: Locator expected to be visible
+E   AssertionError: Locator expected to be visible
+    Actual value: None
+    Error: element(s) not found 
+    Call log:
+      - Expect "to_be_visible" get_by_role("heading", name="Dein eigenes Event") with timeout 5000ms
+      - waiting for get_by_role("heading", name="Dein eigenes Event")
+    
+    Aria snapshot:
+    - text: "404: Not Found"
+/home/hem/event-planer/.claude/worktrees/zany-seeking-wadler/tests/test_oberflaeche.py:5478: AssertionError: Locator expected to be visible
+E   AssertionError: Locator expected to be visible
+    Actual value: None
+    Error: element(s) not found 
+    Call log:
+      - Expect "to_be_visible" get_by_role("heading", name="Your own event") with timeout 5000ms
+      - waiting for get_by_role("heading", name="Your own event")
+    
+    Aria snapshot:
+    - text: "404: Not Found"
+/home/hem/event-planer/.claude/worktrees/zany-seeking-wadler/tests/test_oberflaeche.py:5508: AssertionError: Locator expected to be visible
+E   KeyError: 'neu_gesamt'
+/home/hem/event-planer/.claude/worktrees/zany-seeking-wadler/tests/test_oberflaeche.py:5525: KeyError: 'neu_gesamt'
+E   AttributeError: 'Planer' object has no attribute 'event_anlegen_offen'. Did you mean: 'event_anlegen_durch'?
+/home/hem/event-planer/.claude/worktrees/zany-seeking-wadler/tests/test_speicher.py:1096: AttributeError: 'Planer' object has no attribute 'event_anlegen_offen'. Did you mean: 'event_anlegen_durch'?
+E   AttributeError: 'Planer' object has no attribute 'event_anlegen_offen'. Did you mean: 'event_anlegen_durch'?
+/home/hem/event-planer/.claude/worktrees/zany-seeking-wadler/tests/test_speicher.py:1137: AttributeError: 'Planer' object has no attribute 'event_anlegen_offen'. Did you mean: 'event_anlegen_durch'?
+E   AttributeError: 'Planer' object has no attribute 'event_anlegen_offen'. Did you mean: 'event_anlegen_durch'?
+/home/hem/event-planer/.claude/worktrees/zany-seeking-wadler/tests/test_speicher.py:1137: AttributeError: 'Planer' object has no attribute 'event_anlegen_offen'. Did you mean: 'event_anlegen_durch'?
+E   AttributeError: 'Planer' object has no attribute 'event_anlegen_offen'. Did you mean: 'event_anlegen_durch'?
+/home/hem/event-planer/.claude/worktrees/zany-seeking-wadler/tests/test_speicher.py:1137: AttributeError: 'Planer' object has no attribute 'event_anlegen_offen'. Did you mean: 'event_anlegen_durch'?
+E   AttributeError: 'Planer' object has no attribute 'event_anlegen_offen'. Did you mean: 'event_anlegen_durch'?
+/home/hem/event-planer/.claude/worktrees/zany-seeking-wadler/tests/test_speicher.py:1137: AttributeError: 'Planer' object has no attribute 'event_anlegen_offen'. Did you mean: 'event_anlegen_durch'?
+E   AttributeError: 'Planer' object has no attribute 'event_anlegen_offen'. Did you mean: 'event_anlegen_durch'?
+/home/hem/event-planer/.claude/worktrees/zany-seeking-wadler/tests/test_speicher.py:1137: AttributeError: 'Planer' object has no attribute 'event_anlegen_offen'. Did you mean: 'event_anlegen_durch'?
+E   AttributeError: 'Planer' object has no attribute 'event_anlegen_offen'. Did you mean: 'event_anlegen_durch'?
+/home/hem/event-planer/.claude/worktrees/zany-seeking-wadler/tests/test_speicher.py:1137: AttributeError: 'Planer' object has no attribute 'event_anlegen_offen'. Did you mean: 'event_anlegen_durch'?
+E   AttributeError: 'Planer' object has no attribute 'event_anlegen_offen'. Did you mean: 'event_anlegen_durch'?
+/home/hem/event-planer/.claude/worktrees/zany-seeking-wadler/tests/test_speicher.py:1137: AttributeError: 'Planer' object has no attribute 'event_anlegen_offen'. Did you mean: 'event_anlegen_durch'?
+E   AttributeError: 'Planer' object has no attribute 'event_anlegen_offen'. Did you mean: 'event_anlegen_durch'?
+/home/hem/event-planer/.claude/worktrees/zany-seeking-wadler/tests/test_speicher.py:1137: AttributeError: 'Planer' object has no attribute 'event_anlegen_offen'. Did you mean: 'event_anlegen_durch'?
+E   AttributeError: 'Planer' object has no attribute 'event_anlegen_offen'. Did you mean: 'event_anlegen_durch'?
+/home/hem/event-planer/.claude/worktrees/zany-seeking-wadler/tests/test_speicher.py:1137: AttributeError: 'Planer' object has no attribute 'event_anlegen_offen'. Did you mean: 'event_anlegen_durch'?
+E   AttributeError: 'Planer' object has no attribute 'event_anlegen_offen'. Did you mean: 'event_anlegen_durch'?
+/home/hem/event-planer/.claude/worktrees/zany-seeking-wadler/tests/test_speicher.py:1137: AttributeError: 'Planer' object has no attribute 'event_anlegen_offen'. Did you mean: 'event_anlegen_durch'?
+E   AttributeError: 'Planer' object has no attribute 'event_anlegen_offen'. Did you mean: 'event_anlegen_durch'?
+/home/hem/event-planer/.claude/worktrees/zany-seeking-wadler/tests/test_speicher.py:1137: AttributeError: 'Planer' object has no attribute 'event_anlegen_offen'. Did you mean: 'event_anlegen_durch'?
+=========================== short test summary info ============================
+FAILED tests/test_auslieferung.py::test_seite_neu_mit_strengen_koepfen - Asse...
+FAILED tests/test_auslieferung.py::test_seite_neu_laedt_nichts_fremdes_und_kennt_ihre_texte
+FAILED tests/test_auslieferung.py::test_nginx_begrenzt_api_neu_mit_der_vorhandenen_zone
+FAILED tests/test_auslieferung.py::test_wortlaut_der_seite_neu_und_der_notiz_6
+FAILED tests/test_dienst.py::test_neu_legt_ein_event_ohne_admin_an - Assertio...
+FAILED tests/test_dienst.py::test_neu_unsinn_wird_abgelehnt_und_zaehlt_nicht
+FAILED tests/test_dienst.py::test_neu_bremse_je_herkunft - KeyError: 'neu_her...
+FAILED tests/test_dienst.py::test_neu_bremse_gesamt - KeyError: 'neu_herkunft'
+FAILED tests/test_oberflaeche.py::test_neu_event_anlegen_und_oeffnen[groesse0]
+FAILED tests/test_oberflaeche.py::test_neu_event_anlegen_und_oeffnen[groesse1]
+FAILED tests/test_oberflaeche.py::test_neu_auf_englisch_mit_leerem_letzten_tag
+FAILED tests/test_oberflaeche.py::test_neu_bremse_zeigt_ihre_meldung - KeyErr...
+FAILED tests/test_speicher.py::test_event_anlegen_offen_macht_die_person_zum_anleger
+FAILED tests/test_speicher.py::test_event_anlegen_offen_schreibt_bei_unsinn_nichts[falsch0-titel]
+FAILED tests/test_speicher.py::test_event_anlegen_offen_schreibt_bei_unsinn_nichts[falsch1-titel]
+FAILED tests/test_speicher.py::test_event_anlegen_offen_schreibt_bei_unsinn_nichts[falsch2-name]
+FAILED tests/test_speicher.py::test_event_anlegen_offen_schreibt_bei_unsinn_nichts[falsch3-name]
+FAILED tests/test_speicher.py::test_event_anlegen_offen_schreibt_bei_unsinn_nichts[falsch4-zu_lang]
+FAILED tests/test_speicher.py::test_event_anlegen_offen_schreibt_bei_unsinn_nichts[falsch5-zeitraum]
+FAILED tests/test_speicher.py::test_event_anlegen_offen_schreibt_bei_unsinn_nichts[falsch6-zeitraum_zu_lang]
+FAILED tests/test_speicher.py::test_event_anlegen_offen_schreibt_bei_unsinn_nichts[falsch7-sprache]
+FAILED tests/test_speicher.py::test_event_anlegen_offen_schreibt_bei_unsinn_nichts[falsch8-email]
+FAILED tests/test_speicher.py::test_event_anlegen_offen_schreibt_bei_unsinn_nichts[falsch9-eingabe]
+FAILED tests/test_speicher.py::test_event_anlegen_offen_schreibt_bei_unsinn_nichts[falsch10-eingabe]
+24 failed, 478 passed in 561.21s (0:09:21)
