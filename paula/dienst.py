@@ -27,7 +27,8 @@ EINSTELLUNGEN = web.AppKey("einstellungen", Einstellungen)
 WER = web.RequestKey("wer", object)  # Nummer der handelnden Person oder None
 SPRACHE = web.RequestKey("sprache", str)
 BREMSEN = web.AppKey("bremsen", dict)
-_STATUS = {"unbekannt": 404, "kein_zugang": 403, "nur_anleger": 403, "zu_viele": 429, "mail_fehlt": 503}
+_STATUS = {"unbekannt": 404, "kein_zugang": 403, "nur_anleger": 403, "zu_viele": 429, "zu_viele_events": 429,
+           "mail_fehlt": 503}
 WEB = Path(__file__).parent / "web"  # die Web-App: statische Dateien, vom Dienst selbst ausgeliefert
 # Die Arten der Dateien stehen hier fest (nicht jedes System kennt alle Endungen); anderes liefert der Dienst nicht aus.
 _DATEI_ARTEN = {".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".txt": "text/plain",
@@ -268,6 +269,29 @@ async def link_schicken(anfrage: web.Request) -> web.Response:
     return web.json_response({"ok": True})
 
 
+async def neu_seite(anfrage: web.Request) -> web.StreamResponse:
+    """„Dein eigenes Event“: offene Seite, auf der jede Person ohne den Admin ein Event anlegt."""
+    return web.FileResponse(WEB / "neu.html", headers=_SEITE_KOEPFE)
+
+
+async def event_neu(anfrage: web.Request) -> web.Response:
+    """Legt über die offene Seite ein Event an; die Person ist danach Anleger (`ich` ist ihre Nummer).
+
+    Die Bremsen prüfen vorher und zählen erst nach dem Gelingen, damit Vertipper das Kontingent nicht verbrauchen.
+    """
+    bremsen = anfrage.app[BREMSEN]
+    daten = await _daten(anfrage)
+    anfrage[SPRACHE] = daten.get("sprache") if daten.get("sprache") in texte.KATALOGE else _sprache(anfrage)
+    daten.setdefault("sprache", anfrage[SPRACHE])
+    herkunft = _herkunft(anfrage)
+    if not bremsen["neu_herkunft"].frei(herkunft) or not bremsen["neu_gesamt"].frei():
+        raise Fehler("zu_viele_events")
+    event = _planer(anfrage).event_anlegen_offen(daten)
+    bremsen["neu_herkunft"].zaehlen(herkunft)
+    bremsen["neu_gesamt"].zaehlen()
+    return web.json_response({"event": event}, status=201)
+
+
 async def _mail_senden(einstellungen: Einstellungen, an: str, betreff: str, text: str) -> None:
     try:
         await asyncio.to_thread(mail.senden, einstellungen, an, betreff, text)
@@ -500,7 +524,9 @@ def app_bauen(einstellungen: Einstellungen, planer: Planer | None = None) -> web
     app[EINSTELLUNGEN] = einstellungen
     app[PLANER] = planer or Planer(einstellungen.daten)
     app[BREMSEN] = {"adresse": mail.Bremse(*mail.JE_ADRESSE), "herkunft": mail.Bremse(*mail.JE_HERKUNFT),
-                    "gesamt": mail.Bremse(*mail.GESAMT), "unterwegs": set()}
+                    "gesamt": mail.Bremse(*mail.GESAMT), "unterwegs": set(),
+                    # Offene Seite „/neu“: 3 neue Events je Stunde je Herkunft, 30 je 24 Stunden insgesamt.
+                    "neu_herkunft": mail.Bremse(3, 60 * 60), "neu_gesamt": mail.Bremse(30, 24 * 60 * 60)}
 
     async def schliessen(app):
         app[PLANER].schliessen()
@@ -513,6 +539,8 @@ def app_bauen(einstellungen: Einstellungen, planer: Planer | None = None) -> web
     r.add_get("/", wurzel_seite)
     r.add_get("/link", link_seite)
     r.add_post("/api/link", link_schicken)
+    r.add_get("/neu", neu_seite)
+    r.add_post("/api/neu", event_neu)
     r.add_get("/admin", betreiber_seite)
     r.add_get("/api/texte/{sprache}", app_texte)
     r.add_get("/api/push", push_schluessel)

@@ -45,6 +45,25 @@ class Bremse:
                 del self.zeiten[k]
         return True
 
+    def _aufraeumen(self, schluessel: str) -> deque:
+        jetzt = self.uhr()
+        zeiten = self.zeiten.get(schluessel, deque())
+        while zeiten and zeiten[0] <= jetzt - self.sekunden:
+            zeiten.popleft()
+        if len(self.zeiten) > 10000:  # Vergessenes aufräumen, damit der Speicher nicht wächst
+            for k in [k for k, z in self.zeiten.items() if not z or z[-1] <= jetzt - self.sekunden]:
+                del self.zeiten[k]
+        return zeiten
+
+    def frei(self, schluessel: str = "") -> bool:
+        """Prüft nur, ob noch Platz ist, ohne mitzuzählen."""
+        return len(self._aufraeumen(schluessel)) < self.anzahl
+
+    def zaehlen(self, schluessel: str = "") -> None:
+        """Trägt ein Ereignis ein (nach einem gelungenen Versuch)."""
+        self.zeiten[schluessel] = self._aufraeumen(schluessel)
+        self.zeiten[schluessel].append(self.uhr())
+
 
 def _datum(sprache: str, tag: str) -> str:
     d = date.fromisoformat(tag)

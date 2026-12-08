@@ -925,3 +925,108 @@ def test_wortlaut_der_notiz_zur_app_auf_dem_iphone():
     staende = list(eintraege.items())
     assert staende[:4] == STAENDE_BIS_NOTIZ_4, staende
     assert len(staende) >= 5 and staende[4][1] == 5 and staende[4][0] not in dict(STAENDE_BIS_NOTIZ_4), staende
+
+
+# ---- Eigenes Event ohne Admin: Seite /neu (Issue #39) --------------------------------------------------------------
+# Spec: docs/specs/feature/freunde-einladen-neu.md (Tests 7 und 8).
+
+NEU_EVENT_TEXTE = {
+    "app.neu_event.titel": ("Dein eigenes Event", "Your own event"),
+    "app.neu_event.einleitung": ("Ein Urlaub, ein Fest, ein Umzug: Hier legst du es an. Danach lädst du alle ein, die mitplanen.",
+                                 "A holiday, a party, a move: create it here. Then invite everyone who plans along."),
+    "app.neu_event.feld.titel": ("Wie heißt das Event?", "What is the event called?"),
+    "app.neu_event.feld.erster": ("Erster Tag", "First day"),
+    "app.neu_event.feld.letzter": ("Letzter Tag", "Last day"),
+    "app.neu_event.feld.name": ("Dein Name", "Your name"),
+    "app.neu_event.feld.email": ("E-Mail-Adresse (freiwillig)", "Email address (optional)"),
+    "app.neu_event.email.hinweis": ("Damit kannst du dir den Link später noch einmal schicken lassen. Niemand sonst sieht sie.",
+                                    "With it you can have the link sent to you again later. Nobody else sees it."),
+    "app.neu_event.knopf": ("Event anlegen", "Create event"),
+    "fehler.zu_viele_events": ("Gerade zu viele neue Events. Bitte später noch einmal.",
+                               "Too many new events right now. Please try again later."),
+}
+SECHSTE_NOTIZ = {
+    "app.notiz.6.satz": ("Freunde können jetzt selbst ein eigenes Event anlegen.", "Friends can now create an event of their own."),
+    "app.notiz.6.punkt.1": ("Hängst du „/neu“ an die Adresse von Paula plant, öffnet sich die Seite „Dein eigenes Event“. "
+                            "Diese Adresse kannst du weitergeben.",
+                            "If you add “/neu” to the address of Paula plant, the page “Your own event” opens. "
+                            "You can pass this address on."),
+    "app.notiz.6.punkt.2": ("Wer schon dabei ist, legt neue Events wie bisher in der App an, mit „Neues Event“.",
+                            "If you are already in, you create new events in the app as before, with “New event”."),
+}
+STAENDE_BIS_NOTIZ_5 = STAENDE_BIS_NOTIZ_4 + [("ba2d9a28859cc7e0", 5)]
+
+
+async def test_seite_neu_mit_strengen_koepfen(dienst):
+    # AC-01/AC-02: GIVEN GET /neu / WHEN geladen / THEN 200 mit denselben strengen Köpfen wie /link, das Gerüst lädt
+    # neu.js und seite.js; „/“ und „/link“ bleiben, wie sie sind (AC-13).
+    antwort = await dienst.get("/neu")
+    seite = await antwort.text()
+    assert antwort.status == 200 and "/app/neu.js" in seite and "/app/seite.js" in seite
+    link = await dienst.get("/link")
+    for kopf in ("Content-Security-Policy", "Referrer-Policy", "Cache-Control", "X-Content-Type-Options"):
+        assert antwort.headers.get(kopf) == link.headers.get(kopf), kopf
+    assert "default-src 'self'" in antwort.headers["Content-Security-Policy"]
+    assert (await dienst.get("/app/neu.js")).status == 200
+    weiter = await dienst.get("/", allow_redirects=False)
+    assert weiter.status == 302 and weiter.headers["Location"] == "/link"
+    assert "/neu" not in await link.text()
+
+
+def test_seite_neu_laedt_nichts_fremdes_und_kennt_ihre_texte():
+    # AC-01/AC-02: GIVEN neu.html und neu.js / WHEN geprüft / THEN laden sie nichts Fremdes, haben kein style=, und
+    # jeder Textschlüssel steht in beiden Katalogen; die Wortlaute stehen nicht im Code.
+    for datei in ("neu.html", "neu.js"):
+        inhalt = (WEB / datei).read_text(encoding="utf-8")
+        assert not re.search(r"https?://(?!www\.w3\.org/)", inhalt), datei
+        assert "style=" not in inhalt, datei
+        for schluessel in re.findall(r"\bte?\('([a-z0-9_.]+)'", inhalt):
+            if schluessel.endswith("."):
+                continue
+            for sprache in ("de", "en"):
+                assert "app." + schluessel in texte.KATALOGE[sprache], (datei, schluessel)
+        for deutsch, englisch in NEU_EVENT_TEXTE.values():
+            assert deutsch not in inhalt and englisch not in inhalt, (datei, deutsch)
+    skript = (WEB / "neu.js").read_text(encoding="utf-8")
+    for schluessel in ("neu_event.titel", "neu_event.feld.titel", "neu_event.feld.email", "neu_event.knopf"):
+        assert schluessel in skript, schluessel
+    assert "/api/neu" in skript and "paula.neu" in skript
+
+
+def test_nginx_begrenzt_api_neu_mit_der_vorhandenen_zone():
+    # AC-12: GIVEN die Vorlage / WHEN geprüft / THEN begrenzt location = /api/neu mit Zone paula_link, und die Menge
+    # der Zonen ist unverändert (keine neue Zone).
+    seite = lies("betrieb/nginx-paula.conf")
+    ohne_kommentar = "\n".join(z for z in seite.splitlines() if not z.lstrip().startswith("#"))
+    block = re.search(r"location\s*=\s*/api/neu\s*\{(.*?)\}", ohne_kommentar, re.DOTALL)
+    assert block, "location = /api/neu fehlt"
+    assert re.search(r"limit_req\s+zone=paula_link\b", block.group(1))
+    zonen = set(re.findall(r"^limit_req_zone\s+\S+\s+zone=(\w+):", lies("betrieb/nginx-paula-zone.conf"), re.MULTILINE))
+    assert zonen == {"paula_link", "paula_api"}
+    assert "/api/neu" in lies("docs/betrieb.md")
+
+
+def test_wortlaut_der_seite_neu_und_der_notiz_6():
+    # AC-03: GIVEN beide Kataloge / WHEN verglichen / THEN haben die zehn Texte und Notiz 6 den Wortlaut der Spec
+    # (Notiz: ein Satz, zwei Punkte, einzeilig, ohne { und }), die Notiznummern laufen lückenlos 1 bis 6, die
+    # Notizen 1 bis 5 sind unverändert, und der neue Stand ist mit dem Wert 6 angehängt.
+    de, en = texte.KATALOGE["de"], texte.KATALOGE["en"]
+    for schluessel, (deutsch, englisch) in {**NEU_EVENT_TEXTE, **SECHSTE_NOTIZ}.items():
+        assert de.get(schluessel) == deutsch, schluessel
+        assert en.get(schluessel) == englisch, schluessel
+        assert not OHNE_UMLAUT.search(deutsch), deutsch
+    for schluessel, wortlaute in SECHSTE_NOTIZ.items():
+        for wortlaut in wortlaute:
+            assert "{" not in wortlaut and "}" not in wortlaut and "\n" not in wortlaut, schluessel
+    for katalog in (de, en):
+        assert sorted(s for s in katalog if s.startswith("app.notiz.6.")) == sorted(SECHSTE_NOTIZ)
+        assert sorted(s for s in katalog if s.startswith("app.neu_event.")) == sorted(s for s in NEU_EVENT_TEXTE if s.startswith("app."))
+        nummern = sorted({int(m.group(1)) for m in (re.match(r"app\.notiz\.(\d+)\.", s) for s in katalog) if m})
+        assert nummern == [1, 2, 3, 4, 5, 6], nummern
+    for schluessel, (deutsch, englisch) in {**ERSTE_NOTIZ, **ZWEITE_NOTIZ, **DRITTE_NOTIZ, **FUENFTE_NOTIZ}.items():
+        assert (de.get(schluessel), en.get(schluessel)) == (deutsch, englisch), schluessel
+    for sprache in ("de", "en"):
+        assert "app.neu_event.titel" in texte.fuer_app(sprache), sprache
+    eintraege = list(json.loads((Path(__file__).parent / "notizen_stand.json").read_text(encoding="utf-8")).items())
+    assert eintraege[:5] == STAENDE_BIS_NOTIZ_5, eintraege
+    assert len(eintraege) == 6 and eintraege[5][1] == 6 and eintraege[5][0] not in dict(STAENDE_BIS_NOTIZ_5), eintraege

@@ -293,6 +293,20 @@ class Planer:
             self.db.execute("UPDATE events SET anleger_email = ? WHERE id = ?", (email, event["id"]))
         return {**self.event_lesen(event["id"]), "ich": event["anleger"]}
 
+    def event_anlegen_offen(self, daten: dict) -> dict:
+        """Jemand ohne Event legt über die offene Seite „/neu“ ein eigenes an und ist danach dessen Anleger.
+
+        Name und E-Mail-Adresse werden vor dem Anlegen geprüft, damit Unsinn nichts schreibt; die Person bekommt eine
+        eigene Verbindung zu Claude. `ich` in der Antwort ist ihre Nummer im neuen Event."""
+        daten = dict(_nur(daten, {"titel", "erster_tag", "letzter_tag", "name", "email", "sprache"}))
+        name = regeln.text_lesen(daten.pop("name", None), 60, "name", pflicht=True)
+        email = _email(daten.pop("email", ""))
+        event = self.event_anlegen({**daten, "personen": [name]})
+        [ich] = self.personen(event["id"])
+        self.db.execute("UPDATE events SET anleger = ?, anleger_email = ? WHERE id = ?",
+                        (ich["id"], email, event["id"]))
+        return {**self.event_lesen(event["id"]), "ich": ich["id"]}
+
     def _nur_anleger(self, event_id: int, person_id: int) -> None:
         self.person_lesen(event_id, person_id)
         if self._event(event_id)["anleger"] != person_id:

@@ -1075,3 +1075,64 @@ def test_kalender_wahl_bleibt_in_der_datei(tmp_path):
     assert wieder.kalender_wahl(event["id"], ida) == gesetzt
     assert _wahl(wieder, event["id"], karl) == (VORGABE, False)
     wieder.schliessen()
+
+
+# ---- Eigenes Event ohne Admin (Issue #39) --------------------------------------------------------------------------
+# Spec: docs/specs/feature/freunde-einladen-neu.md (Tests 1 und 2). Alle Angaben sind erfunden.
+from paula import texte  # noqa: E402
+from paula.speicher import STANDARD_ARTEN  # noqa: E402
+
+
+def _anzahl(planer):
+    return tuple(planer.db.execute(f"SELECT COUNT(*) FROM {tabelle}").fetchone()[0]
+                 for tabelle in ("events", "personen", "verbindungen", "arten"))
+
+
+def test_event_anlegen_offen_macht_die_person_zum_anleger(planer):
+    # AC-04/AC-05: GIVEN gültige Angaben mit Name, ohne E-Mail / WHEN event_anlegen_offen läuft / THEN gibt es das
+    # Event mit Standard-Arten und genau eine Person „Mara“; sie ist Anleger mit eigener Verbindung, `ich` nennt sie,
+    # die Sprache stimmt, und es ist keine Adresse hinterlegt.
+    vorher = _anzahl(planer)
+    neu = planer.event_anlegen_offen({"titel": "  Sommerfest am See ", "erster_tag": "2027-07-02", "letzter_tag": "2027-07-04",
+                                      "name": " Mara ", "sprache": "en"})
+    dort = planer.personen(neu["id"])
+    assert neu["titel"] == "Sommerfest am See" and neu["tage"][0] == "2027-07-02" and neu["tage"][-1] == "2027-07-04"
+    assert [p["name"] for p in dort] == ["Mara"] and neu["ich"] == neu["anleger"] == dort[0]["id"]
+    assert neu["sprache"] == "en" and dort[0]["sprache"] == "en" and neu["hat_email"] is False
+    assert [a["bezeichnung"] for a in planer.arten(neu["id"])] == [texte.text("en", "art." + k) for k, _, _ in STANDARD_ARTEN]
+    assert _anzahl(planer)[:3] == (vorher[0] + 1, vorher[1] + 1, vorher[2] + 1)  # eigene, neue Verbindung zu Claude
+    assert planer.adressen(neu["id"], neu["ich"])["verbindung"]
+    assert planer.person_zu_verbindung(planer.adressen(neu["id"], neu["ich"])["verbindung"]) == (neu["id"], neu["ich"])
+    # Ohne Sprache gilt die Vorgabe; mit Adresse ist sie klein geschrieben hinterlegt und „Link verloren?“ findet sie.
+    mit = planer.event_anlegen_offen({"titel": "Umzug", "erster_tag": "2027-08-01", "letzter_tag": "2027-08-01",
+                                      "name": "Mara", "email": "Mara@Beispiel.EXAMPLE"})
+    assert mit["sprache"] == "de" and mit["hat_email"] is True
+    assert [e["id"] for e in planer.events_zu_email("mara@beispiel.example")] == [mit["id"]]
+    leer = planer.event_anlegen_offen({"titel": "Grillen", "erster_tag": "2027-08-08", "letzter_tag": "2027-08-08",
+                                       "name": "Mara", "email": ""})
+    assert leer["hat_email"] is False
+
+
+@pytest.mark.parametrize("falsch, code", [
+    ({"titel": "   "}, "titel"),
+    ({"titel": None}, "titel"),
+    ({"name": ""}, "name"),
+    ({"name": None}, "name"),
+    ({"name": "M" * 61}, "zu_lang"),
+    ({"erster_tag": "2027-07-04", "letzter_tag": "2027-07-02"}, "zeitraum"),
+    ({"letzter_tag": "2027-12-31"}, "zeitraum_zu_lang"),
+    ({"sprache": "fr"}, "sprache"),
+    ({"email": "keine-adresse"}, "email"),
+    ({"anleger": 1}, "eingabe"),
+    ({"personen": ["Lea"]}, "eingabe"),
+])
+def test_event_anlegen_offen_schreibt_bei_unsinn_nichts(planer, falsch, code):
+    # AC-05/AC-06: GIVEN ungültiger Titel, Name, Zeitraum, Sprache, E-Mail-Adresse oder ein fremdes Feld / WHEN
+    # event_anlegen_offen läuft / THEN kommt der vorhandene 400-Code, und es gibt kein neues Event, keine Person, keine
+    # Verbindung und keine Arten.
+    vorher = _anzahl(planer)
+    daten = {"titel": "Sommerfest am See", "erster_tag": "2027-07-02", "letzter_tag": "2027-07-04", "name": "Mara",
+             "email": "mara@beispiel.example", "sprache": "de", **falsch}
+    with pytest.raises(Fehler, match=code):
+        planer.event_anlegen_offen(daten)
+    assert _anzahl(planer) == vorher
