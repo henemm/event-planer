@@ -5800,12 +5800,15 @@ async def test_infoseite_rollt_am_handy_nicht_seitlich(infoseite):
 async def test_infoseite_zugaenglich_hell_und_dunkel(infoseite):
     # AC-15: Deutsch und Englisch, hell und dunkel, Handybreite: kein Verstoß gegen color-contrast, kein schwerer oder
     # kritischer Verstoß; genau eine h1, Überschriften folgen aufeinander, jedes Bild hat Alternativtext.
+    # #45: mit bekanntem Event im Gerät, damit axe auch den Knopf „Zu deinen Events“ bewertet.
     from axe_playwright_python.async_playwright import Axe
 
+    bekannt = {"paula.events": GEMERKT, "paula.zuletzt": "silvester"}
     for locale in ("de-DE", "en-GB"):
         for dunkel in (False, True):
-            seite = await infoseite["oeffnen"](sprache=locale, dunkel=dunkel)
+            seite = await infoseite["oeffnen"](sprache=locale, dunkel=dunkel, speicher=bekannt)
             wo = (locale, "dunkel" if dunkel else "hell")
+            await expect(seite.locator("#zu")).to_be_visible()  # sonst prüft axe den Knopf unbemerkt nicht
             assert await axe(seite, "color-contrast") == [], wo
             ergebnis = await Axe().run(seite)
             schwer = [(v["id"], [n["target"] for n in v["nodes"]]) for v in ergebnis.response["violations"]
@@ -5815,4 +5818,10 @@ async def test_infoseite_zugaenglich_hell_und_dunkel(infoseite):
             assert ebenen.count(1) == 1 and ebenen[0] == 1, (wo, ebenen)
             assert all(b <= a + 1 for a, b in zip(ebenen, ebenen[1:])), (wo, ebenen)
             assert await seite.evaluate("[...document.images].every(b => (b.getAttribute('alt') || '').trim())"), wo
+            # Der Knopf schreibt in der Schriftfarbe der Hauptknöpfe, nicht in der Akzentfarbe seiner Fläche.
+            farben = await seite.locator("#zu").evaluate(
+                "k => { const s = getComputedStyle(k), p = document.createElement('i'); p.style.color = 'var(--on-accent)';"
+                " k.after(p); const soll = getComputedStyle(p).color; p.remove();"
+                " return [s.color, s.backgroundColor, soll]; }")
+            assert farben[0] == farben[2] and farben[0] != farben[1], (wo, farben)
             assert not seite.fehler, wo

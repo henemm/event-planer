@@ -1125,7 +1125,7 @@ def test_texte_der_infoseite_in_beiden_katalogen():
 def test_wortlaut_der_notiz_zur_infoseite():
     # AC-06: GIVEN die Kataloge und tests/notizen_stand.json / WHEN sie geprüft werden / THEN hat die Notiz der
     # Infoseite (Nummer 7, weil Issue #39 die 6 belegt) in beiden Sprachen den Wortlaut der Spec (ein Satz, zwei Punkte,
-    # einzeilig, ohne { und }), die Notiznummern laufen lückenlos 1 bis 7, und die Stände der Notizen 1 bis 6 stehen
+    # einzeilig, ohne { und }), die Notiznummern laufen lückenlos ab 1 und enthalten 1 bis 7 (spätere Notizen folgen), und die Stände der Notizen 1 bis 6 stehen
     # unverändert vor dem Stand mit dem Wert 7.
     de, en = texte.KATALOGE["de"], texte.KATALOGE["en"]
     for schluessel, (deutsch, englisch) in SIEBTE_NOTIZ.items():
@@ -1137,7 +1137,7 @@ def test_wortlaut_der_notiz_zur_infoseite():
     for katalog in (de, en):
         assert sorted(s for s in katalog if s.startswith("app.notiz.7.")) == sorted(SIEBTE_NOTIZ)
         nummern = sorted({int(m.group(1)) for m in (re.match(r"app\.notiz\.(\d+)\.", s) for s in katalog) if m})
-        assert nummern == [1, 2, 3, 4, 5, 6, 7], nummern
+        assert nummern[:7] == [1, 2, 3, 4, 5, 6, 7] and nummern == list(range(1, len(nummern) + 1)), nummern
     for schluessel, wortlaut in {**ERSTE_NOTIZ, **ZWEITE_NOTIZ, **DRITTE_NOTIZ, **FUENFTE_NOTIZ, **SECHSTE_NOTIZ}.items():
         assert (de.get(schluessel), en.get(schluessel)) == wortlaut, schluessel
     for sprache in ("de", "en"):
@@ -1149,7 +1149,7 @@ def test_wortlaut_der_notiz_zur_infoseite():
     eintraege = json.loads((Path(__file__).parent / "notizen_stand.json").read_text(encoding="utf-8"))
     staende = list(eintraege.items())
     assert staende[:6] == STAENDE_BIS_NOTIZ_6, staende
-    assert len(staende) == 7 and staende[6][1] == 7 and staende[6][0] not in dict(STAENDE_BIS_NOTIZ_6), staende
+    assert len(staende) >= 7 and staende[6][1] == 7 and staende[6][0] not in dict(STAENDE_BIS_NOTIZ_6), staende
 
 
 async def test_infobilder_je_sprache_mit_richtigem_typ(dienst):

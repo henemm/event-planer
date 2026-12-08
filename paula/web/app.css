@@ -401,7 +401,7 @@ details.verlauf[open] .pfeil{transform:rotate(90deg)}
 /* Infoseite „Was ist Paula?“ unter / (info.html, Issue #40). Baut auf „Seiten ohne Event“ auf (.blatt, .blatt-karte). */
 .info{max-width:680px}
 .info [hidden]{display:none!important}
-.info a{color:var(--accent)}
+.info a:not(.btn){color:var(--accent)}
 .info .blatt-kopf .info-link{margin-left:auto;font:500 .9375rem var(--f-text)}
 .info-link{display:inline-flex;align-items:center;min-height:44px}
 .info .blatt-karte h1{font:700 clamp(1.875rem,7vw,2.5rem)/1.05 var(--f-display);letter-spacing:-.02em;text-wrap:balance}

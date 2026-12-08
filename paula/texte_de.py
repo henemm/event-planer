@@ -181,6 +181,8 @@ TEXTE = {
     "app.notiz.7.satz": "Die Startseite von Paula plant erklärt jetzt, was Paula ist.",
     "app.notiz.7.punkt.1": "Mit Bildern, Beispielen aus Gesprächen mit Claude und den ersten Schritten, auf Deutsch und Englisch.",
     "app.notiz.7.punkt.2": "„Link verloren?“ findest du dort oben und unten.",
+    "app.notiz.8.satz": "Auf der Startseite ist der Knopf „Zu deinen Events“ jetzt lesbar.",
+    "app.notiz.8.punkt.1": "Seine Schrift hatte bisher dieselbe Farbe wie der Knopf.",
     "app.installhinweis.titel": "Paula plant als App",
     "app.installhinweis.iphone": "Unten auf „Teilen“ tippen, dann „Zum Home-Bildschirm“ wählen. Die Schritte stehen auch in den Einstellungen.",
     "app.installhinweis.android": "Paula plant liegt dann auf dem Startbildschirm und öffnet sich ohne Adresszeile.",
