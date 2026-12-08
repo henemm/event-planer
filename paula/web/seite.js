@@ -56,3 +56,16 @@ export async function api(methode, pfad, daten, koepfe = {}) {
   if (!antwort.ok) throw Object.assign(new Error(inhalt.meldung || t('fehler.netz')), { status: antwort.status, code: inhalt.fehler });
   return inhalt;
 }
+
+/** Sprache aus der Adresse (`?sprache=de|en`), sonst die des Browsers (Deutsch, wenn keine passt); dann die Texte dazu.
+ *  Für die Infoseite unter / (Issue #40); Titel des Tabs ist `app.info.titel`. Gibt die gewählte Sprache zurück. */
+export async function texteLadenMitWahl() {
+  const gewaehlt = new URLSearchParams(location.search).get('sprache');
+  sprache = gewaehlt === 'de' || gewaehlt === 'en' ? gewaehlt
+    : (navigator.languages || [navigator.language]).map(s => String(s).slice(0, 2).toLowerCase())
+      .find(s => s === 'de' || s === 'en') || 'de';
+  T = await (await fetch('/api/texte/' + sprache, { cache: 'no-cache' })).json();
+  document.documentElement.lang = sprache;
+  document.title = t('info.titel');
+  return sprache;
+}

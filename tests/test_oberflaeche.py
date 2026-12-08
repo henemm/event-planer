@@ -5668,7 +5668,8 @@ async def test_infoseite_zeigt_vier_bilder_je_sprache(infoseite):
             alt = await bild.get_attribute("alt")
             assert alt and alt.strip() == (await figuren.nth(i).locator("figcaption").inner_text()).strip(), (name, alt)
             await bild.scroll_into_view_if_needed()
-            await expect.poll(lambda: bild.evaluate("b => b.complete && b.naturalWidth"), timeout=5000).to_be_greater_than(0)
+            # Python-Playwright kennt kein expect.poll: warten, bis das Bild geladen ist (naturalWidth > 0).
+            await seite.wait_for_function("b => b.complete && b.naturalWidth > 0", arg=await bild.element_handle(), timeout=5000)
         if sprache == "de":
             await expect(figuren.first.locator("figcaption")).to_have_text("Beim ersten Öffnen: Wer bist du?")
         else:
