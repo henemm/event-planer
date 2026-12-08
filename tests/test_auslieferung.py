@@ -4,6 +4,7 @@ Alle Daten und Adressen sind erfunden.
 """
 import asyncio
 import importlib
+import importlib.util
 import json
 import re
 import sqlite3
@@ -53,19 +54,19 @@ async def abschicken(client, email, **mehr):
 # ---- Seiten --------------------------------------------------------------------------------------------------------
 
 async def test_seiten_ohne_event_mit_strengen_koepfen(dienst):
-    for pfad, skript in (("/link", "/app/link.js"), ("/admin", "/app/betreiber.js")):
-        antwort = await dienst.get(pfad)
-        assert antwort.status == 200 and skript in await antwort.text()
+    # Die Startadresse liefert seit Issue #40 die Infoseite „Was ist Paula?“ (keine Weiterleitung nach /link mehr).
+    for pfad, skript in (("/", "/app/info.js"), ("/link", "/app/link.js"), ("/admin", "/app/betreiber.js")):
+        antwort = await dienst.get(pfad, allow_redirects=False)
+        assert antwort.status == 200 and skript in await antwort.text(), pfad
         assert "default-src 'self'" in antwort.headers["Content-Security-Policy"]
         assert antwort.headers["Referrer-Policy"] == "no-referrer"
-    weiter = await dienst.get("/", allow_redirects=False)
-    assert weiter.status == 302 and weiter.headers["Location"] == "/link"
-    for datei in ("link.js", "betreiber.js", "seite.js"):
+    for datei in ("info.js", "link.js", "betreiber.js", "seite.js"):
         assert (await dienst.get("/app/" + datei)).status == 200
 
 
 def test_seiten_laden_nichts_fremdes_und_kennen_ihre_texte():
-    for datei in ("index.html", "app.js", "link.html", "betreiber.html", "link.js", "betreiber.js", "seite.js"):
+    for datei in ("index.html", "app.js", "link.html", "betreiber.html", "link.js", "betreiber.js", "seite.js", "info.html",
+                  "info.js"):
         inhalt = (WEB / datei).read_text(encoding="utf-8")
         assert not re.search(r"https?://(?!www\.w3\.org/)", inhalt), datei
         assert "style=" not in inhalt, datei  # die strenge Content-Security-Policy erlaubt keine
@@ -968,8 +969,8 @@ async def test_seite_neu_mit_strengen_koepfen(dienst):
         assert antwort.headers.get(kopf) == link.headers.get(kopf), kopf
     assert "default-src 'self'" in antwort.headers["Content-Security-Policy"]
     assert (await dienst.get("/app/neu.js")).status == 200
-    weiter = await dienst.get("/", allow_redirects=False)
-    assert weiter.status == 302 and weiter.headers["Location"] == "/link"
+    start = await dienst.get("/", allow_redirects=False)  # seit Issue #40 die Infoseite statt Weiterleitung nach /link
+    assert start.status == 200 and "/app/info.js" in await start.text()
     assert "/neu" not in await link.text()
 
 
@@ -1022,11 +1023,171 @@ def test_wortlaut_der_seite_neu_und_der_notiz_6():
         assert sorted(s for s in katalog if s.startswith("app.notiz.6.")) == sorted(SECHSTE_NOTIZ)
         assert sorted(s for s in katalog if s.startswith("app.neu_event.")) == sorted(s for s in NEU_EVENT_TEXTE if s.startswith("app."))
         nummern = sorted({int(m.group(1)) for m in (re.match(r"app\.notiz\.(\d+)\.", s) for s in katalog) if m})
-        assert nummern == [1, 2, 3, 4, 5, 6], nummern
+        assert nummern[:6] == [1, 2, 3, 4, 5, 6], nummern  # spätere Notizen (ab 7, Issue #40) dürfen folgen
     for schluessel, (deutsch, englisch) in {**ERSTE_NOTIZ, **ZWEITE_NOTIZ, **DRITTE_NOTIZ, **FUENFTE_NOTIZ}.items():
         assert (de.get(schluessel), en.get(schluessel)) == (deutsch, englisch), schluessel
     for sprache in ("de", "en"):
         assert "app.neu_event.titel" in texte.fuer_app(sprache), sprache
     eintraege = list(json.loads((Path(__file__).parent / "notizen_stand.json").read_text(encoding="utf-8")).items())
     assert eintraege[:5] == STAENDE_BIS_NOTIZ_5, eintraege
-    assert len(eintraege) == 6 and eintraege[5][1] == 6 and eintraege[5][0] not in dict(STAENDE_BIS_NOTIZ_5), eintraege
+    assert len(eintraege) >= 6 and eintraege[5][1] == 6 and eintraege[5][0] not in dict(STAENDE_BIS_NOTIZ_5), eintraege
+# ---- Infoseite „Was ist Paula?“ (Issue #40) --------------------------------------------------------------------------
+
+INFOBILDER = ("wer", "tag", "zeitraum", "eintrag")
+# Die Schlüssel der Infoseite (Spec docs/specs/feature/infoseite-was-ist-paula.md, Tabelle „Textschlüssel“).
+INFO_SCHLUESSEL = {
+    *(f"app.info.{s}" for s in ("titel", "lead", "zu", "kein_link", "link", "prinzipien", "bilder", "bilder.ein",
+                                 "bild.zaehler", "bild.zurueck", "bild.vor", "gespraeche", "gespraeche.ein",
+                                 "gespraech.claude", "schritte", "sprache", "sprache.de", "sprache.en")),
+    *(f"app.info.prinzip.{n}.{teil}" for n in range(1, 10) for teil in ("titel", "text")),
+    *(f"app.info.bild.{name}" for name in INFOBILDER),
+    *(f"app.info.gespraech.{name}.{teil}" for name, zeilen in (("heute", 4), ("eintragen", 4), ("offen", 2))
+      for teil in ("titel", "person", *(str(z) for z in range(1, zeilen + 1)))),
+    *(f"app.info.schritt.{n}" for n in range(1, 5)),
+}
+# Stichproben des freigegebenen Wortlauts (Entwurf docs/artifacts/infoseite-was-ist-paula/index.html, Objekt T).
+INFO_WORTLAUT = {
+    "app.info.titel": ("Was ist Paula?", "What is Paula?"),
+    "app.info.zu": ("Zu deinen Events", "To your events"),
+    "app.info.link": ("Link verloren?", "Lost your link?"),
+    "app.info.gespraech.heute.1": ("Was steht heute für mich an?", "What's on for me today?"),
+    "app.info.gespraech.heute.titel": ("Was steht heute an?", "What's on today?"),
+    "app.info.gespraech.heute.person": ("Ida", "Ida"),
+    "app.info.gespraech.eintragen.person": ("Tom", "Tom"),
+    "app.info.gespraech.offen.person": ("Karl", "Karl"),
+    "app.info.gespraech.claude": ("Claude", "Claude"),
+    "app.info.prinzip.1.titel": ("Ein Plan je Event", "One plan per event"),
+    "app.info.prinzip.9.titel": ("Mit Claude verbinden", "Connect Claude"),
+    "app.info.bild.zaehler": ("Bild {i} von {n}", "Picture {i} of {n}"),
+    "app.info.bild.zurueck": ("Voriges Bild", "Previous picture"),
+    "app.info.bild.vor": ("Nächstes Bild", "Next picture"),
+    "app.info.bild.wer": ("Beim ersten Öffnen: Wer bist du?", "Opening it for the first time: who are you?"),
+    "app.info.schritte": ("So fängst du an", "How to start"),
+    "app.info.schritt.1": ("Öffne den Link, den du zu deinem Event bekommen hast.", "Open the link you were sent for your event."),
+    "app.info.sprache": ("Sprache", "Language"),
+    "app.info.sprache.de": ("Deutsch", "Deutsch"),
+    "app.info.sprache.en": ("English", "English"),
+}
+# Notiz 7 (Wortlaut der Spec, Tabelle „Notiz 6“; Nummer 7, weil Issue #39 die 6 belegt): Schlüssel -> (Deutsch, Englisch).
+SIEBTE_NOTIZ = {
+    "app.notiz.7.satz": ("Die Startseite von Paula plant erklärt jetzt, was Paula ist.",
+                         "The start page of Paula plant now explains what Paula is."),
+    "app.notiz.7.punkt.1": ("Mit Bildern, Beispielen aus Gesprächen mit Claude und den ersten Schritten, auf Deutsch und Englisch.",
+                            "With pictures, examples from conversations with Claude and the first steps, in German and English."),
+    "app.notiz.7.punkt.2": ("„Link verloren?“ findest du dort oben und unten.",
+                            "You will find “Lost your link?” there, at the top and at the bottom."),
+}
+STAENDE_BIS_NOTIZ_6 = [*STAENDE_BIS_NOTIZ_5, ("fe8f0cf0686a4d0f", 6)]
+
+
+async def test_infoseite_wird_unter_der_startadresse_ausgeliefert(dienst):
+    # AC-01: GIVEN der laufende Dienst / WHEN GET / ohne Weiterleitung / THEN 200 mit der Infoseite, den strengen
+    # Köpfen und noindex; GET /link bleibt die Seite „Link verloren?“.
+    antwort = await dienst.get("/", allow_redirects=False)
+    assert antwort.status == 200, antwort.status
+    html = await antwort.text()
+    assert "/app/info.js" in html
+    assert re.search(r'<meta\s+name="robots"\s+content="noindex"\s*/?>', html), html[:400]
+    assert "default-src 'self'" in antwort.headers["Content-Security-Policy"]
+    assert antwort.headers["Referrer-Policy"] == "no-referrer"
+    assert antwort.headers["X-Content-Type-Options"] == "nosniff"
+    assert "Location" not in antwort.headers
+    link = await dienst.get("/link", allow_redirects=False)
+    assert link.status == 200 and "/app/link.js" in await link.text()
+
+
+def test_texte_der_infoseite_in_beiden_katalogen():
+    # AC-05: GIVEN beide Kataloge / WHEN die Schlüssel app.info.* gelesen werden / THEN dieselben Schlüssel in beiden
+    # (vollständig nach der Spec), kein Wert leer, der Wortlaut der Stichproben wie im Entwurf, kein Text im Code.
+    de, en = texte.KATALOGE["de"], texte.KATALOGE["en"]
+    for sprache, katalog in (("de", de), ("en", en)):
+        vorhanden = {s for s in katalog if s.startswith("app.info.")}
+        assert vorhanden == INFO_SCHLUESSEL, (sprache, sorted(INFO_SCHLUESSEL - vorhanden), sorted(vorhanden - INFO_SCHLUESSEL))
+        for schluessel in INFO_SCHLUESSEL:
+            wert = katalog[schluessel]
+            assert isinstance(wert, str) and wert.strip() and wert == wert.strip(), (sprache, schluessel)
+            if sprache == "de":
+                assert not OHNE_UMLAUT.search(wert), (schluessel, wert)
+    for schluessel, (deutsch, englisch) in INFO_WORTLAUT.items():
+        assert de.get(schluessel) == deutsch, schluessel
+        assert en.get(schluessel) == englisch, schluessel
+    for sprache in ("de", "en"):
+        assert "app.info.titel" in texte.fuer_app(sprache), sprache
+    # Sichtbare Texte stehen nur im Katalog, nicht in Gerüst oder Skript der Seite.
+    for datei in ("info.html", "info.js"):
+        inhalt = (WEB / datei).read_text(encoding="utf-8")
+        for schluessel in ("app.info.titel", "app.info.zu", "app.info.lead", "app.info.prinzip.1.titel", "app.info.bild.wer",
+                           "app.info.gespraech.heute.1", "app.info.schritt.1"):
+            for wortlaut in (de[schluessel], en[schluessel]):
+                assert wortlaut not in inhalt, (datei, wortlaut)
+
+
+def test_wortlaut_der_notiz_zur_infoseite():
+    # AC-06: GIVEN die Kataloge und tests/notizen_stand.json / WHEN sie geprüft werden / THEN hat die Notiz der
+    # Infoseite (Nummer 7, weil Issue #39 die 6 belegt) in beiden Sprachen den Wortlaut der Spec (ein Satz, zwei Punkte,
+    # einzeilig, ohne { und }), die Notiznummern laufen lückenlos 1 bis 7, und die Stände der Notizen 1 bis 6 stehen
+    # unverändert vor dem Stand mit dem Wert 7.
+    de, en = texte.KATALOGE["de"], texte.KATALOGE["en"]
+    for schluessel, (deutsch, englisch) in SIEBTE_NOTIZ.items():
+        assert de.get(schluessel) == deutsch, schluessel
+        assert en.get(schluessel) == englisch, schluessel
+        assert not OHNE_UMLAUT.search(deutsch), deutsch
+        for wortlaut in (deutsch, englisch):
+            assert "{" not in wortlaut and "}" not in wortlaut and "\n" not in wortlaut, schluessel
+    for katalog in (de, en):
+        assert sorted(s for s in katalog if s.startswith("app.notiz.7.")) == sorted(SIEBTE_NOTIZ)
+        nummern = sorted({int(m.group(1)) for m in (re.match(r"app\.notiz\.(\d+)\.", s) for s in katalog) if m})
+        assert nummern == [1, 2, 3, 4, 5, 6, 7], nummern
+    for schluessel, wortlaut in {**ERSTE_NOTIZ, **ZWEITE_NOTIZ, **DRITTE_NOTIZ, **FUENFTE_NOTIZ, **SECHSTE_NOTIZ}.items():
+        assert (de.get(schluessel), en.get(schluessel)) == wortlaut, schluessel
+    for sprache in ("de", "en"):
+        assert "app.notiz.7.satz" in texte.fuer_app(sprache), sprache
+    for datei in ("info.js", "info.html", "app.js"):
+        inhalt = (WEB / datei).read_text(encoding="utf-8")
+        for wortlaut in SIEBTE_NOTIZ["app.notiz.7.satz"]:
+            assert wortlaut not in inhalt, (datei, wortlaut)
+    eintraege = json.loads((Path(__file__).parent / "notizen_stand.json").read_text(encoding="utf-8"))
+    staende = list(eintraege.items())
+    assert staende[:6] == STAENDE_BIS_NOTIZ_6, staende
+    assert len(staende) == 7 and staende[6][1] == 7 and staende[6][0] not in dict(STAENDE_BIS_NOTIZ_6), staende
+
+
+async def test_infobilder_je_sprache_mit_richtigem_typ(dienst):
+    # AC-04: GIVEN paula/web/info/ / WHEN GET /app/info/<name>-<sprache>.webp / THEN 200, image/webp, nosniff,
+    # no-cache, Inhalt RIFF…WEBP; zusammen unter 600 KB; Fremdes und unbekannte Endungen weiter 404.
+    gesamt = 0
+    for name in INFOBILDER:
+        for sprache in ("de", "en"):
+            antwort = await dienst.get(f"/app/info/{name}-{sprache}.webp")
+            assert antwort.status == 200, (name, sprache)
+            assert antwort.headers["Content-Type"] == "image/webp", antwort.headers["Content-Type"]
+            assert antwort.headers["X-Content-Type-Options"] == "nosniff"
+            assert antwort.headers["Cache-Control"] == "no-cache"
+            inhalt = await antwort.read()
+            assert inhalt[:4] == b"RIFF" and inhalt[8:12] == b"WEBP", (name, sprache, inhalt[:12])
+            gesamt += len(inhalt)
+    assert gesamt < 600 * 1024, gesamt
+    assert sorted(p.name for p in (WEB / "info").iterdir()) == sorted(
+        f"{name}-{sprache}.webp" for name in INFOBILDER for sprache in ("de", "en"))
+    for pfad in ("/app/info/wer-fr.webp", "/app/info/../../dienst.py", "/app/info/%2e%2e/%2e%2e/dienst.py",
+                 "/app/info/wer-de.exe"):
+        assert (await dienst.get(pfad)).status == 404, pfad
+
+
+def test_infobilder_werkzeug_benennt_die_bilder():
+    # AC-16: GIVEN werkzeuge/infobilder.py / WHEN seine Namensliste gelesen wird / THEN stimmt sie mit den Dateien in
+    # paula/web/info/ und den Schlüsseln app.info.bild.<name> überein; es lädt nichts von fremden Servern.
+    pfad = REPO / "werkzeuge" / "infobilder.py"
+    quelle = pfad.read_text(encoding="utf-8")
+    assert not re.search(r"https?://(?!(127\.0\.0\.1|localhost)\b)", quelle), "das Werkzeug lädt nichts von fremden Servern"
+    spez = importlib.util.spec_from_file_location("infobilder", pfad)
+    werkzeug = importlib.util.module_from_spec(spez)
+    spez.loader.exec_module(werkzeug)  # nur laden: ohne Aufruf von main() entstehen keine Bilder
+    assert tuple(werkzeug.BILDER) == INFOBILDER
+    assert tuple(werkzeug.SPRACHEN) == ("de", "en")
+    for name in werkzeug.BILDER:
+        for sprache in werkzeug.SPRACHEN:
+            assert (WEB / "info" / f"{name}-{sprache}.webp").is_file(), (name, sprache)
+            assert texte.KATALOGE[sprache].get(f"app.info.bild.{name}"), (name, sprache)
+    assert "paula.installhinweis" in quelle  # kein Installationshinweis im Bild
+    assert "en-GB" in quelle and "de-DE" in quelle
