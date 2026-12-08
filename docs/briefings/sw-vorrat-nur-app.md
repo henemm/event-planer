@@ -26,6 +26,7 @@ Automatische Tests in Chromium und WebKit belegen frische Seiten und unveränder
 
 - Offen gehaltene alte Tabs zeigen bis zum Neuladen den alten Stand (dokumentiert).
 - Umfang von sieben App-Dateien übersteigt die Richtgrenze, von dir mit „In einem Stück“ freigegeben.
+- Neu ist ein sichtbarer Hinweistext (Notiz 9 zur neuen Version), von dir gewählt; er hat keinen eigenen Test.
 
 ## Freigabe-Frage
 
