@@ -1,5 +1,5 @@
 // Gemeinsame Bausteine der kleinen Seiten ohne Event („Link erneut schicken“, Betreiber). Wie in app.js steht hier
-// kein sichtbarer Wortlaut; alle Texte kommen aus dem Textkatalog (/api/texte/<sprache>, Schlüssel app.…).
+// kein sichtbarer Wortlaut; alle Texte kommen aus dem Textkatalog (/web/texte/<sprache>, Schlüssel app.…).
 
 export const $ = s => document.querySelector(s);
 export const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -14,7 +14,7 @@ export const te = (schluessel, angaben) => esc(t(schluessel, angaben));
 export async function texteLaden() {
   sprache = (navigator.languages || [navigator.language]).map(s => String(s).slice(0, 2).toLowerCase())
     .find(s => s === 'de' || s === 'en') || 'de';
-  T = await (await fetch('/api/texte/' + sprache, { cache: 'no-cache' })).json();
+  T = await (await fetch('/web/texte/' + sprache, { cache: 'no-cache' })).json();
   document.documentElement.lang = sprache;
   document.title = t('name');
 }
@@ -64,7 +64,7 @@ export async function texteLadenMitWahl() {
   sprache = gewaehlt === 'de' || gewaehlt === 'en' ? gewaehlt
     : (navigator.languages || [navigator.language]).map(s => String(s).slice(0, 2).toLowerCase())
       .find(s => s === 'de' || s === 'en') || 'de';
-  T = await (await fetch('/api/texte/' + sprache, { cache: 'no-cache' })).json();
+  T = await (await fetch('/web/texte/' + sprache, { cache: 'no-cache' })).json();
   document.documentElement.lang = sprache;
   document.title = t('info.titel');
   return sprache;

@@ -92,7 +92,7 @@ Der Helfer hat Dateien unter `/app/…` bei früheren Besuchen der Seiten bereit
 
 - **Input:** Aufruf von `/`, `/neu`, `/link`, `/admin` in einem Browser, dessen Seite vom Helfer betreut wird (Helfer vorher über `/e/…` installiert).
 - **Output:** Gestaltung, Skripte, Symbole, Infobilder und Texte dieser Seiten kommen immer vom Server (`/web/…`), nie aus dem Vorrat. Die App unter `/e/…` bekommt weiter die Dateien ihrer laufenden Version aus dem Vorrat, auch ohne Netz, bis „Aktualisieren“ getippt ist.
-- **Side effects:** Im Vorrat `paula-<Kennung>` entsteht nichts unter `/web/…`. Neue sichtbare Texte, neue Berechtigungen, neue Abhängigkeiten oder geänderte AppStorage-Schlüssel entstehen nicht.
+- **Side effects:** Im Vorrat `paula-<Kennung>` entsteht nichts unter `/web/…`. Einziger neuer sichtbarer Text ist die Notiz 9 zur neuen Version (`app.notiz.9.*`, de/en, Wortlaut vom Product Owner am 8.12.2026 gewählt, siehe Issue-Kommentar); die geänderten Dateien unter `paula/web/` ergeben einen neuen Stand der App. Weitere sichtbare Texte, neue Berechtigungen, neue Abhängigkeiten oder geänderte AppStorage-Schlüssel entstehen nicht.
 
 ## Known Limitations
 
@@ -147,3 +147,4 @@ Alle Tests zuerst rot, dann grün. Browsertests laufen in Chromium und WebKit mi
 ## Changelog
 
 - 2026-12-08: Initial spec created
+- 2026-12-08: Notiz 9 ergänzt (neuer Stand der App durch die geänderten Seiten; Wortlaut vom Product Owner gewählt)

@@ -183,6 +183,8 @@ TEXTE = {
     "app.notiz.7.punkt.2": "„Link verloren?“ findest du dort oben und unten.",
     "app.notiz.8.satz": "Auf der Startseite ist der Knopf „Zu deinen Events“ jetzt lesbar.",
     "app.notiz.8.punkt.1": "Seine Schrift hatte bisher dieselbe Farbe wie der Knopf.",
+    "app.notiz.9.satz": "Die Startseite zeigt Neues jetzt sofort.",
+    "app.notiz.9.punkt.1": "Bisher konnte sie auf dem iPhone noch eine Weile den alten Stand zeigen.",
     "app.installhinweis.titel": "Paula plant als App",
     "app.installhinweis.iphone": "Unten auf „Teilen“ tippen, dann „Zum Home-Bildschirm“ wählen. Die Schritte stehen auch in den Einstellungen.",
     "app.installhinweis.android": "Paula plant liegt dann auf dem Startbildschirm und öffnet sich ohne Adresszeile.",
