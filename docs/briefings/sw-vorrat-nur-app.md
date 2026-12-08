@@ -1,7 +1,7 @@
 ---
 spec_file: docs/specs/bugfix/sw-vorrat-nur-app.md
-spec_sha256: 7ff80c51ee2173903b7c6b962f5986a545105ea2349ed7e803f9709655a6e46e
-spec_frozen_sha256: aa93a1ddd6985e349167091eba64f74a635d604ad964bdaada630c07d72fc714
+spec_sha256: 4a32fdd61e729ce1896d82507603e57d0174ffa7de94ab9d1088857e999e1bfe
+spec_frozen_sha256: 845349e9b8576cf6434fcf49b44973202d19454ccf874c4f42d4c63e361b924b
 ---
 
 # PO-Briefing: sw-vorrat-nur-app
