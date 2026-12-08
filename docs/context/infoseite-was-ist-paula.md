@@ -31,3 +31,44 @@ Offene Infoseite in einfacher Sprache (DE/EN), analog „Was ist Frieda?“ (hen
 - Kundenwirkung: Jede Person, die die blanke Adresse öffnet, sieht künftig die Infoseite statt „Link verloren?“.
 - Bilder im öffentlichen Repo: nur erfundene Beispieldaten.
 - Bildgröße und Ladezeit; die CSP erlaubt nur eigene Quellen.
+
+## Analysis
+
+### Art und Umfang
+Feature, eine neue öffentliche Seite. Kein Eingriff in Datenmodell, Schnittstelle oder App.
+
+### Ansatz (Entscheidung Tech Lead)
+- **GET `/`** liefert `paula/web/info.html` (FileResponse, `_SEITE_KOEPFE`) statt 302 nach `/link`. `/link` bleibt unverändert.
+- **Neue Dateien:** `paula/web/info.html` (Gerüst ohne Texte), `paula/web/info.js` (baut die Seite aus `app.info.*`), Bilder unter `paula/web/info/<name>-<sprache>.webp`, ausgeliefert über das vorhandene `app_datei` (`/app/info/…`); `_DATEI_ARTEN` bekommt `.webp`.
+- **Sprache:** `?sprache=de|en` vor Browsersprache; neue Funktion am Ende von `seite.js` (Absprache mit #39: keine Änderung an bestehenden Funktionen). Umschalter im Fuß als Links `?sprache=…` mit `aria-current`.
+- **„Zu deinen Events“:** `info.js` liest `localStorage['paula.zuletzt']` und zeigt den Knopf nur, wenn dieser Schlüssel in `paula.events` steht → `/e/<schlüssel>`. Kein Dienstaufruf nötig.
+- **Bilder:** Skript `werkzeuge/infobilder.py` (Python-Playwright wie die Tests, Chromium, 390×700 CSS-px, Faktor 1,5, fester Tag, fremde Anfragen gesperrt) startet den Dienst mit `tests/beispiel.py` je Sprache, nimmt die Ansichten auf und wandelt PNG im Browser per `canvas.toDataURL('image/webp')` um. Damit keine neue Bibliothek (kein Pillow). Nur hell, je Sprache.
+- **Sprechblasen** wie Frieda (`.blase.person` rechts, `.blase.claude` links), Texte `app.info.gespraech.<name>.*`.
+- **CSS:** ein Abschnitt „Infoseite“ am Ende von `app.css`, sonst die Bausteine von „Seiten ohne Event“.
+- **Service Worker:** `/` läuft nicht über den Vorrat (nur `/e/`, `/app/`, `/api/texte/`); Bilder unter `/app/info/` landen bei Bedarf im Vorrat der Version. Keine Änderung an `sw.js` nötig.
+- **Indexierung:** wie die übrigen Seiten `noindex` (Paula ist eine Instanz für einen Freundeskreis, kein öffentliches Angebot).
+
+### Betroffene Dateien
+| Datei | Art |
+|---|---|
+| `paula/dienst.py` (`wurzel_seite`, `_DATEI_ARTEN`) | MODIFY |
+| `paula/web/info.html`, `paula/web/info.js` | CREATE |
+| `paula/web/info/*.webp` | CREATE (erzeugt) |
+| `paula/web/seite.js` (eine Funktion am Ende) | MODIFY |
+| `paula/web/app.css` (Abschnitt am Ende) | MODIFY |
+| `paula/texte_de.py`, `paula/texte_en.py` (`app.info.*`) | MODIFY |
+| `werkzeuge/infobilder.py` | CREATE |
+| `tests/test_auslieferung.py`, `tests/test_oberflaeche.py` | MODIFY |
+| `docs/umsetzung.md`, `docs/produkt.md` | MODIFY |
+
+### Abhängigkeiten
+- `seite.js`, `app.css`, Textkataloge werden parallel von #39 geändert; Absprache: nur anhängen. Wer später ausliefert, gleicht ab.
+- Verweis auf `/neu`: erst, wenn #39 ausgeliefert ist (dann Knopf „Eigenes Event anlegen“ auf der Infoseite); bis dahin „Erste Schritte“ ohne diesen Knopf.
+
+### Risiko
+Mittel: Die blanke Adresse zeigt künftig etwas anderes (alte Links auf `/link` und `/e/…` bleiben). Bilder vergrößern das Repo um einige hundert KB.
+
+### Reihenfolge
+1. Entwurf als Artefakt (Wortlaute, Aufbau, Bildauswahl) → Freigabe PO → Inhalt ins Issue.
+2. Spec, Tests (Auslieferung `/`, Köpfe, Texte beider Sprachen, Sprachumschalter, Knopf „Zu deinen Events“, Bilder vorhanden, axe hell/dunkel).
+3. Bau, Bilder erzeugen, Prüfung, Einspielen.
