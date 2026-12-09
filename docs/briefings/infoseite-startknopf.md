@@ -1,7 +1,7 @@
 ---
 spec_file: docs/specs/fast/infoseite-startknopf.md
-spec_sha256: 6fc50f02725a066ddacf81b6b250090e6b28c7b7d1d45f521bac208a6cf74e7c
-spec_frozen_sha256: 915915449847f998408569140cb4a9b197326ea1619f311c425d500e08afe9bf
+spec_sha256: 4f3d59d853d120b059e7cb0d4e2d51aced6ed5d1d33c19b6e757999d2fc26265
+spec_frozen_sha256: e11398a77f490cc589cc272f6e892164a7b1cf2ed0665fa6212c160428ea694c
 ---
 
 # PO-Briefing: infoseite-startknopf
@@ -20,12 +20,13 @@ Live öffnet der Knopf auf neuen und bekannten Geräten „Dein eigenes Event“
 
 ## Wie geprüft wird
 
-Browser-Tests prüfen Knopf, deutsche und englische Texte und den Weg bis zum angelegten Event; Bremsen und Telegram-Meldung werden nicht neu getestet.
+Browser-Tests am Handy prüfen Knopf, deutsche und englische Texte und den Weg bis zum Event; Bremsen und Telegram-Meldung bleiben ungetestet.
 
 ## Kritische Anmerkungen
 
-- Bremsen und Telegram-Meldung bleiben unverändert; die Spec setzt sie als fertig voraus und prüft sie nicht erneut.
-- Zusätzlich ändern sich zwei Erklärtexte der Infoseite; das war nicht wörtlich verlangt, folgt aber dem Knopf.
+- Zusätzlich ändern sich zwei Erklärtexte der Infoseite; nicht wörtlich verlangt, folgt aber dem Knopf.
+- Bekanntes Gerät: Knöpfe stehen am schmalen Handy untereinander; das „Nebeneinander“ auf breitem Bildschirm wird nicht getestet.
+- Bremsen und Telegram-Meldung bleiben unverändert und werden nicht erneut geprüft.
 
 ## Freigabe-Frage
 
