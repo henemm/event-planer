@@ -182,6 +182,8 @@ TEXTE = {
     "app.notiz.7.punkt.2": "You will find “Lost your link?” there, at the top and at the bottom.",
     "app.notiz.8.satz": "On the start page, the “To your events” button is now readable.",
     "app.notiz.8.punkt.1": "Its text used to have the same colour as the button.",
+    "app.notiz.9.satz": "The start page now shows what’s new right away.",
+    "app.notiz.9.punkt.1": "Until now, it could keep showing the old version on the iPhone for a while.",
     "app.installhinweis.titel": "Paula plant as an app",
     "app.installhinweis.iphone": "Tap “Share” at the bottom, then choose “Add to Home Screen”. The steps are also in the settings.",
     "app.installhinweis.android": "Paula plant then sits on the home screen and opens without an address bar.",

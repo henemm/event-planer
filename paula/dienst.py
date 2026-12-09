@@ -547,6 +547,8 @@ def app_bauen(einstellungen: Einstellungen, planer: Planer | None = None) -> web
     r.add_get("/sw.js", app_helfer)
     r.add_get("/e/{schluessel}", app_seite)
     r.add_get("/app/{pfad:.+}", app_datei)
+    r.add_get("/web/texte/{sprache}", app_texte)
+    r.add_get("/web/{pfad:.+}", app_datei)
     r.add_get("/api/betreiber/events", events_lesen)
     r.add_post("/api/betreiber/events", event_anlegen)
     r.add_patch("/api/betreiber/events/{id}", event_aendern)

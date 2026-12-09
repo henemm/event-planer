@@ -55,13 +55,14 @@ async def abschicken(client, email, **mehr):
 
 async def test_seiten_ohne_event_mit_strengen_koepfen(dienst):
     # Die Startadresse liefert seit Issue #40 die Infoseite „Was ist Paula?“ (keine Weiterleitung nach /link mehr).
-    for pfad, skript in (("/", "/app/info.js"), ("/link", "/app/link.js"), ("/admin", "/app/betreiber.js")):
+    for pfad, skript in (("/", "/web/info.js"), ("/link", "/web/link.js"), ("/admin", "/web/betreiber.js")):
         antwort = await dienst.get(pfad, allow_redirects=False)
         assert antwort.status == 200 and skript in await antwort.text(), pfad
         assert "default-src 'self'" in antwort.headers["Content-Security-Policy"]
         assert antwort.headers["Referrer-Policy"] == "no-referrer"
     for datei in ("info.js", "link.js", "betreiber.js", "seite.js"):
-        assert (await dienst.get("/app/" + datei)).status == 200
+        assert (await dienst.get("/web/" + datei)).status == 200
+        assert (await dienst.get("/app/" + datei)).status == 200  # bleibt für Geräte mit altem Stand der Seiten
 
 
 def test_seiten_laden_nichts_fremdes_und_kennen_ihre_texte():
@@ -963,14 +964,14 @@ async def test_seite_neu_mit_strengen_koepfen(dienst):
     # neu.js und seite.js; „/“ und „/link“ bleiben, wie sie sind (AC-13).
     antwort = await dienst.get("/neu")
     seite = await antwort.text()
-    assert antwort.status == 200 and "/app/neu.js" in seite and "/app/seite.js" in seite
+    assert antwort.status == 200 and "/web/neu.js" in seite and "/web/seite.js" in seite
     link = await dienst.get("/link")
     for kopf in ("Content-Security-Policy", "Referrer-Policy", "Cache-Control", "X-Content-Type-Options"):
         assert antwort.headers.get(kopf) == link.headers.get(kopf), kopf
     assert "default-src 'self'" in antwort.headers["Content-Security-Policy"]
-    assert (await dienst.get("/app/neu.js")).status == 200
+    assert (await dienst.get("/web/neu.js")).status == 200
     start = await dienst.get("/", allow_redirects=False)  # seit Issue #40 die Infoseite statt Weiterleitung nach /link
-    assert start.status == 200 and "/app/info.js" in await start.text()
+    assert start.status == 200 and "/web/info.js" in await start.text()
     assert "/neu" not in await link.text()
 
 
@@ -1086,14 +1087,14 @@ async def test_infoseite_wird_unter_der_startadresse_ausgeliefert(dienst):
     antwort = await dienst.get("/", allow_redirects=False)
     assert antwort.status == 200, antwort.status
     html = await antwort.text()
-    assert "/app/info.js" in html
+    assert "/web/info.js" in html
     assert re.search(r'<meta\s+name="robots"\s+content="noindex"\s*/?>', html), html[:400]
     assert "default-src 'self'" in antwort.headers["Content-Security-Policy"]
     assert antwort.headers["Referrer-Policy"] == "no-referrer"
     assert antwort.headers["X-Content-Type-Options"] == "nosniff"
     assert "Location" not in antwort.headers
     link = await dienst.get("/link", allow_redirects=False)
-    assert link.status == 200 and "/app/link.js" in await link.text()
+    assert link.status == 200 and "/web/link.js" in await link.text()
 
 
 def test_texte_der_infoseite_in_beiden_katalogen():
@@ -1191,3 +1192,66 @@ def test_infobilder_werkzeug_benennt_die_bilder():
             assert texte.KATALOGE[sprache].get(f"app.info.bild.{name}"), (name, sprache)
     assert "paula.installhinweis" in quelle  # kein Installationshinweis im Bild
     assert "en-GB" in quelle and "de-DE" in quelle
+
+
+# ---- Seiten ohne Event am Vorrat vorbei (Issue #47) ---------------------------------------------------------------
+# Die Seiten ohne Event laden alles unter /web/…; der Helfer fängt nur /e/…, /app/… und /api/texte/… ab.
+
+SEITEN_OHNE_EVENT = ("/", "/neu", "/link", "/admin")
+SKRIPTE_DER_SEITEN = ("seite.js", "info.js", "neu.js", "link.js", "betreiber.js")
+
+
+async def test_seiten_ohne_event_verweisen_nicht_auf_den_vorrat(dienst):
+    # AC-5 (Wächter): GIVEN die ausgelieferten Seiten und ihre Skripte / WHEN ihr Text gelesen wird / THEN steht darin
+    # weder /app/ noch /api/texte/; die Seiten und die Skripte mit eigenen Abrufen nennen /web/.
+    for pfad in SEITEN_OHNE_EVENT:
+        html = await (await dienst.get(pfad, allow_redirects=False)).text()
+        assert "/app/" not in html and "/api/texte/" not in html, (pfad, re.findall(r"/(?:app|api/texte)/[^\"' ]*", html))
+        assert "/web/" in html, pfad
+    for datei in SKRIPTE_DER_SEITEN:
+        antwort = await dienst.get("/web/" + datei)
+        assert antwort.status == 200, datei
+        quelle = await antwort.text()
+        assert "/app/" not in quelle and "/api/texte/" not in quelle, datei
+    for datei in ("seite.js", "info.js"):
+        assert "/web/" in (WEB / datei).read_text(encoding="utf-8"), datei
+
+
+async def test_web_adressen_mit_den_koepfen_der_app(dienst):
+    # AC-6: GIVEN der Dienst / WHEN Schriften, Texte, Gestaltung, Symbol und Infobilder unter /web/ abgefragt werden /
+    # THEN 200, no-cache und nosniff, wie unter /app/.
+    schriften = sorted(p.name for p in (WEB / "schriften").glob("*.woff2"))
+    assert schriften
+    pfade = ([f"/web/schriften/{s}" for s in schriften] + ["/web/app.css", "/web/symbol.svg", "/web/symbol-apple-180.png"]
+             + [f"/web/info/{n}-{sp}.webp" for n in INFOBILDER for sp in ("de", "en")])
+    for pfad in pfade:
+        antwort = await dienst.get(pfad)
+        assert antwort.status == 200, pfad
+        assert antwort.headers["Cache-Control"] == "no-cache", pfad
+        assert antwort.headers["X-Content-Type-Options"] == "nosniff", pfad
+        app = await dienst.get(pfad.replace("/web/", "/app/", 1))
+        assert antwort.headers["Content-Type"] == app.headers["Content-Type"], pfad
+    texte_de = await dienst.get("/web/texte/de")
+    assert texte_de.status == 200 and texte_de.headers["Cache-Control"] == "no-cache"
+    assert (await texte_de.json()) == (await (await dienst.get("/api/texte/de")).json())
+
+
+@pytest.mark.parametrize("sprache", ["de", "en", "fr", "xx"])
+async def test_web_texte_wie_api_texte(dienst, sprache):
+    # AC-7: GIVEN eine bekannte oder unbekannte Sprache / WHEN /web/texte/<sprache> abgefragt wird / THEN dieselbe
+    # Antwort wie /api/texte/<sprache> (unbekannt: Rückfall auf Deutsch), mit denselben Köpfen.
+    web_antwort, api_antwort = await dienst.get(f"/web/texte/{sprache}"), await dienst.get(f"/api/texte/{sprache}")
+    assert web_antwort.status == api_antwort.status == 200
+    assert (await web_antwort.json()) == (await api_antwort.json())
+    for kopf in ("Content-Type", "Cache-Control"):
+        assert web_antwort.headers.get(kopf) == api_antwort.headers.get(kopf), kopf
+
+
+@pytest.mark.parametrize("pfad", ["../dienst.py", "%2e%2e/dienst.py", "schriften", "sw.js.map", "info/wer-fr.webp",
+                                  "info/wer-de.exe", "info/../../dienst.py", "texte"])
+async def test_web_weist_ab_wie_app(dienst, pfad):
+    # AC-8: GIVEN Pfade außerhalb von paula/web/ oder ohne erlaubte Dateiart / WHEN unter /web/ abgefragt /
+    # THEN 404, genau wie unter /app/ — und die Route /web/ gibt es überhaupt (sonst wäre 404 kein Beleg).
+    assert (await dienst.get("/web/app.css")).status == 200
+    assert (await dienst.get("/web/" + pfad)).status == 404, pfad
+    assert (await dienst.get("/app/" + pfad)).status == 404, pfad

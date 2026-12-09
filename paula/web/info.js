@@ -63,7 +63,7 @@ $('#bilderEin').textContent = t('info.bilder.ein');
 const galerie = $('#galerie');
 galerie.setAttribute('aria-label', t('info.bilder'));
 galerie.innerHTML = BILDER.map(name => `
-  <figure><img src="/app/info/${name}-${sprache}.webp" alt="${te(`info.bild.${name}`)}" width="585" height="1050" loading="lazy">
+  <figure><img src="/web/info/${name}-${sprache}.webp" alt="${te(`info.bild.${name}`)}" width="585" height="1050" loading="lazy">
     <figcaption>${te(`info.bild.${name}`)}</figcaption></figure>`).join('');
 $('#zurueck').setAttribute('aria-label', t('info.bild.zurueck'));
 $('#vor').setAttribute('aria-label', t('info.bild.vor'));
