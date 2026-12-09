@@ -1,0 +1,107 @@
+.........................................................F.............. [ 12%]
+........................................................................ [ 25%]
+................................FFFFFFFFFFFFF........................... [ 38%]
+........................................................................ [ 51%]
+........................................................................ [ 64%]
+........................................................................ [ 77%]
+........................................................................ [ 90%]
+....................................................                     [100%]
+=================================== FAILURES ===================================
+_______________ test_telegram_einstellungen_in_vorlage_und_doku ________________
+tests/test_auslieferung.py:1268: in test_telegram_einstellungen_in_vorlage_und_doku
+    assert zeile, f"{name} fehlt in der Vorlage"
+E   AssertionError: PAULA_TELEGRAM_TOKEN fehlt in der Vorlage
+E   assert None
+_______________________ test_meldung_mit_ziel_und_thema ________________________
+tests/test_melden.py:81: in test_meldung_mit_ziel_und_thema
+    from paula import melden
+E   ImportError: cannot import name 'melden' from 'paula' (/home/hem/event-planer/.claude/worktrees/issue-42-telegram-neue-events/paula/__init__.py)
+_________________________ test_ohne_thema_kein_thread __________________________
+tests/test_melden.py:99: in test_ohne_thema_kein_thread
+    paula = await _paula(aiohttp_client, planer, _einstellungen(telegram["adresse"], thema=""))
+                                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_melden.py:48: in _einstellungen
+    return Einstellungen(daten=":memory:", adresse="https://paula.example", telegram_token=token, telegram_ziel=ziel,
+E   TypeError: Einstellungen.__init__() got an unexpected keyword argument 'telegram_token'
+____________________ test_ohne_zugang_keine_meldung[fehlt0] ____________________
+tests/test_melden.py:111: in test_ohne_zugang_keine_meldung
+    einstellungen = _einstellungen(telegram["adresse"], **fehlt)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_melden.py:48: in _einstellungen
+    return Einstellungen(daten=":memory:", adresse="https://paula.example", telegram_token=token, telegram_ziel=ziel,
+E   TypeError: Einstellungen.__init__() got an unexpected keyword argument 'telegram_token'
+____________________ test_ohne_zugang_keine_meldung[fehlt1] ____________________
+tests/test_melden.py:111: in test_ohne_zugang_keine_meldung
+    einstellungen = _einstellungen(telegram["adresse"], **fehlt)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_melden.py:48: in _einstellungen
+    return Einstellungen(daten=":memory:", adresse="https://paula.example", telegram_token=token, telegram_ziel=ziel,
+E   TypeError: Einstellungen.__init__() got an unexpected keyword argument 'telegram_token'
+_____________________ test_einstellungen_aus_der_umgebung ______________________
+tests/test_melden.py:126: in test_einstellungen_aus_der_umgebung
+    assert (e.telegram_token, e.telegram_ziel, e.telegram_thema) == (TOKEN, ZIEL, THEMA)
+            ^^^^^^^^^^^^^^^^
+E   AttributeError: 'Einstellungen' object has no attribute 'telegram_token'
+__________________ test_haengendes_telegram_haelt_nichts_auf ___________________
+tests/test_melden.py:135: in test_haengendes_telegram_haelt_nichts_auf
+    from paula import melden
+E   ImportError: cannot import name 'melden' from 'paula' (/home/hem/event-planer/.claude/worktrees/issue-42-telegram-neue-events/paula/__init__.py)
+________________ test_fehler_nur_eine_logzeile_ohne_token[403] _________________
+tests/test_melden.py:164: in test_fehler_nur_eine_logzeile_ohne_token
+    paula = await _paula(aiohttp_client, planer, _einstellungen(adresse))
+                                                 ^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_melden.py:48: in _einstellungen
+    return Einstellungen(daten=":memory:", adresse="https://paula.example", telegram_token=token, telegram_ziel=ziel,
+E   TypeError: Einstellungen.__init__() got an unexpected keyword argument 'telegram_token'
+________________ test_fehler_nur_eine_logzeile_ohne_token[500] _________________
+tests/test_melden.py:164: in test_fehler_nur_eine_logzeile_ohne_token
+    paula = await _paula(aiohttp_client, planer, _einstellungen(adresse))
+                                                 ^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_melden.py:48: in _einstellungen
+    return Einstellungen(daten=":memory:", adresse="https://paula.example", telegram_token=token, telegram_ziel=ziel,
+E   TypeError: Einstellungen.__init__() got an unexpected keyword argument 'telegram_token'
+________________ test_fehler_nur_eine_logzeile_ohne_token[weg] _________________
+tests/test_melden.py:164: in test_fehler_nur_eine_logzeile_ohne_token
+    paula = await _paula(aiohttp_client, planer, _einstellungen(adresse))
+                                                 ^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_melden.py:48: in _einstellungen
+    return Einstellungen(daten=":memory:", adresse="https://paula.example", telegram_token=token, telegram_ziel=ziel,
+E   TypeError: Einstellungen.__init__() got an unexpected keyword argument 'telegram_token'
+_____________________ test_nachricht_ohne_adresse_und_link _____________________
+tests/test_melden.py:185: in test_nachricht_ohne_adresse_und_link
+    paula = await _paula(aiohttp_client, planer, _einstellungen(telegram["adresse"]))
+                                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_melden.py:48: in _einstellungen
+    return Einstellungen(daten=":memory:", adresse="https://paula.example", telegram_token=token, telegram_ziel=ziel,
+E   TypeError: Einstellungen.__init__() got an unexpected keyword argument 'telegram_token'
+_____________________ test_abgelehnt_wird_nichts_gemeldet ______________________
+tests/test_melden.py:199: in test_abgelehnt_wird_nichts_gemeldet
+    paula = await _paula(aiohttp_client, planer, _einstellungen(telegram["adresse"]))
+                                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_melden.py:48: in _einstellungen
+    return Einstellungen(daten=":memory:", adresse="https://paula.example", telegram_token=token, telegram_ziel=ziel,
+E   TypeError: Einstellungen.__init__() got an unexpected keyword argument 'telegram_token'
+___________________ test_wortlaut_in_der_sprache_der_instanz ___________________
+tests/test_melden.py:217: in test_wortlaut_in_der_sprache_der_instanz
+    from paula import melden, texte, texte_de, texte_en
+E   ImportError: cannot import name 'melden' from 'paula' (/home/hem/event-planer/.claude/worktrees/issue-42-telegram-neue-events/paula/__init__.py)
+_____________________ test_nachricht_wirft_antwort_bleibt ______________________
+tests/test_melden.py:238: in test_nachricht_wirft_antwort_bleibt
+    from paula import melden
+E   ImportError: cannot import name 'melden' from 'paula' (/home/hem/event-planer/.claude/worktrees/issue-42-telegram-neue-events/paula/__init__.py)
+=========================== short test summary info ============================
+FAILED tests/test_auslieferung.py::test_telegram_einstellungen_in_vorlage_und_doku
+FAILED tests/test_melden.py::test_meldung_mit_ziel_und_thema - ImportError: c...
+FAILED tests/test_melden.py::test_ohne_thema_kein_thread - TypeError: Einstel...
+FAILED tests/test_melden.py::test_ohne_zugang_keine_meldung[fehlt0] - TypeErr...
+FAILED tests/test_melden.py::test_ohne_zugang_keine_meldung[fehlt1] - TypeErr...
+FAILED tests/test_melden.py::test_einstellungen_aus_der_umgebung - AttributeE...
+FAILED tests/test_melden.py::test_haengendes_telegram_haelt_nichts_auf - Impo...
+FAILED tests/test_melden.py::test_fehler_nur_eine_logzeile_ohne_token[403] - ...
+FAILED tests/test_melden.py::test_fehler_nur_eine_logzeile_ohne_token[500] - ...
+FAILED tests/test_melden.py::test_fehler_nur_eine_logzeile_ohne_token[weg] - ...
+FAILED tests/test_melden.py::test_nachricht_ohne_adresse_und_link - TypeError...
+FAILED tests/test_melden.py::test_abgelehnt_wird_nichts_gemeldet - TypeError:...
+FAILED tests/test_melden.py::test_wortlaut_in_der_sprache_der_instanz - Impor...
+FAILED tests/test_melden.py::test_nachricht_wirft_antwort_bleibt - ImportErro...
+14 failed, 542 passed in 456.46s (0:07:36)
