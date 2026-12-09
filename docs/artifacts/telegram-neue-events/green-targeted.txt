@@ -1,0 +1,14 @@
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-9.2.0, pluggy-1.7.0
+rootdir: /home/hem/event-planer/.claude/worktrees/issue-42-telegram-neue-events
+configfile: pytest.ini
+plugins: asyncio-1.5.0, aiohttp-1.1.1
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 111 items
+
+tests/test_melden.py .............                                       [ 11%]
+tests/test_auslieferung.py ............................................. [ 52%]
+.............                                                            [ 63%]
+tests/test_dienst.py ........................................            [100%]
+
+============================= 111 passed in 1.97s ==============================

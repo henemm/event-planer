@@ -33,7 +33,8 @@ async def telegram(aiohttp_server):
 
     app = web.Application()
     app.router.add_post("/bot{token}/sendMessage", senden)
-    server = await aiohttp_server(app)
+    # Ohne Access-Log: das wäre das Serverlog von Telegram (mit Token im Pfad), nicht Paulas Log.
+    server = await aiohttp_server(app, access_log=None)
     zustand["adresse"] = str(server.make_url("")).rstrip("/")
     return zustand
 

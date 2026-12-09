@@ -1,0 +1,16 @@
+Screenshot skipped: Keine sichtbare Änderung: nur Hintergrundmeldung an Telegram
+Running qa_gate.test_command (timeout 1200 s), output: /home/hem/event-planer/.claude/worktrees/issue-42-telegram-neue-events/docs/artifacts/telegram-neue-events/test-run-output.txt
+........................................................................ [ 12%]
+........................................................................ [ 25%]
+........................................................................ [ 38%]
+........................................................................ [ 51%]
+........................................................................ [ 64%]
+........................................................................ [ 77%]
+........................................................................ [ 90%]
+....................................................                     [100%]
+556 passed in 452.14s (0:07:32)
+Checklist: Dialog valid: 12 Punkte bewiesen, 2 Runden, Verdict VERIFIED.
+
+VERIFIED:Tests PASSED: 556 passed
+Workflow: telegram-neue-events  [file]
+Commit is now allowed.

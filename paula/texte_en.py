@@ -536,6 +536,7 @@ TEXTE = {
     "mail.link.betreff": "Your links to Paula plant",
     "mail.link.event": "{titel} ({zeitraum})\n{link}",
     "mail.link.text": "Hello,\n\nhere are the links to the events you created with this email address:\n\n{events}\n\nAnyone with a link can join the event. So only share it with people who should help plan.\n\nYou didn't ask for these links? Then simply delete this email; nothing changes.\n\nPaula plant\n{seite}",
+    "melden.neu_event": "New event on Paula plant: {titel}\nDates: {zeitraum}\nCreated by: {name}\nEvent language: {sprache}",
     "app.link.titel": "Lost your link?",
     "app.link.text": "If you created an event and left an email address, you can get the links sent to you again here.",
     "app.link.feld": "Email address",
