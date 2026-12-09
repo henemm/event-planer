@@ -1,0 +1,8 @@
+    s = self._flavour.realpath(self, strict=strict)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen posixpath>", line 432, in realpath
+  File "<frozen posixpath>", line 476, in _joinrealpath
+ValueError: embedded null byte
+=========================== short test summary info ============================
+FAILED tests/test_auslieferung.py::test_pfad_mit_nul_byte_bekommt_404 - Asser...
+1 failed, 58 deselected in 1.74s
