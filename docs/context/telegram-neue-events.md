@@ -50,3 +50,51 @@ Nachricht; Überschneidung höchstens in `dienst.py`.
   Instanz kopieren, ohne die Werte anzuzeigen.
 - #47-Sitzung „issue-47-sw-cache-be“: ändert app_bauen und event_neu nicht; nur zwei Routen /web/… in dienst.py und
   Textschlüssel app.notiz.9.*; meldet sich vor dem Einspielen auf dem Server. Vor dem Ausliefern auf main rebasen.
+
+## Analysis
+
+### Art
+Feature (neuer Meldeweg nach außen), Analyse aus Quellcode und strategischer Bewertung (Plan/Sonnet), 9.12.2026.
+
+### Ansatz „sofort“
+- In `event_neu` nach dem Gelingen (nach `zaehlen`) eine asyncio-Task starten, festgehalten in `bremsen["unterwegs"]`
+  wie bei `link_schicken`. Antwort 201 geht sofort raus; die Task läuft unabhängig.
+- Senden mit aiohttp (schon Abhängigkeit, kein Pool-Thread), Zeitlimit ca. 10 s, POST an Bot-API `sendMessage`
+  mit `chat_id`, optional `message_thread_id`, Klartext ohne `parse_mode` (kein Escaping-Risiko).
+- Fehler nur ins Log, und zwar nur Fehlerart/HTTP-Status, nie `str(e)`, `exception()` oder die URL (enthält das Token).
+- Neues Modul `paula/melden.py` (Nachricht bauen, senden); Texte im Katalog, Sprache = Vorgabesprache der Instanz.
+- Einstellungen: `PAULA_TELEGRAM_TOKEN`, `PAULA_TELEGRAM_ZIEL` (chat_id), `PAULA_TELEGRAM_THEMA` (optional),
+  `PAULA_MELDEN` = `sofort` | `tag` (Vorgabe `sofort`). Ohne Token oder Ziel: nichts senden.
+- Inhalt (Spec, Entwurf an PO): Titel, Name des Anlegers, Zeitraum, Sprache des Events. Nie E-Mail, nie Event-Link
+  (der Link gibt vollen Zugang).
+
+### Ansatz „Tageszusammenfassung“
+- Keine Warteschlange: Abfrage auf `events` (`erstellt` > Merker, angelegt über /neu).
+- Merker über Neustarts: neue Schema-Stufe mit Tabelle `meldestand(id=1, bis TEXT)`, gesetzt erst nach erfolgreichem
+  Senden. Alternative ohne Persistenz verliert bei Neustart Meldungen oder sendet doppelt; Spalte `events.gemeldet`
+  wäre ein größerer Eingriff in alte Daten.
+- Schleife nach Muster `_erinnerungen` (cleanup_ctx), nur im Modus `tag`, Uhrzeit als Einstellung.
+
+### Varianten (Schätzung App-Code)
+| Variante | App-Dateien | Zeilen |
+|---|---|---|
+| A: nur sofort | 4 (melden.py neu, dienst.py, einstellungen.py, texte_de/en) | 70–90 |
+| B: nur Zusammenfassung | 5 (A + speicher.py) | 120–150 |
+| C: beides | 5–6 | 180–230 |
+Dazu Vorlage `betrieb/einstellungen.beispiel`, `docs/betrieb.md`, Tests (Fake-Telegram-Server, nie echte Aufrufe).
+
+### Empfehlung
+Aufteilen: #42 liefert „sofort“ mit Ziel als Einstellung (Variante A). Die Tageszusammenfassung samt Umschalter
+und Schema-Stufe wird ein eigenes Issue und erst gebaut, wenn es zu viel wird (deckt sich mit der PO-Ergänzung vom
+8.12.2026). Vorteil: die nicht zurücknehmbare Schema-Änderung bleibt draußen, Grenze je Änderung klar eingehalten.
+Alternative: C in einem Zug (an der Grenze von 5 Dateien/250 Zeilen); kippt, wenn der PO den Umschalter sofort
+nutzbar haben will. PO-Bestätigung nötig, weil das Issue den Umschalter nennt.
+
+### Risiken
+- Token in Logs/Fehlertexten → nur Fehlerart loggen, Test prüft Log auf Token.
+- Menge: Bremse `neu_gesamt` begrenzt auf 30 neue Events/Tag, gemeldet wird nur Gelungenes.
+- Name geht an Telegram (Drittanbieter); E-Mail nie.
+- Parallelsitzung #47 berührt `dienst.py` (Routen); vor dem Ausliefern auf neuesten Stand bringen.
+
+### Entscheidung PO (9.12.2026)
+„Erst nur sofort“: #42 = Variante A ohne `PAULA_MELDEN`; Tageszusammenfassung samt Umschalter und Schema-Stufe → #50, erst bei Bedarf.
