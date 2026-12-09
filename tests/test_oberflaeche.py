@@ -5661,7 +5661,7 @@ async def test_infoseite_hat_den_aufbau(infoseite):
     await expect(seite.locator("h1")).to_have_count(1)
     await expect(seite.locator("h1")).to_have_text("Was ist Paula?")
     await expect(seite.get_by_text("Paula plant", exact=True).first).to_be_visible()
-    await expect(seite.get_by_text("Paula ist für Events gedacht, zu denen du einen Link bekommen hast.", exact=False)).to_be_visible()
+    await expect(seite.get_by_text(INFO_KEIN_LINK["de"], exact=True)).to_be_visible()
     ueberschriften = await seite.evaluate(UEBERSCHRIFTEN)
     assert [t for e, t in ueberschriften if e == 2] == INFO_H2["de"], ueberschriften
     # Unter „So funktioniert Paula“ neun Kacheln, unter den Gesprächen drei Überschriften.
@@ -5678,7 +5678,7 @@ async def test_infoseite_hat_den_aufbau(infoseite):
     await expect(seite.locator("figure img")).to_have_count(4)
     schritte = seite.locator("ol > li")
     await expect(schritte).to_have_count(4)
-    await expect(schritte.first).to_have_text("Öffne den Link, den du zu deinem Event bekommen hast.")
+    await expect(schritte.first).to_have_text(INFO_SCHRITT_1["de"])
     # „Link verloren?“ oben (über der h1) und unten (unter den Schritten), beide auf /link.
     links = seite.get_by_role("link", name="Link verloren?", exact=True)
     await expect(links).to_have_count(2)
@@ -5809,7 +5809,7 @@ async def test_infoseite_umschalter_mit_aria_current(infoseite):
     await expect(seite.locator("figure figcaption").first).to_have_text("Opening it for the first time: who are you?")
     assert (await seite.locator("figure img").first.get_attribute("src")).endswith("wer-en.webp")
     await expect(seite.get_by_role("heading", name="What's on today?")).to_be_visible()
-    await expect(seite.locator("ol > li").first).to_have_text("Open the link you were sent for your event.")
+    await expect(seite.locator("ol > li").first).to_have_text(INFO_SCHRITT_1["en"])
     await expect(seite.get_by_role("link", name="English", exact=True)).to_have_attribute("aria-current", "true")
     assert await seite.get_by_role("link", name="Deutsch", exact=True).get_attribute("aria-current") is None
     await expect(seite.get_by_role("link", name="Lost your link?", exact=True)).to_have_count(2)
@@ -5895,3 +5895,81 @@ async def test_infoseite_zugaenglich_hell_und_dunkel(infoseite):
                 " return [s.color, s.backgroundColor, soll]; }")
             assert farben[0] == farben[2] and farben[0] != farben[1], (wo, farben)
             assert not seite.fehler, wo
+
+
+# ---- Infoseite führt zum eigenen Event (Issue #52) -------------------------------------------------------------------
+# Spec: docs/specs/fast/infoseite-startknopf.md. Alle Angaben sind erfunden.
+
+INFO_NEU = {"de": "Eigenes Event anlegen", "en": "Create your own event"}
+INFO_KEIN_LINK = {"de": "Du hast einen Link zu einem Event bekommen? Öffne ihn, dann bist du dabei. Sonst legst du hier "
+                        "dein eigenes Event an.",
+                  "en": "Been sent a link to an event? Open it and you're in. Otherwise, create your own event here."}
+INFO_SCHRITT_1 = {"de": "Öffne den Link, den du zu einem Event bekommen hast, oder leg mit „Eigenes Event anlegen“ dein "
+                        "eigenes an.",
+                  "en": "Open the link you were sent for an event, or create your own with “Create your own event”."}
+
+
+def eigenes_event(seite, sprache="de"):
+    return seite.get_by_role("link", name=INFO_NEU[sprache], exact=True)
+
+
+async def knopfart(locator):
+    return await locator.evaluate("e => e.className")
+
+
+async def test_infoseite_neues_geraet_hat_knopf_zum_eigenen_event(infoseite):
+    # AC-1: GIVEN neues Gerät, Deutsch, Handybreite / WHEN / geöffnet / THEN gefüllter Knopf „Eigenes Event anlegen“
+    # auf /neu in der ersten Karte über „So funktioniert Paula“, kein „Zu deinen Events“, Satz und Schritt 1 neu.
+    seite = await infoseite["oeffnen"]()
+    knopf = eigenes_event(seite)
+    await expect(knopf).to_be_visible()
+    assert await knopf.get_attribute("href") == "/neu"
+    assert await knopfart(knopf) == "btn"
+    assert (await lage(knopf))[3] <= (await lage(seite.get_by_role("heading", name="So funktioniert Paula")))[1]
+    await expect(zu_deinen_events(seite)).to_have_count(0)
+    await expect(seite.get_by_text(INFO_KEIN_LINK["de"], exact=True)).to_be_visible()
+    await expect(seite.locator("ol > li").first).to_have_text(INFO_SCHRITT_1["de"])
+    await kein_seitliches_rollen(seite)
+    assert not seite.fehler
+
+
+async def test_infoseite_bekanntes_geraet_hat_beide_knoepfe(infoseite):
+    # AC-2: GIVEN bekanntes Gerät / WHEN / geöffnet / THEN zuerst „Zu deinen Events“ (gefüllt), daneben
+    # „Eigenes Event anlegen“ (ruhig, /neu), beide in derselben Zeile.
+    seite = await infoseite["oeffnen"](speicher={"paula.events": GEMERKT, "paula.zuletzt": "silvester"})
+    zu, neu = zu_deinen_events(seite), eigenes_event(seite)
+    await expect(zu).to_be_visible()
+    await expect(neu).to_be_visible()
+    assert await zu.get_attribute("href") == "/e/silvester" and await neu.get_attribute("href") == "/neu"
+    assert await knopfart(zu) == "btn" and await knopfart(neu) == "btn quiet"
+    lz, ln = await lage(zu), await lage(neu)
+    # „Zu deinen Events“ zuerst: daneben, oder am schmalen Handy darunter (die Zeile bricht um).
+    assert (lz[2] <= ln[0] and abs(lz[1] - ln[1]) < 2) or lz[3] <= ln[1], (lz, ln)
+    assert ln[1] <= (await lage(seite.get_by_role("heading", name="So funktioniert Paula")))[1]
+    await kein_seitliches_rollen(seite)
+    assert not seite.fehler
+
+
+async def test_infoseite_knopf_zum_eigenen_event_englisch(infoseite):
+    # AC-3: GIVEN Englisch per Adresse / WHEN geöffnet / THEN Knopf, Satz und Schritt 1 englisch.
+    seite = await infoseite["oeffnen"]("/?sprache=en")
+    await expect(eigenes_event(seite, "en")).to_be_visible()
+    assert await eigenes_event(seite, "en").get_attribute("href") == "/neu"
+    await expect(seite.get_by_text(INFO_KEIN_LINK["en"], exact=True)).to_be_visible()
+    await expect(seite.locator("ol > li").first).to_have_text(INFO_SCHRITT_1["en"])
+    assert not seite.fehler
+
+
+async def test_infoseite_fuehrt_bis_zum_eigenen_event(infoseite, planer):
+    # AC-4: GIVEN neues Gerät auf der Infoseite / WHEN „Eigenes Event anlegen“ angetippt und /neu ausgefüllt wird /
+    # THEN öffnet sich „Dein eigenes Event“ und danach das neue Event.
+    seite = await infoseite["oeffnen"]()
+    await eigenes_event(seite).click()
+    await expect(seite.get_by_role("heading", name="Dein eigenes Event")).to_be_visible()
+    assert seite.url.rstrip("/") == infoseite["basis"] + "/neu"
+    await neu_ausfuellen(seite, "Laternenfest im Hof", "2027-11-11", "2027-11-11", "Juna")
+    await seite.get_by_role("button", name="Event anlegen").click()
+    await expect(seite.locator("#dlg h2")).to_have_text("Laternenfest im Hof ist angelegt")
+    neu = next(e for e in planer.events() if e["titel"] == "Laternenfest im Hof")
+    assert seite.url.endswith("/e/" + neu["schluessel"])
+    assert not seite.fehler

@@ -48,10 +48,12 @@ $('#titel').textContent = t('info.titel');
 $('#lead').textContent = t('info.lead');
 $('#keinLink').textContent = t('info.kein_link');
 const event = bekanntesEvent();
+$('#neu').textContent = t('info.neu');
 if (event) {
   $('#zu').textContent = t('info.zu');
   $('#zu').href = '/e/' + encodeURIComponent(event);
-  $('#zuOrt').hidden = false;
+  $('#zu').hidden = false;
+  $('#neu').classList.add('quiet');  // Der Weg zu den eigenen Events führt, das neue Event steht ruhig daneben (Issue #52)
 }
 
 $('#prinzipienTitel').textContent = t('info.prinzipien');
