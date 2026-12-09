@@ -1062,7 +1062,7 @@ def test_wortlaut_der_seite_neu_und_der_notiz_6():
 INFOBILDER = ("wer", "tag", "zeitraum", "eintrag")
 # Die Schlüssel der Infoseite (Spec docs/specs/feature/infoseite-was-ist-paula.md, Tabelle „Textschlüssel“).
 INFO_SCHLUESSEL = {
-    *(f"app.info.{s}" for s in ("titel", "lead", "zu", "kein_link", "link", "prinzipien", "bilder", "bilder.ein",
+    *(f"app.info.{s}" for s in ("titel", "lead", "zu", "neu", "kein_link", "link", "prinzipien", "bilder", "bilder.ein",
                                  "bild.zaehler", "bild.zurueck", "bild.vor", "gespraeche", "gespraeche.ein",
                                  "gespraech.claude", "schritte", "sprache", "sprache.de", "sprache.en")),
     *(f"app.info.prinzip.{n}.{teil}" for n in range(1, 10) for teil in ("titel", "text")),
@@ -1075,6 +1075,7 @@ INFO_SCHLUESSEL = {
 INFO_WORTLAUT = {
     "app.info.titel": ("Was ist Paula?", "What is Paula?"),
     "app.info.zu": ("Zu deinen Events", "To your events"),
+    "app.info.neu": ("Eigenes Event anlegen", "Create your own event"),
     "app.info.link": ("Link verloren?", "Lost your link?"),
     "app.info.gespraech.heute.1": ("Was steht heute für mich an?", "What's on for me today?"),
     "app.info.gespraech.heute.titel": ("Was steht heute an?", "What's on today?"),
@@ -1089,7 +1090,8 @@ INFO_WORTLAUT = {
     "app.info.bild.vor": ("Nächstes Bild", "Next picture"),
     "app.info.bild.wer": ("Beim ersten Öffnen: Wer bist du?", "Opening it for the first time: who are you?"),
     "app.info.schritte": ("So fängst du an", "How to start"),
-    "app.info.schritt.1": ("Öffne den Link, den du zu deinem Event bekommen hast.", "Open the link you were sent for your event."),
+    "app.info.schritt.1": ("Öffne den Link, den du zu einem Event bekommen hast, oder leg mit „Eigenes Event anlegen“ dein eigenes an.",
+                           "Open the link you were sent for an event, or create your own with “Create your own event”."),
     "app.info.sprache": ("Sprache", "Language"),
     "app.info.sprache.de": ("Deutsch", "Deutsch"),
     "app.info.sprache.en": ("English", "English"),
