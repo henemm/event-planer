@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+from paula import texte
 from paula.dienst import app_bauen
 from paula.einstellungen import Einstellungen
 
@@ -807,6 +808,21 @@ async def test_neu_unsinn_wird_abgelehnt_und_zaehlt_nicht(dienst):
     assert not any(herkunft.zeiten.values()) and not any(gesamt.zeiten.values())
     for _ in range(3):
         assert (await _neu(dienst)).status == 201
+
+
+async def test_neu_sprache_ohne_text_gibt_400(dienst, planer):
+    # AC-02 (#41): Liste, Objekt oder Zahl als Sprache gibt 400 `sprache` in der Browser-Sprache, ohne zu schreiben
+    # oder zu zählen.
+    herkunft, gesamt = _neu_bremsen(dienst)
+    vorher = len(planer.events())
+    for wert in ([], {}, 7):
+        antwort = await dienst.post("/api/neu", json={**MARA, "sprache": wert},
+                                    headers={"Accept-Language": "en", "X-Real-IP": "198.51.100.1"})
+        assert antwort.status == 400, wert
+        gefunden = await antwort.json()
+        assert gefunden["fehler"] == "sprache" and gefunden["meldung"] == texte.KATALOGE["en"]["fehler.sprache"], wert
+    assert len(planer.events()) == vorher
+    assert not any(herkunft.zeiten.values()) and not any(gesamt.zeiten.values())
 
 
 async def test_neu_bremse_je_herkunft(dienst, planer):
