@@ -136,6 +136,18 @@ async def test_mail_in_der_sprache_der_seite(dienst, postfach):
     assert m["betreff"] == "Your links to Paula plant" and "(31 Dec 2026 to 1 Jan 2027)" in m["text"]
 
 
+async def test_sprache_ohne_text_gilt_als_fehlend(dienst, postfach):
+    # AC-01 (#41): eine Liste oder ein Objekt als Sprache gilt wie ein unbekannter Text als fehlend (Browser-Sprache).
+    for wert in ([], {}):
+        dienst.app[BREMSEN]["adresse"] = mail.Bremse(*mail.JE_ADRESSE)  # je Adresse nur eine Mail in 15 Minuten
+        antwort = await dienst.post("/api/link", json={"email": "ida@beispiel.example", "sprache": wert},
+                                    headers={"Accept-Language": "en"})
+        await asyncio.gather(*dienst.app[BREMSEN]["unterwegs"])
+        assert antwort.status == 200 and await antwort.json() == {"ok": True}
+    betreffe = [m["betreff"] for m in mails(postfach)]
+    assert betreffe == ["Your links to Paula plant"] * 2
+
+
 async def test_bremse_je_adresse_und_je_herkunft(dienst, postfach):
     for _ in range(3):
         assert (await abschicken(dienst, "ida@beispiel.example")).status == 200

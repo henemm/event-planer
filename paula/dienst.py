@@ -49,6 +49,12 @@ def _sprache(anfrage: web.Request) -> str:
     return texte.sprache_aus_kopf(anfrage.headers.get("Accept-Language"))
 
 
+def _sprache_aus(daten: dict, anfrage: web.Request) -> str:
+    """Sprache aus dem Körper, wenn es ein bekannter Katalog ist, sonst die des Browsers (Issue #41)."""
+    sprache = daten.get("sprache")
+    return sprache if isinstance(sprache, str) and sprache in texte.KATALOGE else _sprache(anfrage)
+
+
 @web.middleware
 async def _fehler(anfrage: web.Request, handler):
     """Fachliche Fehler werden zu einer Antwort mit Kennung und Text in der Sprache der Person."""
@@ -247,7 +253,7 @@ async def link_schicken(anfrage: web.Request) -> web.Response:
     """
     einstellungen, bremsen = anfrage.app[EINSTELLUNGEN], anfrage.app[BREMSEN]
     daten = await _daten(anfrage)
-    sprache = daten.get("sprache") if daten.get("sprache") in texte.KATALOGE else _sprache(anfrage)
+    sprache = _sprache_aus(daten, anfrage)
     anfrage[SPRACHE] = sprache
     if not einstellungen.mail_bereit:
         raise Fehler("mail_fehlt")
@@ -281,7 +287,7 @@ async def event_neu(anfrage: web.Request) -> web.Response:
     """
     bremsen = anfrage.app[BREMSEN]
     daten = await _daten(anfrage)
-    anfrage[SPRACHE] = daten.get("sprache") if daten.get("sprache") in texte.KATALOGE else _sprache(anfrage)
+    anfrage[SPRACHE] = _sprache_aus(daten, anfrage)
     daten.setdefault("sprache", anfrage[SPRACHE])
     herkunft = _herkunft(anfrage)
     if not bremsen["neu_herkunft"].frei(herkunft) or not bremsen["neu_gesamt"].frei():

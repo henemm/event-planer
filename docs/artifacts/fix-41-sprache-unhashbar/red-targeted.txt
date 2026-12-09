@@ -1,0 +1,25 @@
+
+tests/test_auslieferung.py:145: AssertionError
+------------------------------ Captured log call -------------------------------
+ERROR    aiohttp.server:web_protocol.py:548 Error handling request from 127.0.0.1
+Traceback (most recent call last):
+  File "/home/hem/event-planer/.claude/worktrees/issue-41-sprache-500/.venv/lib/python3.12/site-packages/aiohttp/web_protocol.py", line 577, in _handle_request
+    resp = await request_handler(request)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/hem/event-planer/.claude/worktrees/issue-41-sprache-500/.venv/lib/python3.12/site-packages/aiohttp/web_app.py", line 563, in _handle
+    return await handler(request)
+           ^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/hem/event-planer/.claude/worktrees/issue-41-sprache-500/.venv/lib/python3.12/site-packages/aiohttp/web_middlewares.py", line 117, in impl
+    return await handler(request)
+           ^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/hem/event-planer/.claude/worktrees/issue-41-sprache-500/paula/dienst.py", line 56, in _fehler
+    return await handler(anfrage)
+           ^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/hem/event-planer/.claude/worktrees/issue-41-sprache-500/paula/dienst.py", line 250, in link_schicken
+    sprache = daten.get("sprache") if daten.get("sprache") in texte.KATALOGE else _sprache(anfrage)
+                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+TypeError: unhashable type: 'list'
+=========================== short test summary info ============================
+FAILED tests/test_dienst.py::test_neu_sprache_ohne_text_gibt_400 - AssertionE...
+FAILED tests/test_auslieferung.py::test_sprache_ohne_text_gilt_als_fehlend - ...
+2 failed in 0.14s
