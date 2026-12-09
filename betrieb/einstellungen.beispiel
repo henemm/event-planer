@@ -30,6 +30,12 @@ PAULA_SMTP_PASSWORT=
 PAULA_ABSENDER=paula@example.org
 # Antworten auf die Mails gehen an diese Adresse (Kopf Reply-To). Leer: kein solcher Kopf, Antworten gehen an den Absender.
 PAULA_ANTWORT_AN=
+# Telegram-Meldung, wenn jemand über /neu ein Event anlegt: Titel, Zeitraum, Name des Anlegers und Sprache des Events
+# (nie E-Mail-Adresse oder Link). Token des Bots und Ziel (Chat oder Gruppe, chat_id); Thema nur bei einer Gruppe mit
+# Themen (message_thread_id). Ohne Token oder Ziel: keine Meldung.
+PAULA_TELEGRAM_TOKEN=
+PAULA_TELEGRAM_ZIEL=
+PAULA_TELEGRAM_THEMA=
 
 # Überwachung der Sicherung: Adresse (https://…), die nach jeder gelungenen Sicherung einmal aufgerufen wird, etwa ein
 # Heartbeat des Überwachungsdienstes. Scheitert die Sicherung, bleibt der Aufruf aus. Leer: keine Meldung.

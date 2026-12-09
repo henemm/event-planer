@@ -25,6 +25,7 @@ Gedächtnis zwischen den Sitzungen. Je Arbeitspaket eine frische Sitzung; sie li
 | 16 | Abgelegte App auf dem iPhone: Höhenausgleich, kein Überrollen, Prüfung von Symbol und Haken (Issue #27) | gebaut (7.12.2026); Mini-Spec `docs/specs/fast/iphone-eigenheiten.md` |
 | 17 | Eigenes Event ohne Admin: offene Seite `/neu` mit Bremsen (Issue #39) | gebaut (8.12.2026); Spec `docs/specs/feature/freunde-einladen-neu.md`; nginx-Ort `/api/neu` auf dem Server einspielen |
 | 18 | Infoseite „Was ist Paula?“ unter `/`: Prinzipien, Bilder zum Blättern, Beispiel-Gespräche mit Claude, erste Schritte, Deutsch und Englisch (Issue #40) | gebaut (8.12.2026); Spec `docs/specs/feature/infoseite-was-ist-paula.md` |
+| 19 | Telegram-Meldung an Paula, wenn jemand über `/neu` ein Event anlegt (Issue #42) | gebaut (9.12.2026); Spec `docs/specs/feature/telegram-neue-events.md`; Token und Ziel in der Einstellungsdatei auf dem Server eintragen (`docs/betrieb.md`) |
 
 Nach Paket 2 hat der Product Owner die laufende Web-App mit erfundenen Beispieldaten als Bildschirmfotos gesehen (Handy, Tablet, Desktop, hell und dunkel). In Paket 3 hat er die Verwaltungs-Dialoge vorab als Entwurf gesehen und freigegeben („So bauen“), danach die fertigen Dialoge als Bildschirmfotos. In Paket 4 hat er die Liste der Werkzeuge mit ihren deutschen Beschreibungen und Beispiel-Gespräche als Entwurf gesehen. In Paket 4b hat er die neuen Seiten der Einstellungen und drei Beispiel-Gespräche mit mehreren Events als Entwurf gesehen und freigegeben („So bauen“), dazu entschieden: E-Mail-Adresse beim Anlegen freiwillig. In Paket 5 hat er als Entwurf gesehen, wie Einträge in einer Kalender-App aussehen (Titel, Notiz, neuer Hinweistext), und freigegeben („So bauen“), dazu entschieden: zusätzlich ein Abo für alle eigenen Events. In Paket 6 hat er Wortlaut und Aussehen der Mitteilungen, die Zeile „Ohne Netz“, die Seite „Erinnerungen“ und „App installieren“ als Entwurf gesehen und freigegeben („So bauen“), dazu entschieden: Paula erinnert selbst mit festen Zeiten, ohne Einstellung (siehe „Erinnerungen“). In Paket 7 hat er Admin-Seite, „Link verloren?“ und den Wortlaut der Mail als Entwurf gesehen und freigegeben, dazu entschieden: „Admin“ statt „Betreiber“ in allem Sichtbaren; Paula läuft neben Frieda unter eigener Unteradresse, eingerichtet von einer Claude-Sitzung auf dem Server; Mails über Brevo.
 
@@ -187,6 +188,17 @@ Spec `docs/specs/feature/freunde-einladen-neu.md`. Entscheidung des Product Owne
 - **Bremsen** (nur im Speicher, ein Neustart setzt sie zurück): 3 neue Events je Stunde je Herkunft (`neu_herkunft`, `X-Real-IP` nur vom Server davor) und 30 je 24 Stunden gesamt (`neu_gesamt`); voll: 429 `zu_viele_events`. Die Bremsen prüfen vorher (`Bremse.frei`) und zählen erst nach dem Gelingen (`Bremse.zaehlen`); eine mit 400 abgelehnte Eingabe zählt nicht. Dazu nginx: `location = /api/neu` mit der vorhandenen Zone `paula_link`.
 - **Texte:** `app.neu_event.*` (das Präfix `app.neu.*` gehört dem Versions-Hinweis) und `fehler.zu_viele_events` in beiden Katalogen; **Notiz 6** (`app.notiz.6.satz`, `.punkt.1`, `.punkt.2`), Stand in `tests/notizen_stand.json`.
 - **Nicht hier:** Nichts verweist auf `/neu`. `GET /` liefert seit Issue #40 die Infoseite „Was ist Paula?“ (siehe unten); der Verweis von dort auf `/neu` ist Folgearbeit.
+
+### Telegram-Meldung bei neuem Event (Issue #42)
+
+Spec `docs/specs/feature/telegram-neue-events.md`.
+
+- **Ablauf:** Nach dem Anlegen über `POST /api/neu` startet `dienst.py` die Aufgabe `_neu_melden` und antwortet sofort mit 201, ohne auf Telegram zu warten. Die Aufgabe steht in `bremsen["unterwegs"]` (wie der Mailversand) und wird nach Ende ausgetragen; `melden.senden` bricht nach 10 Sekunden ab.
+- **Modul `paula/melden.py`:** `nachricht()` baut den Text in der Vorgabesprache der Instanz (Titel, Zeitraum, Anleger, Sprache des Events; Zeitraum wie in der Link-Mail), `senden()` ruft `sendMessage` der Telegram-Bot-Schnittstelle auf. Der Text kommt aus `melden.neu_event` in beiden Katalogen.
+- **Einstellungen** (`paula/einstellungen.py`, Vorlage `betrieb/einstellungen.beispiel`): `PAULA_TELEGRAM_TOKEN` und `PAULA_TELEGRAM_ZIEL` sind beide nötig (`telegram_bereit`); fehlt eines, passiert nichts und es wird nichts geloggt. Optional `PAULA_TELEGRAM_THEMA` (Thema einer Gruppe, wird als `message_thread_id` mitgeschickt).
+- **Datenschutz und Fehler:** Nie in der Nachricht: E-Mail-Adresse und Link. Fehler (Netz, Zeitüberschreitung, Status ungleich 200) erscheinen nur als eine Logzeile mit Fehlerart oder Status, ohne Adresse (sie enthält das Token), Ausnahmetext oder Antwort von Telegram; keine Wiederholung. Das Event bleibt in jedem Fall angelegt.
+- **Tests:** `tests/test_melden.py` (Fake-Server statt echtem Telegram), dazu ein Eintrag in `tests/test_auslieferung.py` (Vorlage und Doku nennen die Einstellungen).
+- **Offen:** Das Thema geht als Text statt als Zahl hinaus; ob die echte Schnittstelle das annimmt, zeigt der erste Testlauf auf dem Server.
 
 ## Kalender-Arten je Person (Issue #22)
 

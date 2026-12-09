@@ -1255,3 +1255,20 @@ async def test_web_weist_ab_wie_app(dienst, pfad):
     assert (await dienst.get("/web/app.css")).status == 200
     assert (await dienst.get("/web/" + pfad)).status == 404, pfad
     assert (await dienst.get("/app/" + pfad)).status == 404, pfad
+
+
+# ---- Telegram-Meldung bei neuem Event (Issue #42) -----------------------------------------------------------------
+
+def test_telegram_einstellungen_in_vorlage_und_doku():
+    # Test 10 / AC-10: GIVEN Vorlage und Doku / WHEN geprüft / THEN stehen PAULA_TELEGRAM_TOKEN, _ZIEL und _THEMA in der
+    # Vorlage leer (kein echtes Token, keine echte Chat-Nummer) und in docs/betrieb.md, samt Hinweis auf den Namen.
+    vorlage, anleitung = lies("betrieb/einstellungen.beispiel"), lies("docs/betrieb.md")
+    for name in ("PAULA_TELEGRAM_TOKEN", "PAULA_TELEGRAM_ZIEL", "PAULA_TELEGRAM_THEMA"):
+        zeile = re.search(rf"^{name}=(.*)$", vorlage, re.MULTILINE)
+        assert zeile, f"{name} fehlt in der Vorlage"
+        assert zeile.group(1).strip() == "", f"{name} hat in der Vorlage einen Wert"
+        assert name in anleitung, f"docs/betrieb.md: {name} fehlt"
+    assert not re.search(r"\b\d{6,}:[\w-]{20,}", vorlage + anleitung)  # kein Bot-Token
+    assert not re.search(r"-100\d{6,}", vorlage + anleitung)  # keine Chat-Nummer einer Gruppe
+    assert "Telegram" in anleitung and re.search(r"Name[^\n]*Telegram|Telegram[^\n]*Name", anleitung)
+    assert "PAULA_TELEGRAM_ADRESSE" not in vorlage

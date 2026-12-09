@@ -17,7 +17,7 @@ from pathlib import Path
 import aiohttp
 from aiohttp import web
 
-from . import erinnern, kalender, konnektor, mail, push, texte, versionswort
+from . import erinnern, kalender, konnektor, mail, melden, push, texte, versionswort
 from .einstellungen import Einstellungen
 from .regeln import Fehler
 from .speicher import Planer
@@ -289,7 +289,23 @@ async def event_neu(anfrage: web.Request) -> web.Response:
     event = _planer(anfrage).event_anlegen_offen(daten)
     bremsen["neu_herkunft"].zaehlen(herkunft)
     bremsen["neu_gesamt"].zaehlen()
+    aufgabe = asyncio.create_task(_neu_melden(anfrage.app[EINSTELLUNGEN], _planer(anfrage), event))
+    bremsen["unterwegs"].add(aufgabe)  # festhalten, bis die Meldung draußen ist
+    aufgabe.add_done_callback(bremsen["unterwegs"].discard)
     return web.json_response({"event": event}, status=201)
+
+
+async def _neu_melden(einstellungen: Einstellungen, planer: Planer, event: dict) -> None:
+    """Meldet ein neues Event an Telegram; Fehler nur als eine Logzeile mit der Fehlerart (nie Text oder Traceback)."""
+    if not einstellungen.telegram_bereit:
+        return
+    try:
+        name = planer.person_lesen(event["id"], event["ich"])["name"]
+        text = melden.nachricht(einstellungen, event, name)
+    except Exception as e:
+        logging.getLogger("paula.melden").warning("Telegram-Meldung fehlgeschlagen: %s", type(e).__name__)
+        return
+    await melden.senden(einstellungen, text)
 
 
 async def _mail_senden(einstellungen: Einstellungen, an: str, betreff: str, text: str) -> None:

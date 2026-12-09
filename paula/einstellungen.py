@@ -23,10 +23,19 @@ class Einstellungen:
     antwort_an: str = ""  # PAULA_ANTWORT_AN: wohin Antworten auf die Mails gehen (Reply-To); ohne Angabe an den Absender
     sicherung_melden: str = ""  # PAULA_SICHERUNG_MELDEN: Adresse (https://…), die nach jeder gelungenen Sicherung aufgerufen wird
     mail_datei: str = ""  # PAULA_MAIL_DATEI: nur zum Ausprobieren; statt zu senden je Mail eine JSON-Zeile in diese Datei
+    # Telegram-Meldung bei neuem Event über /neu; ohne Token und Ziel wird nichts gemeldet.
+    telegram_token: str = ""  # PAULA_TELEGRAM_TOKEN: Zugang des Bots
+    telegram_ziel: str = ""  # PAULA_TELEGRAM_ZIEL: Chat oder Gruppe (chat_id)
+    telegram_thema: str = ""  # PAULA_TELEGRAM_THEMA: optional, Thema in der Gruppe (message_thread_id)
+    telegram_adresse: str = "https://api.telegram.org"  # nicht aus der Umgebung; nur Tests setzen sie anders
 
     @property
     def mail_bereit(self) -> bool:
         return bool(self.smtp_server or self.mail_datei)
+
+    @property
+    def telegram_bereit(self) -> bool:
+        return bool(self.telegram_token and self.telegram_ziel)
 
 
 def laden(umgebung=None) -> Einstellungen:
@@ -48,4 +57,7 @@ def laden(umgebung=None) -> Einstellungen:
         antwort_an=u.get("PAULA_ANTWORT_AN", ""),
         sicherung_melden=u.get("PAULA_SICHERUNG_MELDEN", ""),
         mail_datei=u.get("PAULA_MAIL_DATEI", ""),
+        telegram_token=u.get("PAULA_TELEGRAM_TOKEN", ""),
+        telegram_ziel=u.get("PAULA_TELEGRAM_ZIEL", ""),
+        telegram_thema=u.get("PAULA_TELEGRAM_THEMA", ""),
     )
