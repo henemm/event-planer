@@ -65,6 +65,19 @@ async def test_seiten_ohne_event_mit_strengen_koepfen(dienst):
         assert (await dienst.get("/app/" + datei)).status == 200  # bleibt für Geräte mit altem Stand der Seiten
 
 
+async def test_pfad_mit_nul_byte_bekommt_404(dienst, caplog):
+    # Issue #48: ein NUL-Byte im Pfad ließ `Path.resolve()` mit ValueError scheitern (500 statt 404).
+    for pfad in ("/app/app.css%00.js", "/web/app.css%00.js", "/app/%00"):
+        assert (await dienst.get(pfad)).status == 404, pfad
+    assert "ValueError" not in caplog.text
+    for pfad in ("/app/app.css", "/web/app.css"):
+        antwort = await dienst.get(pfad)
+        assert antwort.status == 200 and antwort.headers["X-Content-Type-Options"] == "nosniff", pfad
+    assert (await dienst.get("/app/gibt-es-nicht.css")).status == 404
+    assert (await dienst.get("/app/" + "a" * 300 + ".css")).status == 404  # zu langer Name: OSError, ebenfalls 404
+    assert (await dienst.get("/app/../dienst.py", skip_auto_headers=())).status == 404
+
+
 def test_seiten_laden_nichts_fremdes_und_kennen_ihre_texte():
     for datei in ("index.html", "app.js", "link.html", "betreiber.html", "link.js", "betreiber.js", "seite.js", "info.html",
                   "info.js"):

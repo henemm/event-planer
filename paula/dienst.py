@@ -206,8 +206,12 @@ async def push_schluessel(anfrage: web.Request) -> web.Response:
 async def app_datei(anfrage: web.Request) -> web.StreamResponse:
     """Skript, Gestaltung, Symbol und Schriften der App. Der Browser prüft sie bei jedem Aufruf gegen (ETag)."""
     wurzel = WEB.resolve()
-    pfad = (wurzel / anfrage.match_info["pfad"]).resolve()
-    if wurzel not in pfad.parents or pfad.suffix not in _DATEI_ARTEN or not pfad.is_file():
+    try:
+        pfad = (wurzel / anfrage.match_info["pfad"]).resolve()
+        gefunden = wurzel in pfad.parents and pfad.suffix in _DATEI_ARTEN and pfad.is_file()
+    except (ValueError, OSError):  # NUL-Byte oder zu langer Name im Pfad: keine Datei (Issue #48)
+        gefunden = False
+    if not gefunden:
         raise web.HTTPNotFound()
     if pfad.suffix == ".html":  # das Gerüst der Seite, für den Vorrat ohne Netz; mit denselben strengen Köpfen
         return web.FileResponse(pfad, headers=_SEITE_KOEPFE)
