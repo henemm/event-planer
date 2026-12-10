@@ -29,7 +29,11 @@ async def telegram(aiohttp_server):
             await asyncio.sleep(60)
         if zustand["art"] in ("403", "500"):
             return web.json_response({"ok": False, "description": f"Fehler mit {TOKEN}"}, status=int(zustand["art"]))
-        return web.json_response({"ok": True, "result": {}})
+        if zustand["art"] == "leer":
+            return web.json_response({"ok": True, "result": {}})
+        return web.json_response({"ok": True, "result": {
+            "message_id": 4711, "message_thread_id": 7, "text": "geheimer Text",
+            "chat": {"id": int(ZIEL), "type": "supergroup", "title": "Gruppe"}}})
 
     app = web.Application()
     app.router.add_post("/bot{token}/sendMessage", senden)
@@ -93,6 +97,27 @@ async def test_meldung_mit_ziel_und_thema(aiohttp_client, planer, telegram):
     assert daten["chat_id"] == ZIEL and daten["message_thread_id"] == THEMA and "parse_mode" not in daten
     erwartet = melden.nachricht(paula.app[EINSTELLUNGEN], event, "Mara")
     assert daten["text"] == erwartet
+
+
+async def test_zustellung_steht_als_nachweis_im_log(aiohttp_client, planer, telegram, caplog):
+    # GIVEN Telegram nimmt an / THEN eine Logzeile mit Nachrichtennummer und Art des Chats, ohne Chat-Nummer und Text.
+    caplog.set_level(logging.INFO, logger="paula.melden")
+    paula = await _paula(aiohttp_client, planer, _einstellungen(telegram["adresse"]))
+    assert (await _neu(paula)).status == 201
+    await _abwarten(paula)
+    zeilen = [r.getMessage() for r in caplog.records if r.name == "paula.melden"]
+    assert zeilen == ["Telegram-Meldung zugestellt: Nachricht 4711, Chat supergroup, Thema ja"]
+
+
+async def test_antwort_ohne_nachrichtennummer_ist_ein_fehler(aiohttp_client, planer, telegram, caplog):
+    # GIVEN HTTP 200 ohne message_id / THEN gilt nichts als zugestellt.
+    telegram["art"] = "leer"
+    caplog.set_level(logging.INFO, logger="paula.melden")
+    paula = await _paula(aiohttp_client, planer, _einstellungen(telegram["adresse"]))
+    assert (await _neu(paula)).status == 201
+    await _abwarten(paula)
+    zeilen = [r for r in caplog.records if r.name == "paula.melden"]
+    assert len(zeilen) == 1 and zeilen[0].levelno == logging.WARNING
 
 
 async def test_ohne_thema_kein_thread(aiohttp_client, planer, telegram):

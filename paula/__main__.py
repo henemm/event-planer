@@ -4,6 +4,7 @@ Dazu Befehle für den Betrieb: `python -m paula schluessel <datei>` trägt die z
 Einstellungsdatei ein, ohne sie anzuzeigen; `python -m paula push-schluessel` gibt einen Schlüssel für Mitteilungen aus;
 `python -m paula sichern <ordner>` legt eine Sicherung der Datenbank in diesen Ordner.
 """
+import logging
 import sys
 
 from aiohttp import web
@@ -27,6 +28,10 @@ def main() -> None:
         return
     if sys.argv[1:]:
         raise SystemExit(texte.text(texte.VORGABE, "betrieb.aufruf"))
+    # Nur die Telegram-Meldung auch im Erfolgsfall ins Log; das Zugriffslog bleibt aus (Adressen enthalten Schlüssel).
+    melden_log = logging.getLogger("paula.melden")
+    melden_log.setLevel(logging.INFO)
+    melden_log.addHandler(logging.StreamHandler())
     web.run_app(app_bauen(einstellungen), host=einstellungen.host, port=einstellungen.port)
 
 
