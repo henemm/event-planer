@@ -852,3 +852,26 @@ async def test_meine_einstellungen_fehler_bei_der_wahl_aendern_nichts(ida, plane
     planer.person_aendern(nr, ich, {"sprache": "en"})
     assert await ida.ruf("my_settings", fehler=True, calendar_show=["Nothing like it"]) == "This type does not exist in this event."
     assert planer.kalender_wahl(nr, ich) == wahl
+
+
+# ---- Symbol je Event (Issue #60) -----------------------------------------------------------------------------------
+
+async def test_symbol_ueber_den_konnektor_setzen_und_lesen(dienst, ida, betreiber, planer, fest):
+    # AC-12, AC-13
+    await ida.ruf("event_anlegen", titel="Gartenfest", erster_tag="2027-07-02", letzter_tag="2027-07-03", personen=["Karl"])
+    neu = next(e for e in planer.events() if e["titel"] == "Gartenfest")
+    karl = Gespraech(dienst, planer.adressen(neu["id"], planer.personen(neu["id"])[1]["id"])["verbindung"])
+    assert "Symbol:" not in await karl.ruf("meine_events")
+    assert "Symbol: 🌻" in await karl.ruf("event_aendern", emoji="🌻")
+    assert planer.event_lesen(neu["id"])["emoji"] == "🌻"
+    assert "Symbol: 🌻" in await karl.ruf("meine_events")
+    verboten = "Titel und Zeitraum ändern und das Event löschen kann nur, wer es angelegt hat."
+    assert await karl.ruf("event_aendern", fehler=True, emoji="🎄", titel="Karls Fest") == verboten
+    assert (planer.event_lesen(neu["id"])["emoji"], planer.event_lesen(neu["id"])["titel"]) == ("🌻", "Gartenfest")
+    assert texte.text("de", "fehler.emoji") in await karl.ruf("event_aendern", fehler=True, emoji="abc")
+    text = await betreiber.ruf("event_aendern", event=neu["id"], emoji="🎄", titel="Winterfest")
+    assert "Winterfest" in text and "Symbol: 🎄" in text
+    assert "Symbol: 🎄" in await betreiber.ruf("events_ansehen")
+    assert texte.text("de", "fehler.emoji") in await betreiber.ruf("event_aendern", fehler=True, event=neu["id"], emoji="🎄🌻")
+    await betreiber.ruf("event_aendern", event=neu["id"], emoji="")
+    assert "Symbol:" not in await ida.ruf("meine_events")

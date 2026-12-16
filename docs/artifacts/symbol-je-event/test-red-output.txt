@@ -1,0 +1,474 @@
+.............................FF............F.......................FF... [ 31%]
+.........................................FFFF........................... [ 62%]
+..................F..................................................... [ 94%]
+..........FFF                                                            [100%]
+=================================== FAILURES ===================================
+_________ test_alte_datenbank_kommt_ohne_verlust_auf_die_neueste_stufe _________
+tests/test_speicher.py:536: in test_alte_datenbank_kommt_ohne_verlust_auf_die_neueste_stufe
+    assert planer.db.execute("PRAGMA user_version").fetchone()[0] == 7
+E   assert 6 == 7
+_________________ test_neue_datenbank_hat_die_verlaufstabelle __________________
+tests/test_speicher.py:551: in test_neue_datenbank_hat_die_verlaufstabelle
+    assert planer.db.execute("PRAGMA user_version").fetchone()[0] == 7
+E   assert 6 == 7
+_________________ test_schema_stufe_6_neu_und_aus_dem_bestand __________________
+tests/test_speicher.py:836: in test_schema_stufe_6_neu_und_aus_dem_bestand
+    assert db.execute("PRAGMA user_version").fetchone()[0] == 7
+E   assert 6 == 7
+_______ test_alte_datenbank_der_stufe_6_bekommt_das_symbol_ohne_verlust ________
+tests/test_speicher.py:1160: in test_alte_datenbank_der_stufe_6_bekommt_das_symbol_ohne_verlust
+    assert planer.db.execute("PRAGMA user_version").fetchone()[0] == 7
+E   assert 6 == 7
+_________________ test_symbol_setzen_pruefen_und_zuruecknehmen _________________
+tests/test_speicher.py:1171: in test_symbol_setzen_pruefen_und_zuruecknehmen
+    assert planer.event_lesen(eid)["emoji"] == ""
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'emoji'
+___________________________ test_tab_symbol_je_event ___________________________
+tests/test_dienst.py:939: in test_tab_symbol_je_event
+    _, a = await event_mit_symbol(dienst, "Weihnachtstage", "🎄")
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_dienst.py:933: in event_mit_symbol
+    assert antwort.status == 200, await antwort.text()
+E   AssertionError: {"fehler": "wer_fehlt", "meldung": "Bitte zuerst den eigenen Namen w\u00e4hlen."}
+E   assert 400 == 200
+E    +  where 400 = <ClientResponse(http://127.0.0.1:64810/api/e/m7TzKcoE0MbZkoOft-9dpQ) [400 Bad Request]>\n<CIMultiDictProxy('Content-Typ...rset=utf-8', 'Content-Length': '81', 'Date': 'Wed, 16 Dec 2026 14:13:15 GMT', 'Server': 'Python/3.14 aiohttp/3.14.5')>\n.status
+____________________ test_ohne_wahl_bleibt_der_paula_haken _____________________
+tests/test_dienst.py:958: in test_ohne_wahl_bleibt_der_paula_haken
+    assert antwort.content_type == "image/svg+xml" and await antwort.text() == haken
+E   AssertionError: assert ('text/html' == 'image/svg+xml'
+E     
+E     - image/svg+xml
+E     + text/html)
+____________________ test_manifest_nennt_das_symbol_als_svg ____________________
+tests/test_dienst.py:969: in test_manifest_nennt_das_symbol_als_svg
+    event, seite = await event_mit_symbol(dienst, "Weihnachtstage", "🎄")
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_dienst.py:933: in event_mit_symbol
+    assert antwort.status == 200, await antwort.text()
+E   AssertionError: {"fehler": "wer_fehlt", "meldung": "Bitte zuerst den eigenen Namen w\u00e4hlen."}
+E   assert 400 == 200
+E    +  where 400 = <ClientResponse(http://127.0.0.1:64814/api/e/oUhXzYkxNGjgLuIcvGe1bA) [400 Bad Request]>\n<CIMultiDictProxy('Content-Typ...rset=utf-8', 'Content-Length': '81', 'Date': 'Wed, 16 Dec 2026 14:13:15 GMT', 'Server': 'Python/3.14 aiohttp/3.14.5')>\n.status
+__________ test_alle_duerfen_das_symbol_aendern_titel_nur_der_anleger __________
+tests/test_dienst.py:996: in test_alle_duerfen_das_symbol_aendern_titel_nur_der_anleger
+    assert antwort.status == 200 and (await antwort.json())["event"]["emoji"] == "🌻"
+E   AssertionError: assert (403 == 200)
+E    +  where 403 = <ClientResponse(http://127.0.0.1:64816/api/e/B_xNg4BIvUNODtoSdu_IFg) [403 Forbidden]>\n<CIMultiDictProxy('Content-Type'...set=utf-8', 'Content-Length': '128', 'Date': 'Wed, 16 Dec 2026 14:13:15 GMT', 'Server': 'Python/3.14 aiohttp/3.14.5')>\n.status
+_______________ test_symbol_ueber_den_konnektor_setzen_und_lesen _______________
+tests/test_konnektor.py:865: in test_symbol_ueber_den_konnektor_setzen_und_lesen
+    assert "Symbol: 🌻" in await karl.ruf("event_aendern", emoji="🌻")
+                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_konnektor.py:31: in ruf
+    assert ergebnis["isError"] is fehler, ergebnis
+E   AssertionError: {'content': [{'type': 'text', 'text': 'Die Angaben konnten nicht gelesen werden.'}], 'isError': True}
+E   assert True is False
+___________________ test_wortlaut_zum_symbol_je_event[texte] ___________________
+tests/test_auslieferung.py:1384: in test_wortlaut_zum_symbol_je_event
+    assert texte.KATALOGE["de"].get(schluessel) == deutsch, schluessel
+E   AssertionError: app.events.symbol
+E   assert None == 'Symbol des Events'
+E    +  where None = <built-in method get of dict object at 0x10a4035c0>('app.events.symbol')
+E    +    where <built-in method get of dict object at 0x10a4035c0> = {'art.programm': 'Programm', 'art.essen': 'Essen', 'art.einkauf': 'Einkauf', 'art.aufgabe': 'Aufgabe', ...}.get
+___________________ test_wortlaut_zum_symbol_je_event[notiz] ___________________
+tests/test_auslieferung.py:1384: in test_wortlaut_zum_symbol_je_event
+    assert texte.KATALOGE["de"].get(schluessel) == deutsch, schluessel
+E   AssertionError: app.notiz.13.satz
+E   assert None == 'Jedes Event kann jetzt ein eigenes Symbol tragen.'
+E    +  where None = <built-in method get of dict object at 0x10a4035c0>('app.notiz.13.satz')
+E    +    where <built-in method get of dict object at 0x10a4035c0> = {'art.programm': 'Programm', 'art.essen': 'Essen', 'art.einkauf': 'Einkauf', 'art.aufgabe': 'Aufgabe', ...}.get
+___________________________ test_stand_der_notiz_13 ____________________________
+tests/test_auslieferung.py:1391: in test_stand_der_notiz_13
+    assert staende[11] == ("208afa674eeb5b10", 12) and len(staende) >= 13 and staende[12][1] == 13, staende
+E   AssertionError: [('5715b2adad57b6f8', 1), ('704385525365e45c', 2), ('b291155920406853', 3), ('1cf9caf7c5af17c6', 4), ('ba2d9a28859cc7e0', 5), ('fe8f0cf0686a4d0f', 6), ...]
+E   assert (('208afa674eeb5b10', 12) == ('208afa674eeb5b10', 12)
+E     
+E     Use -v to get more diff and 12 >= 13)
+E    +  where 12 = len([('5715b2adad57b6f8', 1), ('704385525365e45c', 2), ('b291155920406853', 3), ('1cf9caf7c5af17c6', 4), ('ba2d9a28859cc7e0', 5), ('fe8f0cf0686a4d0f', 6), ...])
+=========================== short test summary info ============================
+FAILED tests/test_speicher.py::test_alte_datenbank_kommt_ohne_verlust_auf_die_neueste_stufe
+FAILED tests/test_speicher.py::test_neue_datenbank_hat_die_verlaufstabelle - ...
+FAILED tests/test_speicher.py::test_schema_stufe_6_neu_und_aus_dem_bestand - ...
+FAILED tests/test_speicher.py::test_alte_datenbank_der_stufe_6_bekommt_das_symbol_ohne_verlust
+FAILED tests/test_speicher.py::test_symbol_setzen_pruefen_und_zuruecknehmen
+FAILED tests/test_dienst.py::test_tab_symbol_je_event - AssertionError: {"feh...
+FAILED tests/test_dienst.py::test_ohne_wahl_bleibt_der_paula_haken - Assertio...
+FAILED tests/test_dienst.py::test_manifest_nennt_das_symbol_als_svg - Asserti...
+FAILED tests/test_dienst.py::test_alle_duerfen_das_symbol_aendern_titel_nur_der_anleger
+FAILED tests/test_konnektor.py::test_symbol_ueber_den_konnektor_setzen_und_lesen
+FAILED tests/test_auslieferung.py::test_wortlaut_zum_symbol_je_event[texte]
+FAILED tests/test_auslieferung.py::test_wortlaut_zum_symbol_je_event[notiz]
+FAILED tests/test_auslieferung.py::test_stand_der_notiz_13 - AssertionError: ...
+13 failed, 216 passed in 5.49s
+..FFFFFFFF                                                               [100%]
+=================================== FAILURES ===================================
+________ test_symbol_wechselt_ohne_neuladen_auch_auf_dem_zweiten_geraet ________
+tests/test_oberflaeche.py:6132: in test_symbol_wechselt_ohne_neuladen_auch_auf_dem_zweiten_geraet
+    await expect(seite.locator(TAB_SYMBOL)).to_have_attribute("href", "?symbol")
+E   AssertionError: Locator expected to have attribute '?symbol'
+E   Actual value: /app/symbol.svg 
+E   Call log:
+E     - Expect "to_have_attribute" locator("link[rel=\"icon\"]") with timeout 5000ms
+E     - waiting for locator("link[rel=\"icon\"]")
+E       14 × locator resolved to <link rel="icon" type="image/svg+xml" href="/app/symbol.svg"/>
+E          - unexpected value "/app/symbol.svg"
+E   
+E   Aria snapshot:
+E   - banner:
+E     - heading "Weihnachtstage" [level=1]
+E     - paragraph: Mi 23. bis So 27. Dezember · Paula plant
+E     - group "Ansicht":
+E       - button "Zeitraum" [pressed]:
+E         - img
+E         - text: Zeitraum
+E       - button "Tag":
+E         - img
+E         - text: Tag
+E     - button "Zurück": ‹
+E     - button "Heute"
+E     - button "Weiter": ›
+E     - button "Filter"
+E     - button "Einstellungen":
+E       - img "Ida": I
+E   - button "Vergangene Tage zeigen": ‹ 1 vergangener Tag
+E   - text: Möglichst bald ohne festen Tag 3/6
+E   - button "Baum besorgen erledigt" [pressed]
+E   - button "🎄 Baum besorgen"
+E   - button "Getränke bestellen erledigt" [pressed]
+E   - button "🛒 Getränke bestellen"
+E   - button "Gästezimmer herrichten erledigt" [pressed]
+E   - button "📌 Gästezimmer herrichten"
+E   - button "Geschenke einpacken erledigt"
+E   - button "spätestens 24.12. 📌 Geschenke einpacken Ida Lea 3/5":
+E     - text: spätestens 24.12. 📌 Geschenke einpacken
+E     - img "Ida": I
+E     - img "Lea": L
+E     - text: 3/5
+E   - button "Leihstühle zurückbringen erledigt"
+E   - button "spätestens 27.12. 📌 Leihstühle zurückbringen Tom":
+E     - text: spätestens 27.12. 📌 Leihstühle zurückbringen
+E     - img "Tom": T
+E   - button "Tischkarten basteln erledigt"
+E   - button "📌 Tischkarten basteln Lea":
+E     - text: 📌 Tischkarten basteln
+E     - img "Lea": L
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag
+E   - text: 24 Donnerstag Heute 1/6
+E   - 'button "Spätestens heute: 📌 Geschenke einpacken"'
+E   - text: Früh
+E   - button "Frische Brötchen holen erledigt" [pressed]
+E   - button "🛒 Frische Brötchen holen"
+E   - text: Vormittag
+E   - button "Kartoffelsalat vorbereiten erledigt"
+E   - button "🍽️ Kartoffelsalat vorbereiten Ida 2/4":
+E     - text: 🍽️ Kartoffelsalat vorbereiten
+E     - img "Ida": I
+E     - text: 2/4
+E   - text: Nachmittag
+E   - button "Spaziergang am See erledigt"
+E   - button "14:00 · 1,5 Std. 🎉 Spaziergang am See Alle"
+E   - button "Tisch decken erledigt"
+E   - button "📌 Tisch decken Lea":
+E     - text: 📌 Tisch decken
+E     - img "Lea": L
+E   - button "Bescherung erledigt"
+E   - button "17:30 · 1 Std. 🎁 Bescherung Alle"
+E   - text: Abend
+E   - button "Würstchen und Kartoffelsalat erledigt"
+E   - button "19:00 · 1,5 Std. 🍽️ Würstchen und Kartoffelsalat Karl":
+E     - text: 19:00 · 1,5 Std. 🍽️ Würstchen und Kartoffelsalat
+E     - img "Karl": K
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E   - text: 25 Freitag 0/5 Vormittag
+E   - button "Rotkohl und Klöße erledigt"
+E   - button "🍽️ Rotkohl und Klöße Ida":
+E     - text: 🍽️ Rotkohl und Klöße
+E     - img "Ida": I
+E   - button "Gans in den Ofen erledigt"
+E   - button "10:00 · 4 Std. 🍽️ Gans in den Ofen Karl 1/3":
+E     - text: 10:00 · 4 Std. 🍽️ Gans in den Ofen
+E     - img "Karl": K
+E     - text: 1/3
+E   - text: Nachmittag
+E   - button "Festessen erledigt"
+E   - button "14:00 · 2 Std. 🎉 Festessen Alle"
+E   - text: Abend
+E   - button "Spieleabend erledigt"
+E   - button "🎲 Spieleabend Alle"
+E   - text: Irgendwann
+E   - button "Abwasch erledigt"
+E   - button "📌 Abwasch Tom Lea":
+E     - text: 📌 Abwasch
+E     - img "Tom": T
+E     - img "Lea": L
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E   - text: 26 Samstag 0/3 Vormittag
+E   - button "Brunch erledigt"
+E   - button "10:30 · 2 Std. 🍽️ Brunch Lea Kosten 25 €":
+E     - text: 10:30 · 2 Std. 🍽️ Brunch
+E     - img "Lea": L
+E     - text: Kosten 25 €
+E   - text: Nachmittag
+E   - button "Besuch bei Tante Greta erledigt"
+E   - button "15:00 · 3 Std. 🎉 Besuch bei Tante Greta Alle"
+E   - text: Abend
+E   - button "Reste-Essen erledigt"
+E   - button "🍽️ Reste-Essen"
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E   - text: 27 Sonntag 0/3
+E   - 'button "Spätestens an diesem Tag: 📌 Leihstühle zurückbringen"'
+E   - text: Vormittag
+E   - button "Aufräumen erledigt"
+E   - button "📌 Aufräumen Alle 0/4"
+E   - text: Nachmittag
+E   - button "Lea zum Bahnhof bringen erledigt"
+E   - button "15:00 · 1 Std. 🎉 Lea zum Bahnhof bringen Karl Lea":
+E     - text: 15:00 · 1 Std. 🎉 Lea zum Bahnhof bringen
+E     - img "Karl": K
+E     - img "Lea": L
+E   - text: Irgendwann
+E   - button "Leergut wegbringen erledigt"
+E   - button "🛒 Leergut wegbringen Tom":
+E     - text: 🛒 Leergut wegbringen
+E     - img "Tom": T
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+_______ test_symbol_im_manifest_ist_randlos_maskierbar_und_installierbar _______
+tests/test_oberflaeche.py:6175: in test_symbol_im_manifest_ist_randlos_maskierbar_und_installierbar
+    buehne["planer"].symbol_setzen(buehne["nr"], {"emoji": "🎄"})
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'Planer' object has no attribute 'symbol_setzen'
+_____________ test_symbol_in_kopfzeile_und_meine_events[groesse0] ______________
+tests/test_oberflaeche.py:6192: in test_symbol_in_kopfzeile_und_meine_events
+    buehne["planer"].symbol_setzen(buehne["nr"], {"emoji": "🎄"})
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'Planer' object has no attribute 'symbol_setzen'
+_____________ test_symbol_in_kopfzeile_und_meine_events[groesse1] ______________
+tests/test_oberflaeche.py:6192: in test_symbol_in_kopfzeile_und_meine_events
+    buehne["planer"].symbol_setzen(buehne["nr"], {"emoji": "🎄"})
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'Planer' object has no attribute 'symbol_setzen'
+______________ test_symbol_waehlen_im_fenster_titel_und_zeitraum _______________
+tests/test_oberflaeche.py:6234: in test_symbol_waehlen_im_fenster_titel_und_zeitraum
+    await expect(feld).to_have_attribute("aria-label", "Symbol des Events wählen")
+E   AssertionError: Locator expected to have attribute 'Symbol des Events wählen'
+E   Actual value: None
+E   Error: element(s) not found 
+E   Call log:
+E     - Expect "to_have_attribute" locator("#ev-em") with timeout 5000ms
+E     - waiting for locator("#ev-em")
+E   
+E   Aria snapshot:
+E   - banner:
+E     - heading "Gartenfest" [level=1]
+E     - paragraph: Fr 2. bis Sa 3. Juli · Paula plant
+E     - group "Ansicht":
+E       - button "Zeitraum":
+E         - img
+E       - button "Tag" [pressed]:
+E         - img
+E     - button "Filter"
+E     - button "Einstellungen":
+E       - img "Karl": K
+E   - button "mögl. bald"
+E   - button "Fr 2" [pressed]
+E   - button "Sa 3"
+E   - heading "Möglichst bald" [level=2]
+E   - text: 0/0
+E   - paragraph: Ohne festen Tag. Auf Wunsch mit „spätestens bis“.
+E   - text: Noch nichts geplant.
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag
+E   - heading "Freitag, 2. Juli" [level=2]
+E   - text: 0/0 Noch nichts geplant.
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E   - heading "Samstag, 3. Juli" [level=2]
+E   - text: 0/0 Noch nichts geplant.
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E   - button "Neuer Eintrag": +
+E   - dialog:
+E     - heading "Titel und Zeitraum" [level=2]
+E     - button "Schließen": ×
+E     - text: Gartenfest
+E     - paragraph: Freitag, 2. Juli bis Samstag, 3. Juli
+E     - paragraph: Titel und Zeitraum ändert Ida; diese Person hat das Event angelegt.
+E     - text: Link für alle http://127.0.0.1:64982/e/P5NDE2S-RNYLWMiqBFmW3Q
+E     - button "Link kopieren"
+E     - button "Zurück"
+_______________________ test_symbol_fenster_auf_englisch _______________________
+tests/test_oberflaeche.py:6267: in test_symbol_fenster_auf_englisch
+    await expect(seite.locator("#ev-em")).to_have_attribute("aria-label", "Choose the event symbol")
+E   AssertionError: Locator expected to have attribute 'Choose the event symbol'
+E   Actual value: None
+E   Error: element(s) not found 
+E   Call log:
+E     - Expect "to_have_attribute" locator("#ev-em") with timeout 5000ms
+E     - waiting for locator("#ev-em")
+E   
+E   Aria snapshot:
+E   - banner:
+E     - heading "Weihnachtstage" [level=1]
+E     - paragraph: Wed 23 to Sun 27 December · Paula plant
+E     - group "View":
+E       - button "Overview":
+E         - img
+E       - button "Day" [pressed]:
+E         - img
+E     - button "Filter"
+E     - button "Settings":
+E       - img "Ida": I
+E   - button "Show past days": ‹
+E   - button "soon ASAP You have something to do on this day": soon ASAP
+E   - button "Thu 24 You have something to do on this day" [pressed]: Thu 24
+E   - button "Fri 25 You have something to do on this day": Fri 25
+E   - button "Sat 26"
+E   - button "Sun 27"
+E   - heading "As soon as possible" [level=2]
+E   - text: 3/6
+E   - paragraph: No fixed day. Add a “due by” date if you like.
+E   - button "Baum besorgen done" [pressed]
+E   - button "🎄 Baum besorgen"
+E   - button "Getränke bestellen done" [pressed]
+E   - button "🛒 Getränke bestellen"
+E   - button "Gästezimmer herrichten done" [pressed]
+E   - button "📌 Gästezimmer herrichten"
+E   - button "Geschenke einpacken done"
+E   - button "due by 24/12 📌 Geschenke einpacken Ida Lea 3/5":
+E     - text: due by 24/12 📌 Geschenke einpacken
+E     - img "Ida": I
+E     - img "Lea": L
+E     - text: 3/5
+E   - button "Leihstühle zurückbringen done"
+E   - button "due by 27/12 📌 Leihstühle zurückbringen Gemeindehaus Tom":
+E     - text: due by 27/12 📌 Leihstühle zurückbringen Gemeindehaus
+E     - img "Tom": T
+E   - button "Tischkarten basteln done"
+E   - button "📌 Tischkarten basteln Lea":
+E     - text: 📌 Tischkarten basteln
+E     - img "Lea": L
+E   - textbox "New entry":
+E     - /placeholder: + Add entry
+E   - heading "Thursday, 24 December Today" [level=2]
+E   - text: 1/6
+E   - 'button "Due today: 📌 Geschenke einpacken"'
+E   - text: Early
+E   - button "Frische Brötchen holen done" [pressed]
+E   - button "🛒 Frische Brötchen holen"
+E   - text: Morning
+E   - button "Kartoffelsalat vorbereiten done"
+E   - button "🍽️ Kartoffelsalat vorbereiten Nach Omas Rezept, ohne Mayonnaise. Ida 2/4":
+E     - text: 🍽️ Kartoffelsalat vorbereiten Nach Omas Rezept, ohne Mayonnaise.
+E     - img "Ida": I
+E     - text: 2/4
+E   - text: Afternoon 14:00 1.5 h
+E   - button "Spaziergang am See done"
+E   - button "🎉 Spaziergang am See Treffpunkt am Bootssteg Thermoskanne mit Punsch mitnehmen. Everyone"
+E   - button "Tisch decken done"
+E   - button "📌 Tisch decken Lea":
+E     - text: 📌 Tisch decken
+E     - img "Lea": L
+E   - text: 17:30 1 h
+E   - button "Bescherung done"
+E   - button "🎁 Bescherung Wohnzimmer Everyone"
+E   - text: Evening 19:00 1.5 h
+E   - button "Würstchen und Kartoffelsalat done"
+E   - button "🍽️ Würstchen und Kartoffelsalat Karl":
+E     - text: 🍽️ Würstchen und Kartoffelsalat
+E     - img "Karl": K
+E   - textbox "New entry":
+E     - /placeholder: + Add entry, e.g. “15:00 coffee”
+E   - heading "Friday, 25 December" [level=2]
+E   - text: 0/5 Morning
+E   - button "Rotkohl und Klöße done"
+E   - button "🍽️ Rotkohl und Klöße Ida":
+E     - text: 🍽️ Rotkohl und Klöße
+E     - img "Ida": I
+E   - text: 10:00 4 h
+E   - button "Gans in den Ofen done"
+E   - button "🍽️ Gans in den Ofen Karl 1/3":
+E     - text: 🍽️ Gans in den Ofen
+E     - img "Karl": K
+E     - text: 1/3
+E   - text: Afternoon 14:00 2 h
+E   - button "Festessen done"
+E   - button "🎉 Festessen Everyone"
+E   - text: Evening
+E   - button "Spieleabend done"
+E   - button "🎲 Spieleabend Everyone Wer bringt mit Tom bringt die Spiele mit"
+E   - text: Any time
+E   - button "Abwasch done"
+E   - button "📌 Abwasch Tom Lea":
+E     - text: 📌 Abwasch
+E     - img "Tom": T
+E     - img "Lea": L
+E   - textbox "New entry":
+E     - /placeholder: + Add entry, e.g. “15:00 coffee”
+E   - heading "Saturday, 26 December" [level=2]
+E   - text: 0/3 Morning 10:30 2 h
+E   - button "Brunch done"
+E   - button "🍽️ Brunch Lea Kosten 25 €":
+E     - text: 🍽️ Brunch
+E     - img "Lea": L
+E     - text: Kosten 25 €
+E   - text: Afternoon 15:00 3 h
+E   - button "Besuch bei Tante Greta done"
+E   - button "🎉 Besuch bei Tante Greta Lindenweg 4 Everyone Wer bringt mit Ida bringt Stollen mit"
+E   - text: Evening
+E   - button "Reste-Essen done"
+E   - button "🍽️ Reste-Essen"
+E   - textbox "New entry":
+E     - /placeholder: + Add entry, e.g. “15:00 coffee”
+E   - heading "Sunday, 27 December" [level=2]
+E   - text: 0/3
+E   - 'button "Due on this day: 📌 Leihstühle zurückbringen"'
+E   - text: Morning
+E   - button "Aufräumen done"
+E   - button "📌 Aufräumen Everyone 0/4"
+E   - text: Afternoon 15:00 1 h
+E   - button "Lea zum Bahnhof bringen done"
+E   - button "🎉 Lea zum Bahnhof bringen Hauptbahnhof Karl Lea":
+E     - text: 🎉 Lea zum Bahnhof bringen Hauptbahnhof
+E     - img "Karl": K
+E     - img "Lea": L
+E   - text: Any time
+E   - button "Leergut wegbringen done"
+E   - button "🛒 Leergut wegbringen Tom":
+E     - text: 🛒 Leergut wegbringen
+E     - img "Tom": T
+E   - textbox "New entry":
+E     - /placeholder: + Add entry, e.g. “15:00 coffee”
+E   - button "New entry": +
+E   - dialog:
+E     - heading "Title and period" [level=2]
+E     - button "Close": ×
+E     - text: Weihnachtstage
+E     - paragraph: Wednesday, 23 December to Sunday, 27 December
+E     - paragraph: The admin changes title and period.
+E     - text: Link for everyone http://127.0.0.1:64989/e/wNXPzMgX5t77cd1M6ZWsAw
+E     - button "Copy link"
+E     - button "Back"
+______ test_notiz_13_erscheint_im_hinweis_auf_die_neue_version[chromium] _______
+tests/test_oberflaeche.py:6286: in test_notiz_13_erscheint_im_hinweis_auf_die_neue_version
+    assert vor_notiz_13, "Notiz 13 fehlt im Katalog"
+E   AssertionError: Notiz 13 fehlt im Katalog
+E   assert {}
+_______ test_notiz_13_erscheint_im_hinweis_auf_die_neue_version[webkit] ________
+tests/test_oberflaeche.py:6286: in test_notiz_13_erscheint_im_hinweis_auf_die_neue_version
+    assert vor_notiz_13, "Notiz 13 fehlt im Katalog"
+E   AssertionError: Notiz 13 fehlt im Katalog
+E   assert {}
+=========================== short test summary info ============================
+FAILED tests/test_oberflaeche.py::test_symbol_wechselt_ohne_neuladen_auch_auf_dem_zweiten_geraet
+FAILED tests/test_oberflaeche.py::test_symbol_im_manifest_ist_randlos_maskierbar_und_installierbar
+FAILED tests/test_oberflaeche.py::test_symbol_in_kopfzeile_und_meine_events[groesse0]
+FAILED tests/test_oberflaeche.py::test_symbol_in_kopfzeile_und_meine_events[groesse1]
+FAILED tests/test_oberflaeche.py::test_symbol_waehlen_im_fenster_titel_und_zeitraum
+FAILED tests/test_oberflaeche.py::test_symbol_fenster_auf_englisch - Assertio...
+FAILED tests/test_oberflaeche.py::test_notiz_13_erscheint_im_hinweis_auf_die_neue_version[chromium]
+FAILED tests/test_oberflaeche.py::test_notiz_13_erscheint_im_hinweis_auf_die_neue_version[webkit]
+8 failed, 2 passed, 291 deselected in 29.18s
