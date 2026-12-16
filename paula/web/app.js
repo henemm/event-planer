@@ -36,7 +36,7 @@ function eventsMerken(liste) {
   try { localStorage.setItem(MERK_EVENTS, JSON.stringify(liste)); } catch { /* Ohne Speicher gibt es nichts zu wechseln. */ }
 }
 function eventMerken() {
-  try { localStorage.setItem(MERK_ZULETZT, SCHLUESSEL); } catch { /* dann startet die App im Event, aus dem sie installiert wurde */ }
+  try { localStorage.setItem(MERK_ZULETZT, SCHLUESSEL); } catch { /* dann kennt die Infoseite das zuletzt geöffnete Event nicht */ }
   const e = plan.event, liste = gemerkteEvents().filter(x => x.s !== SCHLUESSEL);
   liste.push({ s: SCHLUESSEL, titel: e.titel, von: e.erster_tag, bis: e.letzter_tag });
   eventsMerken(liste.sort((a, b) => (a.von < b.von ? -1 : a.von > b.von ? 1 : 0)));
@@ -49,7 +49,7 @@ function eventVergessen() {
   } catch { /* nichts zu vergessen */ }
 }
 
-// Die installierte App startet im Event, aus dem sie installiert wurde, und springt von dort in das zuletzt geöffnete.
+// Die installierte App bleibt im Event ihrer Adresse; das zuletzt geöffnete braucht die Infoseite („Zu deinen Events“).
 const MERK_ZULETZT = 'paula.zuletzt';
 const alsApp = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 if (alsApp) document.documentElement.classList.add('als-app');   // app.css: kein Überrollen der Seite als App
@@ -87,13 +87,6 @@ if (navigator.standalone === true && /iPhone|iPod/.test(navigator.userAgent)) {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) messen(); });
   window.visualViewport?.addEventListener('resize', messen);
 }
-try {
-  if (alsApp && !sessionStorage.getItem('paula.gestartet')) {
-    sessionStorage.setItem('paula.gestartet', '1');
-    const z = localStorage.getItem(MERK_ZULETZT);
-    if (z && z !== SCHLUESSEL && gemerkteEvents().some(e => e.s === z)) location.replace('/e/' + encodeURIComponent(z));
-  }
-} catch { /* ohne Speicher bleibt es beim Event dieser Seite */ }
 
 // ---- Ohne Netz -----------------------------------------------------------------------------------------------
 // Der zuletzt geladene Plan liegt auf dem Gerät. Haken (Einträge und Unterpunkte) merkt sich die App zuerst und
@@ -446,6 +439,7 @@ function zeichnen() {
   app.hidden = false; $('#hinweis').hidden = true; $('#fab').hidden = false;
   app.className = st.ansicht === 'tag' ? 'view-day' : 'view-span';
   document.title = `${plan.event.titel} · ${t('name')}`;
+  $('meta[name="apple-mobile-web-app-title"]').content = plan.event.titel;   // Name auf dem Startbildschirm, falls das Manifest nicht lädt
   const ds = tage(), vergangen = alleTage().filter(istVergangen).length, streifen = st.ohneVergangene && vergangen > 0;
   if (!ds.some(d => kid(d) === st.tag)) st.tag = kid(ds.includes(jetzt) ? jetzt : ds[1] ?? null);
 
