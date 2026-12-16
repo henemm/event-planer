@@ -98,4 +98,14 @@ App-Code: `speicher.py`, `dienst.py`, `konnektor.py`, `app.js`, `index.html` (5 
 Textkataloge, Änderungsnotiz, Tests, `docs/umsetzung.md`. Keine neue Abhängigkeit.
 
 ### Entwurf
-`docs/artifacts/symbol-je-event/entwurf.html`. Empfehlung B (Emoji auf hellem Grund): auf Grün geht der Baum im Tab unter.
+`docs/artifacts/symbol-je-event/entwurf.html`. Empfohlen war B (Emoji auf hellem Grund), weil der Baum auf Grün im Tab fast untergeht.
+
+### Entscheidung des Product Owners (16.12.2026)
+1. **Aussehen A:** Emoji auf Paulas Grün (#1F6F5B); ohne Wahl der Paula-Haken. Verworfen: B (Emoji auf Hell), C (Datum mit Farbe).
+2. **Ändern dürfen alle im Event** (wie Einträge und Arten), nicht nur, wer es angelegt hat.
+3. **In der App:** in „Meine Events“ und in der Kopfzeile auf breiten Bildschirmen; am Handy bleibt die Kopfzeile wie heute.
+
+Folgen: Titel und Zeitraum bleiben beim Anleger, das Symbol braucht deshalb einen eigenen Weg im Speicher (wie
+`schnell_art_setzen`) und im Konnektor. Das Fenster „Titel und Zeitraum“ zeigt anderen heute nur Text; die Wahl des
+Symbols muss dort für alle bedienbar sein.
+Der abgestimmte Text „Kein eigenes Symbol (Paula-Haken)“ und „Symbol des Events“ gelten.
