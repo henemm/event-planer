@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Events auf dem Startbildschirm</title><meta name="claude:search" content="Entwurf für die App Paula plant: Ein Event liegt mit seinem eigenen Namen auf dem Startbildschirm. Heute neben zwei Varianten, dazu Folgen und alle Texte.">
+<style>
+
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1513);--ink:light-dark(#17201c,#eef2ef);--muted:light-dark(#55615b,#a7b3ad);--line:light-dark(#dfe5e1,#2a3531);--gruen:light-dark(#1f6b56,#7fd1b6);--feld:light-dark(#eef4f1,#18211e)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(24px,3.5vw,48px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.in{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(28px,4vw,40px);line-height:1.08;letter-spacing:-.02em;margin:0 0 12px;font-weight:800}
+h2{font-size:20px;line-height:1.2;margin:0 0 4px;font-weight:700}
+p{margin:0 0 10px;max-width:68ch}
+.lead{font-size:17px}
+.note{color:var(--muted);font-size:14px}
+.reihe{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px 20px;margin-top:28px}
+.spalte{border-top:3px solid var(--line);padding-top:12px;display:flex;flex-direction:column}
+.spalte.emp{border-top-color:var(--gruen)}
+.marke{display:inline-block;background:var(--gruen);color:var(--bg);font-size:13px;font-weight:700;border-radius:99px;padding:1px 10px;margin-left:6px;vertical-align:2px}
+.spalte p{font-size:15px}
+.paar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}
+.schirm{overflow:hidden;border-radius:18px;border:1px solid var(--line);aspect-ratio:1/1;margin-top:8px}.schirm img{width:100%;display:block}
+.paar img{width:100%;height:auto;border-radius:14px;border:1px solid var(--line);display:block}
+.texte{background:var(--feld)}
+.texte dl{display:grid;grid-template-columns:minmax(0,13em) minmax(0,1fr) minmax(0,1fr);gap:8px 24px;margin:14px 0 0}
+.texte dt{color:var(--muted);font-size:14px}
+.texte dd{margin:0}
+@media(max-width:1000px){.reihe{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.reihe{grid-template-columns:minmax(0,1fr)}.texte dl{grid-template-columns:minmax(0,1fr);gap:2px}.texte dd{margin-bottom:10px}}
+.texte dl .kopf{font-weight:700;color:var(--ink)}</style></head><body>
+<div class="band"><div class="in">
+<h1>Das Symbol heißt wie das Event</h1>
+<p class="lead">Wer ein Event auf den Startbildschirm legt, bekommt künftig dessen Titel vorgeschlagen statt „Paula“. Offen ist, was das Symbol beim Antippen öffnet.</p>
+<p class="note">Alle Events sind erfunden. Die Bilder stammen aus dem iPhone-Simulator; der Startbildschirm sieht hell und dunkel gleich aus.</p>
+<div class="reihe">
+<div class="spalte"><h2>Heute</h2><p>Jedes Symbol heißt „Paula“. Es öffnet das Event, das in dieser App zuletzt offen war.</p><div class="schirm"><img src="schirm-alt.png" alt="Startbildschirm mit einem Symbol Paula"></div><div class="paar"><img src="vorschlag-alt.png" alt="Ablegen: vorgeschlagen wird Paula"></div></div>
+<div class="spalte emp"><h2>A, jedes Event für sich<span class="marke">Empfehlung</span></h2><p>Das Symbol öffnet immer das Event, dessen Namen es trägt. Mehrere Events liegen nebeneinander.</p><div class="schirm"><img src="schirm-neu.png" alt="Startbildschirm mit Weihnachtstage und Gartenfest"></div><div class="paar"><img src="vorschlag-neu.png" alt="Ablegen: vorgeschlagen wird Weihnachtstage"><img src="start-gartenfest.png" alt="Das Symbol Gartenfest öffnet das Gartenfest"></div></div>
+<div class="spalte"><h2>B, nur der Name ändert sich</h2><p>Sieht aus wie A. Das Symbol springt aber weiter ins zuletzt geöffnete Event: „Weihnachtstage“ kann also das Gartenfest öffnen.</p><div class="schirm"><img src="schirm-neu.png" alt="Startbildschirm wie bei A"></div></div>
+</div></div></div>
+<div class="band"><div class="in"><h2>Was bei A noch gilt</h2>
+<p>Ein Symbol „Paula“, das schon auf einem Gerät liegt, bleibt und behält seinen Namen. Es öffnet dann immer das Event, aus dem es abgelegt wurde. Wer den neuen Namen will, legt das Event neu ab.</p>
+<p>Auf dem iPhone ist jedes Symbol eine eigene App: Sie fragt einmal „Wer bist du?“, und Erinnerungen schaltet man dort einmal ein.</p>
+<p>Lange Titel kürzt das iPhone unter dem Symbol nach etwa 14 Zeichen. „Event wechseln“ in den Einstellungen bleibt.</p></div></div>
+<div class="band texte"><div class="in"><h2>Die Texte bei A</h2><dl><dt class="kopf">Stelle</dt><dd class="kopf">Heute</dd><dd class="kopf">Neu</dd><dt>Hinweis in der App, Titel</dt><dd class="note">Paula plant als App</dd><dd>Dieses Event als App</dd><dt>Hinweis (Android)</dt><dd class="note">Paula plant liegt dann auf dem Startbildschirm und öffnet sich ohne Adresszeile.</dd><dd>Das Event liegt dann mit seinem Namen auf dem Startbildschirm und öffnet sich ohne Adresszeile.</dd><dt>Einstellungen, „App installieren“</dt><dd class="note">Paula plant auf den Startbildschirm legen</dd><dd>Dieses Event auf den Startbildschirm legen</dd><dt>Anleitung</dt><dd class="note">Paula plant liegt dann wie eine App auf dem Startbildschirm und öffnet sich ohne Adresszeile.</dd><dd>Das Event liegt dann wie eine App auf dem Startbildschirm und öffnet sich ohne Adresszeile.</dd><dt>Anleitung (iPhone)</dt><dd class="note">Paula plant liegt dann wie eine App auf dem Home-Bildschirm.</dd><dd>Das Event liegt dann wie eine App auf dem Home-Bildschirm.</dd><dt>Erinnerungen (iPhone)</dt><dd class="note">Auf dem iPhone kommen Erinnerungen nur an, wenn Paula plant auf dem Home-Bildschirm liegt.</dd><dd>Auf dem iPhone kommen Erinnerungen nur an, wenn dieses Event auf dem Home-Bildschirm liegt.</dd><dt>Startseite, Schritt 3</dt><dd class="note">Leg Paula auf den Startbildschirm; dann öffnet sie sich wie eine App.</dd><dd>Leg das Event auf den Startbildschirm; dann öffnet es sich wie eine App.</dd><dt>Hinweis auf die neue Version</dt><dd class="note">(neu)</dd><dd>Ein Event auf dem Startbildschirm trägt jetzt seinen eigenen Namen. Aufgeklappt: „Jedes Symbol öffnet genau sein Event; mehrere Events liegen nebeneinander.“ und „Ein Symbol ‚Paula‘, das schon da ist, bleibt. Für den neuen Namen lege das Event neu ab.“</dd></dl></div></div>
+</body></html>
