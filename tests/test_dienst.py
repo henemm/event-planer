@@ -269,7 +269,9 @@ async def test_installierbare_app_startet_im_event(fest):
     antwort = await dienst.get(seite + "?manifest")
     assert antwort.status == 200 and antwort.content_type == "application/manifest+json"
     m = await antwort.json(content_type=None)
-    assert (m["start_url"], m["scope"], m["id"], m["display"], m["name"]) == (seite, "/", "/", "standalone", "Paula plant")
+    # AC-1 (Issue #59): Name und Kennung gehören zum Event; der Bereich bleibt die ganze App.
+    assert (m["start_url"], m["scope"], m["id"], m["display"]) == (seite, "/", seite, "standalone")
+    assert (m["name"], m["short_name"]) == ("Weihnachten bei Ida", "Weihnachten bei Ida")
     zwecke = set()
     for symbol in m["icons"]:
         bild = await dienst.get(symbol["src"])
@@ -278,6 +280,47 @@ async def test_installierbare_app_startet_im_event(fest):
     assert zwecke == {"any", "maskable"}
     assert (await dienst.get("/app/symbol-apple-180.png")).status == 200
     assert (await dienst.get("/e/gibt-es-nicht?manifest")).status == 404
+
+
+async def manifest_von(dienst, titel):
+    """Legt ein Event mit diesem Titel an: (Event, Seite des Events, Manifest)."""
+    antwort = await dienst.post("/api/betreiber/events", headers=BETREIBER, json={
+        "titel": titel, "erster_tag": "2026-12-23", "letzter_tag": "2026-12-27", "personen": ["Ida", "Karl"]})
+    assert antwort.status == 201, await antwort.text()
+    event = (await antwort.json())["event"]
+    seite = "/e/" + event["schluessel"]
+    return event, seite, await (await dienst.get(seite + "?manifest")).json(content_type=None)
+
+
+async def test_manifest_traegt_namen_und_kennung_je_event(dienst):
+    # AC-1 (Issue #59): GIVEN zwei Events / WHEN beide Manifeste abgerufen werden / THEN heißt jede App wie ihr Event,
+    # mit eigener Kennung und eigenem Start, aber gemeinsamem Bereich „/“ (sonst verließe der Eventwechsel die App).
+    _, seite_a, a = await manifest_von(dienst, "Weihnachtstage")
+    _, seite_b, b = await manifest_von(dienst, "Gartenfest")
+    for m, seite, titel in ((a, seite_a, "Weihnachtstage"), (b, seite_b, "Gartenfest")):
+        assert (m["name"], m["short_name"]) == (titel, titel)
+        assert (m["id"], m["start_url"], m["scope"], m["display"]) == (seite, seite, "/", "standalone")
+    assert a["id"] != b["id"]
+
+
+async def test_manifest_folgt_der_umbenennung(dienst):
+    # AC-2 (Issue #59): GIVEN ein Event hat sein Manifest geliefert / WHEN es umbenannt wird / THEN trägt das nächste
+    # Manifest den neuen Titel, bei gleicher Kennung, und kein Zwischenspeicher hält das alte fest.
+    event, seite, vorher = await manifest_von(dienst, "Weihnachtstage")
+    assert vorher["short_name"] == "Weihnachtstage"
+    antwort = await dienst.patch(f"/api/betreiber/events/{event['id']}", headers=BETREIBER, json={"titel": "Winterfest"})
+    assert antwort.status == 200
+    antwort = await dienst.get(seite + "?manifest")
+    nachher = await antwort.json(content_type=None)
+    assert (nachher["name"], nachher["short_name"], nachher["id"]) == ("Winterfest", "Winterfest", vorher["id"])
+    assert antwort.headers["Cache-Control"] == "no-cache"
+
+
+async def test_manifest_mit_sonderzeichen_im_titel(dienst):
+    # AC-3 (Issue #59): Anführungszeichen, Umlaute und Emoji stehen unverfälscht und ungekürzt im Manifest.
+    for titel in ("Omas „Runder“ 70.: Fête & 🎉", 'Das "große" <Fest> \\ Übermut'):
+        _, _, m = await manifest_von(dienst, titel)
+        assert (m["name"], m["short_name"]) == (titel, titel)
 
 
 GERAET = {"endpunkt": "https://fcm.googleapis.com/fcm/send/erfunden-1", "auth": "BTBZMqHH6r4Tts7J_aSIgg", "zeitzone": "Europe/Berlin",

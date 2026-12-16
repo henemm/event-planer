@@ -604,7 +604,7 @@ async def test_einstellungen_menue_und_zurueck(buehne, groesse):
     await expect(seite.locator("#dlg .menu small")).to_have_text([
         "Namen wechseln", "Das Event in der eigenen Kalender-App sehen", "Den Planer im Gespräch bedienen",
         "Hinweise auf dem Handy", "Deutsch", buehne["adresse"], "Weihnachtstage · Mi 23. bis So 27. Dezember", "Ida, Karl, Tom, Lea",
-        "Programm, Essen, Einkauf, Aufgabe", "Kosten, Wer bringt mit", "Das kann nur der Admin", "Weihnachtstage", "Ein eigenes Event anlegen", "Paula plant auf den Startbildschirm legen"])
+        "Programm, Essen, Einkauf, Aufgabe", "Kosten, Wer bringt mit", "Das kann nur der Admin", "Weihnachtstage", "Ein eigenes Event anlegen", "Dieses Event auf den Startbildschirm legen"])
     await expect(seite.locator("#dlg .menu .trenner")).to_have_text(["Dieses Event", "Meine Events"])
     await seite.locator("#dlg .menu button", has_text="Erinnerungen").click()
     await expect(seite.locator("#dlg h2")).to_have_text("Erinnerungen")
@@ -1103,22 +1103,77 @@ async def test_erinnerungen_auf_dem_geraet_ein_und_ausschalten(aiohttp_server, p
     await kontext.close()
 
 
-async def test_installierte_app_springt_in_das_zuletzt_geoeffnete_event(buehne, browser):
-    """Als App gestartet (ohne Adresszeile) öffnet Paula das Event, das zuletzt offen war."""
-    planer = buehne["planer"]
-    anderes = planer.event_anlegen_durch(buehne["nr"], buehne["personen"]["Ida"], {"titel": "Gartenfest", "erster_tag": "2027-07-02", "letzter_tag": "2027-07-04"})
+# ---- Name des Events auf dem Startbildschirm (Issue #59) ------------------------------------------------------------
+# Das Symbol trägt den Titel des Events und öffnet immer genau dieses Event (docs/specs/feature/event-name-startbildschirm.md).
+
+NAME_AUF_DEM_STARTBILDSCHIRM = 'meta[name="apple-mobile-web-app-title"]'
+
+
+def zweites_event(buehne):
+    return buehne["planer"].event_anlegen_durch(buehne["nr"], buehne["personen"]["Ida"], {
+        "titel": "Gartenfest", "erster_tag": "2027-07-02", "letzter_tag": "2027-07-04"})
+
+
+async def test_installierte_app_bleibt_im_event_der_adresse(buehne):
+    # AC-6, AC-7: GIVEN als App gestartet, zuletzt war „Gartenfest“ offen / WHEN die Adresse von „Weihnachtstage“
+    # öffnet / THEN bleibt sie dort; die Infoseite führt weiter in das zuletzt geöffnete Event.
+    anderes = zweites_event(buehne)
+    basis = buehne["adresse"].rsplit("/e/", 1)[0]
     seite = await buehne["oeffnen"](HANDY)
     await expect(seite.locator("#titel")).to_have_text("Weihnachtstage")
-    await seite.goto(buehne["adresse"].rsplit("/", 1)[0] + "/" + anderes["schluessel"])
+    await seite.goto(basis + "/e/" + anderes["schluessel"])
     await seite.locator("#dlg button", has_text="Ida").click()
     await expect(seite.locator("#titel")).to_have_text("Gartenfest")
-    # Dasselbe Gerät startet die installierte App: Sie beginnt im Event, aus dem sie installiert wurde.
+    assert await seite.evaluate("localStorage.getItem('paula.zuletzt')") == anderes["schluessel"]
+    await seite.goto(basis + "/")
+    await expect(seite.get_by_role("link", name="Zu deinen Events", exact=True)).to_have_attribute("href", "/e/" + anderes["schluessel"])
+    # Dasselbe Gerät öffnet das Symbol von „Weihnachtstage“. Ein neues Fenster ist ein neuer Start der App.
     await seite.context.add_init_script("matchMedia = (alt => q => q.includes('standalone') ? { matches: true } : alt(q))(matchMedia.bind(window))")
-    await seite.goto(buehne["adresse"])
-    await expect(seite.locator("#titel")).to_have_text("Gartenfest")
-    assert seite.url.endswith("/e/" + anderes["schluessel"])
-    await seite.click("#meBtn")
-    await expect(seite.locator("#dlg .menu b").last).to_have_text("Neues Event")  # installiert: kein „App installieren“ mehr
+    app = await seite.context.new_page()
+    besucht = []
+    app.on("framenavigated", lambda f: besucht.append(f.url))
+    await app.goto(buehne["adresse"])
+    await expect(app.locator("#titel")).to_have_text("Weihnachtstage")
+    assert besucht == [buehne["adresse"]] and app.url == buehne["adresse"], besucht
+    assert await app.evaluate("sessionStorage.getItem('paula.gestartet')") is None
+    assert await app.evaluate("localStorage.getItem('paula.zuletzt')") == buehne["adresse"].rsplit("/", 1)[1]
+    await app.click("#meBtn")
+    await expect(app.locator("#dlg .menu b").last).to_have_text("Neues Event")  # installiert: kein „App installieren“ mehr
+
+
+async def test_meta_angabe_traegt_den_titel_des_events(buehne):
+    # AC-4: GIVEN ein Event / WHEN die Seite gezeichnet ist / THEN trägt die Angabe für den Startbildschirm seinen
+    # Titel, auch ohne Netz aus dem Vorrat und nach einer Umbenennung mit Neuladen.
+    seite = await buehne["oeffnen"](HANDY)
+    name = seite.locator(NAME_AUF_DEM_STARTBILDSCHIRM)
+    await expect(seite.locator("#titel")).to_have_text("Weihnachtstage")
+    await expect(name).to_have_count(1)
+    await expect(name).to_have_attribute("content", "Weihnachtstage")
+    await helfer_bereit(seite)
+    await seite.context.set_offline(True)
+    await seite.reload()
+    await expect(seite.locator("#titel")).to_have_text("Weihnachtstage")
+    await expect(name).to_have_attribute("content", "Weihnachtstage")
+    await seite.context.set_offline(False)
+    titel = "Omas „Runder“ & 🎉"
+    buehne["planer"].event_aendern(buehne["nr"], {"titel": titel})
+    await seite.reload()
+    await expect(seite.locator("#titel")).to_have_text(titel, timeout=NACHZIEHEN_MS)
+    await expect(name).to_have_attribute("content", titel)
+
+
+async def test_manifest_kommt_am_vorrat_vorbei_mit_neuem_titel(buehne):
+    # AC-2: GIVEN der Helfer betreut die Seite / WHEN das Event umbenannt und das Manifest erneut geholt wird / THEN
+    # trägt es den neuen Titel, und im Vorrat liegt kein Manifest.
+    seite = await buehne["oeffnen"](HANDY)
+    await helfer_bereit(seite)
+    holen = "fetch('?manifest').then(a => a.json()).then(m => [m.name, m.short_name])"
+    assert await seite.evaluate(holen) == ["Weihnachtstage", "Weihnachtstage"]
+    buehne["planer"].event_aendern(buehne["nr"], {"titel": "Winterfest"})
+    assert await seite.evaluate(holen) == ["Winterfest", "Winterfest"]
+    assert await seite.evaluate("""(async () => { const da = [];
+      for (const k of await caches.keys()) for (const r of await (await caches.open(k)).keys()) da.push(r.url);
+      return da.filter(u => u.includes('manifest')); })()""") == []
 
 
 # ---- Haken ohne Netz robuster (Issue #28) --------------------------------------------------------------------------
@@ -4080,6 +4135,46 @@ async def test_hinweis_zeigt_den_satz_der_wartenden_version(versionen):
     await expect(hinweis).to_be_hidden()
 
 
+@pytest.fixture
+def nur_bis_notiz_11(monkeypatch):
+    """Die laufende App kennt die Notizen 1 bis 11; gibt die echte Notiz 12 zurück. Muss im Test vor `versionen` stehen."""
+    from paula import texte
+    zwoelf = {}
+    for sprache, katalog in texte.KATALOGE.items():
+        for schluessel in [s for s in katalog if (n := re.match(r"app\.notiz\.(\d+)\.", s)) and int(n.group(1)) >= 12]:
+            if schluessel.startswith("app.notiz.12."):
+                zwoelf.setdefault(sprache, {})[schluessel.removeprefix("app.notiz.12.")] = katalog[schluessel]
+            monkeypatch.delitem(katalog, schluessel)
+    return {sprache: (n["satz"], [n[k] for k in sorted(n) if k != "satz"]) for sprache, n in zwoelf.items()}
+
+
+@pytest.mark.parametrize("sprache", ["de", "en"])
+async def test_hinweis_zeigt_notiz_12(nur_bis_notiz_11, versionen, planer, sprache):
+    # AC-11 (Issue #59): GIVEN die laufende App kennt Notiz 11 / WHEN die Version mit Notiz 12 wartet / THEN zeigt der
+    # Hinweis deren Satz und nach „Mehr erfahren“ beide Punkte, in der Sprache der Person.
+    satz, punkte = {
+        "de": ("Ein Event auf dem Startbildschirm trägt jetzt seinen eigenen Namen.",
+               ["Jedes Symbol öffnet genau sein Event; mehrere Events liegen nebeneinander.",
+                "Ein Symbol „Paula“, das schon da ist, bleibt. Für den neuen Namen lege das Event neu ab."]),
+        "en": ("An event on the home screen now carries its own name.",
+               ["Each icon opens exactly its event; several events sit side by side.",
+                "A “Paula” icon that is already there stays. For the new name, add the event again."]),
+    }[sprache]
+    assert nur_bis_notiz_11, "Notiz 12 steht nicht im Katalog"
+    seite, ausliefern = versionen
+    if sprache == "en":
+        nr = planer.event_zu_schluessel(seite.url.rstrip("/").rsplit("/", 1)[1])
+        ida = next(p["id"] for p in planer.personen(nr) if p["name"] == "Ida")
+        planer.person_aendern(nr, ida, {"sprache": "en"})
+        await seite.reload()
+        await expect(seite.locator("html")).to_have_attribute("lang", "en")
+        await helfer_bereit(seite)
+    await version_wartet(seite, ausliefern, "Lamm-Lampe", {12: nur_bis_notiz_11}, da={"de": "Neue Version verfügbar: ", "en": "New version available: "}[sprache])
+    await expect(seite.locator("#neuSatz")).to_have_text(satz)
+    await seite.locator("#neuMehrKnopf").click()
+    await expect(seite.locator("#neuMehr li")).to_have_text(punkte)
+
+
 async def test_mehr_erfahren_klappt_die_punkte_im_hinweis_auf_und_zu(versionen):
     # AC-06, Test 2: GIVEN der Hinweis mit einer Notiz / WHEN Ida „Mehr erfahren“ tippt / THEN steht der Knopf auf
     # aria-expanded="true" mit „Weniger“, die zwei Punkte stehen als Liste unter dem Satz (der Satz bleibt, nicht
@@ -4519,19 +4614,19 @@ async def test_aufgeklappter_hinweis_ueberdeckt_die_kopfzeile_nie(versionen):
     await expect(hinweis).to_be_hidden()
 
 
-# ---- Hinweis „Paula plant als App“ (Issue #26) ------------------------------------------------------------------------
+# ---- Hinweis „Dieses Event als App“ (Issue #26, Wortlaut seit #59) ------------------------------------------------------------------------
 # Wer seinen Namen gewählt hat, bekommt einmal je Gerät unten den Hinweis, Paula plant als App abzulegen. Die Nummern
 # (AC-…) stehen in docs/specs/feature/installieren-hinweis.md. Testkniffe wie in Gregor und Kotoba: ein gefälschter
 # User-Agent (iPhone-Safari, Chrome auf dem iPhone, iPad im Computer-Modus) und ein nachgestelltes
 # `beforeinstallprompt`, das die Seite auf Zuruf auslöst (`angebot()`); `prompt()` zählt in `window.promptAufrufe`.
 
-TH_TITEL = "Paula plant als App"
+TH_TITEL = "Dieses Event als App"
 TH_IPHONE = "Unten auf „Teilen“ tippen, dann „Zum Home-Bildschirm“ wählen. Die Schritte stehen auch in den Einstellungen."
-TH_ANDROID = "Paula plant liegt dann auf dem Startbildschirm und öffnet sich ohne Adresszeile."
+TH_ANDROID = "Das Event liegt dann mit seinem Namen auf dem Startbildschirm und öffnet sich ohne Adresszeile."
 TH_VERSTANDEN, TH_SPAETER, TH_INSTALLIEREN = "Verstanden", "Später", "Installieren"
-TH_EN_TITEL = "Paula plant as an app"
+TH_EN_TITEL = "This event as an app"
 TH_EN_IPHONE = "Tap “Share” at the bottom, then choose “Add to Home Screen”. The steps are also in the settings."
-TH_EN_ANDROID = "Paula plant then sits on the home screen and opens without an address bar."
+TH_EN_ANDROID = "The event then sits on the home screen under its own name and opens without an address bar."
 TH_EN_VERSTANDEN, TH_EN_SPAETER, TH_EN_INSTALLIEREN = "Got it", "Later", "Install"
 TH_SONST = "Im Menü des Browsers gibt es dafür „App installieren“ oder „Zum Startbildschirm hinzufügen“."
 TH_SCHRITTE = ["In Safari unten auf „Teilen“ tippen.", "„Zum Home-Bildschirm“ wählen.",
@@ -5082,7 +5177,7 @@ async def test_seite_app_installieren_funktioniert_nach_dem_hinweis_wie_heute(ti
     await seite.locator("#tippVerstanden").click()
     await expect(hinweis).to_be_hidden()
     await menue(seite, "App installieren")
-    await expect(seite.locator(dialog_text).first).to_have_text("Paula plant liegt dann wie eine App auf dem Home-Bildschirm.")
+    await expect(seite.locator(dialog_text).first).to_have_text("Das Event liegt dann wie eine App auf dem Home-Bildschirm.")
     await expect(seite.locator("#dlg ol.schritte li")).to_have_text(TH_SCHRITTE)
     assert not seite.fehler
     # Der Hinweis steht noch, die Person nimmt den Weg über die Einstellungen: ein prompt(), danach kein Hinweis mehr
@@ -5093,7 +5188,7 @@ async def test_seite_app_installieren_funktioniert_nach_dem_hinweis_wie_heute(ti
     await menue(seite, "App installieren")
     await expect(hinweis).to_be_hidden()
     await expect(seite.locator(dialog_text).first).to_have_text(
-        "Paula plant liegt dann wie eine App auf dem Startbildschirm und öffnet sich ohne Adresszeile.")
+        "Das Event liegt dann wie eine App auf dem Startbildschirm und öffnet sich ohne Adresszeile.")
     await seite.locator("#einbauen", has_text="Jetzt installieren").click()
     await expect(seite.locator("#dlg")).to_be_hidden()
     await hinweis_weg(seite)
