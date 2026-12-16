@@ -186,6 +186,8 @@ TEXTE = {
     "app.notiz.9.punkt.1": "Until now, it could keep showing the old version on the iPhone for a while.",
     "app.notiz.10.satz": "You can now create your own event straight from the start page.",
     "app.notiz.10.punkt.1": "The button “Create your own event” is at the top of the page “What is Paula?”.",
+    "app.notiz.11.satz": "You can now copy the link to the event right in the settings.",
+    "app.notiz.11.punkt.1": "Tap the icon next to “Link for everyone” and paste the link into your message.",
     "app.installhinweis.titel": "Paula plant as an app",
     "app.installhinweis.iphone": "Tap “Share” at the bottom, then choose “Add to Home Screen”. The steps are also in the settings.",
     "app.installhinweis.android": "Paula plant then sits on the home screen and opens without an address bar.",

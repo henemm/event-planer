@@ -599,11 +599,11 @@ async def test_einstellungen_menue_und_zurueck(buehne, groesse):
     await expect(seite.locator("#meBtn")).to_have_attribute("aria-label", "Einstellungen")
     await seite.click("#meBtn")
     await expect(seite.locator("#dlg .menu b")).to_have_text(
-        ["Ida", "Kalender abonnieren", "Mit Claude verbinden", "Erinnerungen", "Sprache", "Titel und Zeitraum", "Personen", "Arten",
-         "Zusatzfelder", "Event löschen", "Event wechseln", "Neues Event", "App installieren"])
+        ["Ida", "Kalender abonnieren", "Mit Claude verbinden", "Erinnerungen", "Sprache", "Link für alle", "Titel und Zeitraum", "Personen",
+         "Arten", "Zusatzfelder", "Event löschen", "Event wechseln", "Neues Event", "App installieren"])
     await expect(seite.locator("#dlg .menu small")).to_have_text([
         "Namen wechseln", "Das Event in der eigenen Kalender-App sehen", "Den Planer im Gespräch bedienen",
-        "Hinweise auf dem Handy", "Deutsch", "Weihnachtstage · Mi 23. bis So 27. Dezember", "Ida, Karl, Tom, Lea",
+        "Hinweise auf dem Handy", "Deutsch", buehne["adresse"], "Weihnachtstage · Mi 23. bis So 27. Dezember", "Ida, Karl, Tom, Lea",
         "Programm, Essen, Einkauf, Aufgabe", "Kosten, Wer bringt mit", "Das kann nur der Admin", "Weihnachtstage", "Ein eigenes Event anlegen", "Paula plant auf den Startbildschirm legen"])
     await expect(seite.locator("#dlg .menu .trenner")).to_have_text(["Dieses Event", "Meine Events"])
     await seite.locator("#dlg .menu button", has_text="Erinnerungen").click()
@@ -615,6 +615,41 @@ async def test_einstellungen_menue_und_zurueck(buehne, groesse):
     await seite.click("#dlg .x")
     await expect(seite.locator("#dlg")).to_be_hidden()
     assert not seite.fehler
+
+
+@pytest.mark.parametrize("sprache, name, kopieren, kopiert, dunkel", [
+    ("de", "Link für alle", "Link kopieren", "Kopiert", False),
+    ("en", "Link for everyone", "Copy link", "Copied", True)])
+async def test_link_in_den_einstellungen_per_symbol_kopieren(buehne, sprache, name, kopieren, kopiert, dunkel):
+    # GIVEN die offenen Einstellungen (#58) / WHEN man das Kopier-Symbol antippt / THEN liegt der Link des offenen
+    # Events in der Zwischenablage, und daneben steht „Kopiert“.
+    buehne["planer"].person_aendern(buehne["nr"], buehne["personen"]["Ida"], {"sprache": sprache})
+    seite = await buehne["oeffnen"](HANDY, dunkel=dunkel)
+    await seite.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    await seite.click("#meBtn")
+    zeile = seite.locator("#dlg .teilen")
+    await expect(zeile.locator("b")).to_have_text(name)
+    await expect(zeile.locator("small")).to_have_text(buehne["adresse"])
+    knopf = zeile.get_by_role("button", name=kopieren, exact=True)
+    kasten = await knopf.bounding_box()
+    assert kasten["width"] >= 44 and kasten["height"] >= 44, kasten
+    await expect(zeile.get_by_role("status")).to_have_text("")
+    await knopf.click()
+    await expect(zeile.get_by_role("status")).to_have_text(kopiert)
+    assert await seite.evaluate("navigator.clipboard.readText()") == buehne["adresse"]
+    await kein_seitliches_rollen(seite)
+    assert await axe(seite, "color-contrast") == [] and await axe(seite, "button-name") == []
+    assert not seite.fehler
+
+
+async def test_link_in_den_einstellungen_kopieren_gescheitert(buehne):
+    # GIVEN ein Browser, der das Kopieren ablehnt / WHEN man tippt / THEN kommt die Meldung und kein „Kopiert“.
+    seite = await buehne["oeffnen"](HANDY)
+    await seite.evaluate("() => { navigator.clipboard.writeText = () => Promise.reject(new Error('nein')); }")
+    await seite.click("#meBtn")
+    await seite.click("#linkSymbol")
+    await expect(seite.locator("#meldung")).to_have_text("Kopieren hat nicht geklappt. Bitte die Adresse antippen und von Hand kopieren.")
+    await expect(seite.locator("#linkStand")).to_have_text("")
 
 
 # Wortlaut der Seite „Kalender abonnieren“ seit #22 (freigegebener Entwurf A).
@@ -699,10 +734,10 @@ async def test_sprache_wechseln_gilt_fuer_die_person(buehne):
     assert buehne["planer"].person_lesen(buehne["nr"], buehne["personen"]["Ida"])["sprache"] == "de"
     await seite.locator("#dlg .foot button").click()
     await expect(seite.locator("#dlg .menu b")).to_have_text(
-        ["Lea", "Subscribe to calendar", "Connect to Claude", "Reminders", "Language", "Title and period", "People", "Types",
+        ["Lea", "Subscribe to calendar", "Connect to Claude", "Reminders", "Language", "Link for everyone", "Title and period", "People", "Types",
          "Extra fields", "Delete event", "Switch event", "New event", "Install app"])
     await expect(seite.locator("#dlg .menu small").nth(4)).to_have_text("English")
-    await expect(seite.locator("#dlg .menu small").nth(9)).to_have_text("Only the admin can do this")
+    await expect(seite.locator("#dlg .menu small").nth(10)).to_have_text("Only the admin can do this")
     assert not seite.fehler
 
 
@@ -739,7 +774,7 @@ async def test_personen_umbenennen_hinzufuegen_entfernen(buehne, groesse):
     await kein_seitliches_rollen(seite)
     assert "style=" not in await seite.inner_html("#dlg")
     await seite.locator("#dlg button", has_text="Zurück").click()
-    await expect(seite.locator("#dlg .menu small").nth(6)).to_have_text("Ida, Karla, Lea, Greta")
+    await expect(seite.locator("#dlg .menu small").nth(7)).to_have_text("Ida, Karla, Lea, Greta")
     assert not [f for f in seite.fehler if "400" not in f]
 
 
@@ -943,7 +978,7 @@ async def test_titel_und_zeitraum_aendert_nur_wer_angelegt_hat(buehne):
     await seite.fill("#ev-b", "2027-07-04")
     await seite.fill("#ev-m", "ida@beispiel.example")
     await seite.locator("#dlg button", has_text="Speichern").click()
-    await expect(seite.locator("#dlg .menu small").nth(5)).to_have_text("Gartenfest · Fr 2. bis So 4. Juli")
+    await expect(seite.locator("#dlg .menu small").nth(6)).to_have_text("Gartenfest · Fr 2. bis So 4. Juli")
     await expect(seite.locator(".ev h1")).to_have_text("Gartenfest")
     assert planer.event_lesen(neu["id"])["letzter_tag"] == "2027-07-04" and planer.event_lesen(neu["id"])["hat_email"]
     await seite.locator("#dlg .menu button", has_text="Titel und Zeitraum").click()
@@ -1959,6 +1994,7 @@ async def test_einstellungen_zeigen_event_loeschen_als_eigenen_punkt(buehne, som
         knopf = seite.locator("#dlg .menu button", has_text="Event löschen")
         rot = await seite.evaluate("(() => { const p = document.createElement('i'); p.className = 'loeschen'; document.body.append(p); const f = getComputedStyle(p).color; p.remove(); return f; })()")
         assert await knopf.locator("b").evaluate("b => getComputedStyle(b).color") == rot
+        await knopf.scroll_into_view_if_needed()  # seit der Link-Zeile (#58) kann der Punkt unter dem Rand liegen
         assert await knopf.evaluate(TIPP)
         return knopf.locator("small")
 
