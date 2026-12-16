@@ -7,6 +7,7 @@ Maßgeblich ist der klickbare Entwurf `docs/entwurf/vorschau.html` (erfundene Be
 
 - Name: **Paula plant** (Schwester von „Frieda Reist“).
 - Symbol: Kalenderblatt mit Haken; abgerundetes Quadrat in der Akzentfarbe, oben ein heller Balken, darunter ein Haken. App-Symbol für den Startbildschirm und Favicon.
+- **Symbol je Event (Issue #60, Entscheidung des Product Owners vom 16.12.2026):** Hat ein Event ein Emoji, steht dieses auf der Akzentfarbe `#1F6F5B` statt des Kalenderblatts, im Browser-Tab und auf dem Startbildschirm; in „Meine Events“ steht es vor dem Titel, in der Kopfzeile ab 640 px anstelle des Symbols. Ohne Wahl bleibt überall der Haken. Seiten ohne Event behalten das Paula-Symbol.
 
 ## Leitgedanken
 
@@ -40,7 +41,7 @@ Maßgeblich ist der klickbare Entwurf `docs/entwurf/vorschau.html` (erfundene Be
 ## Bausteine
 
 ### Kopfzeile (bleibt beim Rollen oben)
-Symbol, Titel des Events mit Zeitraum klein darunter, Umschalter **Zeitraum | Tag** (Symbole, ab 900 px mit Wort; jeder Knopf mindestens 44 px breit), Filter-Knopf, Kreis der Person (38 px, siehe „Personen-Kreise“).
+Symbol (das des Events, sonst der Paula-Haken), Titel des Events mit Zeitraum klein darunter, Umschalter **Zeitraum | Tag** (Symbole, ab 900 px mit Wort; jeder Knopf mindestens 44 px breit), Filter-Knopf, Kreis der Person (38 px, siehe „Personen-Kreise“).
 
 - **Filter-Knopf** öffnet drei Schalter: „Nur meine“, „Erledigtes ausblenden“, „Vergangene Tage ausblenden“ (voreingestellt an). Ist „Nur meine“ oder „Erledigtes ausblenden“ aktiv, trägt der Knopf einen Punkt und unter der Kopfzeile steht je ein Hinweis-Knopf („Nur meine ✕“) zum schnellen Abschalten.
 - **Personen-Kreis** öffnet die Einstellungen: Namen wechseln, Kalender abonnieren (alles oder nur meins, Adresse kopieren), Mit Claude verbinden (persönliche Verbindungsadresse kopieren), Erinnerungen (zwei Schalter: eigener Eintrag steht bald an; Frist rückt näher), Sprache.
@@ -93,9 +94,10 @@ Symbol, Titel des Events mit Zeitraum klein darunter, Umschalter **Zeitraum | Ta
 - Größen: 24 px auf Karten, in der Leseansicht, in den Zuständig-Pillen und im Verlauf; 38 px im Kopf, in „Wer bist du?“ und auf der Personen-Seite. Überall dieselbe Farbe und dasselbe Kürzel.
 - **Personen-Seite:** Hinweis „Namen lassen sich direkt ändern. Ein Tipp auf den Kreis wählt ein Emoji. Wer entfernt wird, verliert nur die Zuständigkeit; die Einträge bleiben.“ Der Kreis ist ein Knopf und öffnet das Emoji-Fenster mit der Überschrift „Emoji für Omi wählen“ und „Kein Emoji (Kürzel „Om“ zeigen)“.
 
-### Emoji-Fenster (Eintrag bearbeiten, Arten und Personen)
+### Emoji-Fenster (Eintrag bearbeiten, Arten, Personen und Event)
 - Oben das Feld **„Eigenes Emoji“** mit dem Hinweis „Hier tippen und auf der Emoji-Tastatur eins aussuchen.“ (gewöhnliches Textfeld, Schrift mindestens 16 px, 44 px hoch). Übernommen wird genau ein Emoji; bei Text oder mehreren Emojis erscheint „Bitte genau ein Emoji eingeben, keinen Text.“, und das bisherige bleibt.
 - Darunter die feste Auswahl mit 48 Emojis (die bisherigen 24 und 🎈 🎆 🍰 🍕 🍝 🥘 🍷 🍺 🧃 🧊 🔥 🏕️ 🏖️ 🏔️ 🚲 ✈️ 🚌 🧳 🛏️ 🧺 🐕 👶 💶 📞), jedes mit mindestens 44 px Tippfläche; beim Eintrag zuerst „Kein eigenes Emoji“. Ein frei gesetztes Emoji außerhalb der Auswahl bleibt erhalten und steht auf dem Knopf.
+- **Symbol des Events (Issue #60):** Im Fenster „Titel und Zeitraum“ steht links vom Titel ein Emoji-Knopf, bedienbar für alle im Event, auch wenn Titel und Zeitraum für sie nur als Text erscheinen. Das Fenster darunter trägt die Überschrift „Symbol des Events“ und bietet „Kein eigenes Symbol (Paula-Haken)“. Ein Tipp gilt sofort für alle, ohne „Speichern“; angefangene Eingaben bleiben stehen.
 
 ### Einstellungen: „Event löschen“
 - Unter „Dieses Event“ als letzter Punkt (nach „Zusatzfelder“) ein eigener Punkt **„Event löschen“**, rot abgesetzt. Kleine Zeile darunter: für den Anleger „Alle Einträge verschwinden, für alle“, für alle anderen „Das kann nur {Name}“ bzw. „Das kann nur der Admin“.
