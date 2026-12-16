@@ -379,7 +379,7 @@ TEXTE = {
     "konnektor.werkzeug.mein_event_anlegen.text": "Creates a new event of your own (title, first and last day, optionally more people). Whoever creates it is in right away, and the event is part of this connection at once. Gives the link the others involved get. Ask once whether the person wants to store an email address to have the link sent again later; that is optional.",
     "konnektor.werkzeug.mein_event_aendern.name": "change_event",
     "konnektor.werkzeug.mein_event_aendern.titel": "Change event",
-    "konnektor.werkzeug.mein_event_aendern.text": "Changes the title or period of an event or the stored email address. Only the person who created the event can do that.",
+    "konnektor.werkzeug.mein_event_aendern.text": "Changes the title or period of an event, the stored email address or the event symbol. Anyone in the event can change the symbol; title, period and email only the person who created the event.",
     "konnektor.werkzeug.mein_event_loeschen.name": "delete_event",
     "konnektor.werkzeug.mein_event_loeschen.titel": "Delete event",
     "konnektor.werkzeug.mein_event_loeschen.text": "Deletes an event with all its entries for good, for everybody involved. Only the person who created the event can do that. Ask first.",

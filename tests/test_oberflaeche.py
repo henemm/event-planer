@@ -6288,3 +6288,54 @@ async def test_notiz_13_erscheint_im_hinweis_auf_die_neue_version(vor_notiz_13, 
     punkte = [vor_notiz_13["app.notiz.13.punkt.1"], vor_notiz_13["app.notiz.13.punkt.2"]]
     hinweis = await version_wartet(seite, ausliefern, "Lamm-Lampe", notizen={13: {"de": (satz, punkte)}})
     await expect(hinweis).to_contain_text(satz)
+
+
+async def test_eingabetaste_im_eigenen_emoji_feld_schickt_nichts_ab(buehne):
+    # AC-11 (Befund F001): Enter im Feld „Eigenes Emoji“ speichert keine halben Eingaben, weder im Fenster „Titel und
+    # Zeitraum“ noch im Eintragsfenster; das Fenster bleibt stehen.
+    planer, nr = buehne["planer"], buehne["nr"]
+    neu = planer.event_anlegen_durch(nr, buehne["personen"]["Ida"], {
+        "titel": "Gartenfest", "erster_tag": "2027-07-02", "letzter_tag": "2027-07-03", "personen": ["Karl"]})
+    seite = await buehne["oeffnen"](HANDY, person=None, pfad=buehne["adresse"].rsplit("/", 1)[0] + "/" + neu["schluessel"])
+    await seite.locator("#dlg .people button", has_text="Ida").click()
+    await menue(seite, "Titel und Zeitraum")
+    await seite.fill("#ev-t", "Sommerfest")
+    await seite.locator("#ev-em").click()
+    for getippt in ("", "x"):
+        await seite.fill("#em-eigen", getippt)
+        await seite.press("#em-eigen", "Enter")
+    await seite.wait_for_timeout(300)
+    assert await seite.input_value("#ev-t") == "Sommerfest"
+    assert (planer.event_lesen(neu["id"])["titel"], planer.event_lesen(neu["id"])["emoji"]) == ("Gartenfest", "")
+
+    seite = await buehne["oeffnen"](DESKTOP)
+    await spalte(seite, buehne["heute"]).locator(".card", has_text="Tisch decken").click()
+    dialog = seite.locator("#dlg")
+    await dialog.get_by_role("button", name="Bearbeiten").click()
+    await dialog.locator("#e-t").fill("Halb getippt")
+    await dialog.locator("#e-em").click()
+    for getippt in ("", "x"):
+        await seite.fill("#em-eigen", getippt)
+        await seite.press("#em-eigen", "Enter")
+    await seite.wait_for_timeout(300)
+    await expect(dialog.locator(".dh h2")).to_have_text("Eintrag bearbeiten")
+    assert "Halb getippt" not in [e["titel"] for e in planer.eintraege(nr)]
+    assert not seite.fehler
+
+
+async def test_symbol_knopf_folgt_einem_anderen_geraet(buehne):
+    # Befund F003: Ändert ein anderes Gerät das Symbol, zeigt das offene Fenster es beim Abgleich; Eingaben bleiben.
+    planer = buehne["planer"]
+    neu = planer.event_anlegen_durch(buehne["nr"], buehne["personen"]["Ida"], {
+        "titel": "Gartenfest", "erster_tag": "2027-07-02", "letzter_tag": "2027-07-03", "personen": ["Karl"]})
+    nr = neu["id"]
+    seite = await buehne["oeffnen"](HANDY, person=None, pfad=buehne["adresse"].rsplit("/", 1)[0] + "/" + neu["schluessel"])
+    await seite.locator("#dlg .people button", has_text="Ida").click()
+    await menue(seite, "Titel und Zeitraum")
+    await seite.fill("#ev-t", "Sommerfest")
+    planer.symbol_setzen(nr, {"emoji": "🌻"})
+    await expect(seite.locator("#ev-em")).to_have_text("🌻", timeout=NACHZIEHEN_MS)
+    assert await seite.input_value("#ev-t") == "Sommerfest"
+    planer.symbol_setzen(nr, {"emoji": ""})
+    await expect(seite.locator("#ev-em " + HAKEN)).to_have_count(1, timeout=NACHZIEHEN_MS)
+    assert await seite.input_value("#ev-t") == "Sommerfest"

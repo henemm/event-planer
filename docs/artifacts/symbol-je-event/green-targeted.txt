@@ -4,15 +4,15 @@ rootdir: .
 configfile: pytest.ini
 plugins: aiohttp-1.1.1, asyncio-1.5.0
 asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
-collected 531 items / 253 deselected / 278 selected
+collected 534 items / 242 deselected / 292 selected
 
-tests/test_speicher.py ................................................. [ 17%]
-.....................                                                    [ 25%]
-tests/test_dienst.py ................................................    [ 42%]
-tests/test_konnektor.py ..............................................   [ 58%]
-tests/test_auslieferung.py ............................................. [ 75%]
-.....................                                                    [ 82%]
-tests/test_oberflaeche.py .............................................. [ 99%]
-..                                                                       [100%]
+tests/test_speicher.py ................................................. [ 16%]
+.....................                                                    [ 23%]
+tests/test_dienst.py ................................................    [ 40%]
+tests/test_konnektor.py ..............................................   [ 56%]
+tests/test_auslieferung.py ............................................. [ 71%]
+......................                                                   [ 79%]
+tests/test_oberflaeche.py .............................................. [ 94%]
+...............                                                          [100%]
 
-===================== 278 passed, 253 deselected in 58.56s =====================
+================ 292 passed, 242 deselected in 99.56s (0:01:39) ================

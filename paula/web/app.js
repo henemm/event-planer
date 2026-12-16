@@ -309,6 +309,8 @@ function symbolSetzen(emoji = '') {
   $('link[rel="icon"]').setAttribute('href', emoji ? '?symbol&v=' + zusatz : '?symbol');
   $('link[rel="apple-touch-icon"]').setAttribute('href', emoji ? symbolBild(emoji) : '/app/symbol-apple-180.png');
   $('.top .mark').outerHTML = marke(emoji);
+  const knopf = $('#ev-em');   // offenes Fenster „Titel und Zeitraum“: nur das Feld nachführen, Eingaben bleiben
+  if (knopf) knopf.innerHTML = marke(emoji);
 }
 
 const BILD = {
@@ -439,6 +441,8 @@ function emojiFeldBedienen(fertig) {
     fehler.hidden = !text || gut;
     if (gut) { feld.value = ''; fertig(text); }
   };
+  // Das Feld steht oft in einem Formular: Die Eingabetaste schickt es nicht ab, ein gültiges Emoji gilt, sonst nichts.
+  feld.onkeydown = ev => { if (ev.key === 'Enter') { ev.preventDefault(); feld.oninput(); } };
 }
 
 const schnell = tag => `<input class="quick" data-quick="${kid(tag)}" enterkeyhint="done" maxlength="200" aria-label="${te('schnell.name')}" placeholder="${te(tag === null ? 'schnell.bald' : 'schnell.tag')}">`;

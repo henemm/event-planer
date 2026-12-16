@@ -1389,3 +1389,13 @@ def test_stand_der_notiz_13():
     # AC-16: Der Stand von Notiz 12 bleibt, dahinter steht der neue Stand mit 13.
     staende = list(json.loads((Path(__file__).parent / "notizen_stand.json").read_text(encoding="utf-8")).items())
     assert staende[11] == ("208afa674eeb5b10", 12) and len(staende) >= 13 and staende[12][1] == 13, staende
+
+
+def test_werkzeug_event_aendern_nennt_das_symbol():
+    # AC-13 (Befund F002): Die Beschreibung sagt, dass jede Person das Symbol ändern darf, den Rest nur der Anleger.
+    assert texte.KATALOGE["de"]["konnektor.werkzeug.mein_event_aendern.text"] == (
+        "Ändert Titel oder Zeitraum eines Events, die hinterlegte E-Mail-Adresse oder das Symbol des Events. Das Symbol"
+        " darf jede Person im Event ändern; Titel, Zeitraum und E-Mail nur, wer das Event angelegt hat.")
+    assert texte.KATALOGE["en"]["konnektor.werkzeug.mein_event_aendern.text"] == (
+        "Changes the title or period of an event, the stored email address or the event symbol. Anyone in the event can"
+        " change the symbol; title, period and email only the person who created the event.")

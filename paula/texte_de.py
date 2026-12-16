@@ -380,7 +380,7 @@ TEXTE = {
     "konnektor.werkzeug.mein_event_anlegen.text": "Legt ein neues, eigenes Event an (Titel, erster und letzter Tag, auf Wunsch weitere Personen). Wer es anlegt, ist sofort dabei, und das Event ist gleich in dieser Verbindung. Nennt den Link, den die anderen Beteiligten bekommen. Frag einmal, ob die Person eine E-Mail-Adresse hinterlegen möchte, um sich den Link später erneut schicken zu lassen; das ist freiwillig.",
     "konnektor.werkzeug.mein_event_aendern.name": "event_aendern",
     "konnektor.werkzeug.mein_event_aendern.titel": "Event ändern",
-    "konnektor.werkzeug.mein_event_aendern.text": "Ändert Titel oder Zeitraum eines Events oder die hinterlegte E-Mail-Adresse. Das kann nur, wer das Event angelegt hat.",
+    "konnektor.werkzeug.mein_event_aendern.text": "Ändert Titel oder Zeitraum eines Events, die hinterlegte E-Mail-Adresse oder das Symbol des Events. Das Symbol darf jede Person im Event ändern; Titel, Zeitraum und E-Mail nur, wer das Event angelegt hat.",
     "konnektor.werkzeug.mein_event_loeschen.name": "event_loeschen",
     "konnektor.werkzeug.mein_event_loeschen.titel": "Event löschen",
     "konnektor.werkzeug.mein_event_loeschen.text": "Löscht ein Event mit allen Einträgen endgültig, für alle Beteiligten. Das kann nur, wer das Event angelegt hat. Vorher nachfragen.",
