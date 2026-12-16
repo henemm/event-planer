@@ -96,3 +96,6 @@ Kippt die Entscheidung „eine App, nicht eine je Event“ (`docs/umsetzung.md`,
 ### Umfang
 App-Code: `paula/dienst.py`, `paula/web/app.js`, `paula/texte_de.py`, `paula/texte_en.py`; etwa ±40 Zeilen. Dazu Tests und
 Doku. Risiko mittel: Verhalten schon abgelegter Symbole ändert sich; Android ungemessen.
+
+### Entscheidung des Product Owners (16.12.2026)
+Variante A und die Texte aus dem Entwurf. Verbindlicher Wortlaut de/en: https://github.com/henemm/event-planer/issues/59#issuecomment-7767841010
