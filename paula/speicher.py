@@ -317,11 +317,16 @@ class Planer:
         if self._event(event_id)["anleger"] != person_id:
             raise Fehler("nur_anleger")
 
-    def event_aendern_durch(self, event_id: int, person_id: int, daten: dict) -> dict:
-        """Titel, Zeitraum und die freiwillige E-Mail-Adresse (für „Link erneut schicken“; leer entfernt sie)."""
+    def event_aendern_durch(self, event_id: int, person_id: int, daten: dict, symbol: str | None = None) -> dict:
+        """Titel, Zeitraum und die freiwillige E-Mail-Adresse (für „Link erneut schicken“; leer entfernt sie).
+
+        `symbol` (Konnektor): ein Emoji, das in derselben Transaktion mitgeschrieben wird; scheitert etwas, gilt nichts.
+        """
         self._nur_anleger(event_id, person_id)
         daten = dict(_nur(daten, {"titel", "erster_tag", "letzter_tag", "email"}))
         email = _email(daten.pop("email")) if "email" in daten else None
+        if symbol is not None:
+            daten["emoji"] = symbol
         event = self.event_aendern(event_id, daten)
         if email is not None:
             self.db.execute("UPDATE events SET anleger_email = ? WHERE id = ?", (email, event_id))

@@ -646,11 +646,11 @@ def _mein_event_anlegen(z, a):
 
 def _mein_event_aendern(z, a):
     """Das Symbol darf jede Person im Event setzen, den Rest nur der Anleger; erst alles prüfen, dann schreiben."""
-    symbol = {"emoji": regeln.emoji_lesen(a.pop("emoji"))} if "emoji" in a else None
-    if a or symbol is None:
-        event = z.planer.event_aendern_durch(z.event_id, z.person_id, a)
-    if symbol is not None:
-        event = z.planer.symbol_setzen(z.event_id, symbol)
+    symbol = a.pop("emoji", None)
+    if a or symbol is None:  # Titel, Zeitraum, E-Mail und Symbol zusammen in einer Transaktion
+        event = z.planer.event_aendern_durch(z.event_id, z.person_id, a, symbol)
+    else:
+        event = z.planer.symbol_setzen(z.event_id, {"emoji": symbol})
     return z.t("aus.geaendert") + "\n" + _mein_event_text(z, {**event, "ich": z.person_id})
 
 

@@ -1184,3 +1184,23 @@ def test_symbol_setzen_pruefen_und_zuruecknehmen(fest):
     assert planer.event_aendern(eid, {"emoji": "🌻"})["emoji"] == "🌻"
     with fehler("emoji"):
         planer.event_aendern(eid, {"emoji": "abc"})
+
+
+def test_symbol_und_titel_in_einer_transaktion(fest):
+    # AC-13: Emoji und Titel zusammen; scheitert etwas, ist weder Titel noch Emoji geschrieben.
+    planer, event, wer = fest
+    neu = planer.event_anlegen_durch(event["id"], wer["Karl"], {"titel": "Gartenfest", "erster_tag": "2027-07-02",
+                                                                "letzter_tag": "2027-07-03", "personen": ["Lea"]})
+    karl, lea = [p["id"] for p in planer.personen(neu["id"])]
+    stand = planer.stand_nummer(neu["id"])
+    for wer_, daten, symbol, code in ((lea, {"titel": "Leas Fest"}, "🌻", "nur_anleger"),
+                                      (karl, {"titel": "Sommerfest"}, "abc", "emoji"),
+                                      (karl, {"titel": ""}, "🌻", "titel"),
+                                      (karl, {"titel": "Sommerfest", "letzter_tag": "2027-06-01"}, "🌻", None)):
+        with pytest.raises(Fehler, match=code):
+            planer.event_aendern_durch(neu["id"], wer_, daten, symbol)
+        e = planer.event_lesen(neu["id"])
+        assert (e["titel"], e["emoji"], e["letzter_tag"], planer.stand_nummer(neu["id"])) == (
+            "Gartenfest", "", "2027-07-03", stand), daten
+    e = planer.event_aendern_durch(neu["id"], karl, {"titel": "Sommerfest"}, "🌻")
+    assert (e["titel"], e["emoji"], planer.stand_nummer(neu["id"])) == ("Sommerfest", "🌻", stand + 1)
