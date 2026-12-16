@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Link in den Einstellungen</title>
+<meta name="claude:search" content="Entwurf für die App Paula plant: der Link zum Event mit Kopier-Symbol in den Einstellungen. Heute neben zwei Vorschlägen, je hell und dunkel, dazu alle Texte.">
+<style>
+
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1513);--ink:light-dark(#17201c,#eef2ef);--muted:light-dark(#55615b,#a7b3ad);--line:light-dark(#dfe5e1,#2a3531);--gruen:light-dark(#1f6b56,#7fd1b6);--feld:light-dark(#eef4f1,#18211e)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(24px,3.5vw,48px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.in{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(28px,4vw,40px);line-height:1.08;letter-spacing:-.02em;margin:0 0 12px;font-weight:800}
+h2{font-size:20px;line-height:1.2;margin:0 0 4px;font-weight:700}
+p{margin:0 0 10px;max-width:68ch}
+.lead{font-size:17px}
+.note{color:var(--muted);font-size:14px}
+.reihe{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px 20px;margin-top:28px}
+.spalte{border-top:3px solid var(--line);padding-top:12px;display:flex;flex-direction:column}
+.spalte.emp{border-top-color:var(--gruen)}
+.marke{display:inline-block;background:var(--gruen);color:var(--bg);font-size:13px;font-weight:700;border-radius:99px;padding:1px 10px;margin-left:6px;vertical-align:2px}
+.spalte p{font-size:15px}
+.paar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}
+.paar img{width:100%;height:auto;border-radius:14px;border:1px solid var(--line);display:block}
+.texte{background:var(--feld)}
+.texte dl{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr);gap:8px 24px;margin:14px 0 0}
+.texte dt{color:var(--muted);font-size:14px}
+.texte dd{margin:0}
+@media(max-width:1000px){.reihe{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.reihe{grid-template-columns:minmax(0,1fr)}.texte dl{grid-template-columns:minmax(0,1fr);gap:2px}.texte dd{margin-bottom:10px}}
+</style>
+</head><body>
+<div class="band"><div class="in">
+<h1>Den Link mit einem Tipp kopieren</h1>
+<p class="lead">In den Einstellungen steht künftig der Link zum Event mit einem Kopier-Symbol. Ein Tipp darauf, und der Link liegt in der Zwischenablage.</p>
+<p class="note">Alle Daten sind erfunden. Jedes Bildpaar zeigt links hell, rechts dunkel.</p>
+<div class="reihe">
+<div class="spalte"><h2>Heute</h2><p>Der Link fehlt hier; er steht eine Ebene tiefer unter „Titel und Zeitraum“.</p><div class="paar"><img src="heute-hell.png" alt="Heute, hell"><img src="heute-dunkel.png" alt="Heute, dunkel"></div></div>
+<div class="spalte emp"><h2>A, bei „Dieses Event“<span class="marke">Empfehlung</span></h2><p>Der Link steht als Erstes bei den Dingen, die zum Event gehören. Das zweite Bildpaar zeigt ihn nach dem Tipp.</p><div class="paar"><img src="a-hell.png" alt="A, bei „Dieses Event“, hell"><img src="a-dunkel.png" alt="A, bei „Dieses Event“, dunkel"></div><div class="paar"><img src="a-kopiert-hell.png" alt="A, bei „Dieses Event“, hell"><img src="a-kopiert-dunkel.png" alt="A, bei „Dieses Event“, dunkel"></div></div>
+<div class="spalte"><h2>B, ganz oben</h2><p>Der Link steht über allem anderen, noch vor dem eigenen Namen. Fällt am schnellsten auf, mischt aber Persönliches und Event.</p><div class="paar"><img src="b-hell.png" alt="B, ganz oben, hell"><img src="b-dunkel.png" alt="B, ganz oben, dunkel"></div></div>
+</div></div></div>
+<div class="band texte"><div class="in">
+<h2>Die Texte</h2>
+<dl>
+<dt>Zeile</dt><dd>„Link für alle“, darunter der Link (schon vorhanden)</dd>
+<dt>Nach dem Tipp</dt><dd>„Kopiert“ (schon vorhanden)</dd>
+<dt>Wenn es nicht klappt</dt><dd>„Kopieren hat nicht geklappt. Bitte die Adresse antippen und von Hand kopieren.“ (schon vorhanden)</dd>
+<dt>Name des Symbols für Vorlesehilfen</dt><dd>„Link kopieren“ (schon vorhanden)</dd>
+<dt>Neu: Hinweis auf die neue Version</dt><dd>„Den Link zum Event kopierst du jetzt direkt in den Einstellungen.“ Aufgeklappt: „Tippe bei ‚Link für alle‘ auf das Symbol und füge den Link in deine Nachricht ein.“</dd>
+<dt>Englisch</dt><dd>“You can now copy the link to the event right in the settings.” / “Tap the icon next to ‘Link for everyone’ and paste the link into your message.”</dd>
+</dl></div></div>
+</body></html>

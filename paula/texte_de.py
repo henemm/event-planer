@@ -187,6 +187,8 @@ TEXTE = {
     "app.notiz.9.punkt.1": "Bisher konnte sie auf dem iPhone noch eine Weile den alten Stand zeigen.",
     "app.notiz.10.satz": "Auf der Startseite kannst du jetzt direkt ein eigenes Event anlegen.",
     "app.notiz.10.punkt.1": "Der Knopf „Eigenes Event anlegen“ steht oben auf der Seite „Was ist Paula?“.",
+    "app.notiz.11.satz": "Den Link zum Event kopierst du jetzt direkt in den Einstellungen.",
+    "app.notiz.11.punkt.1": "Tippe bei „Link für alle“ auf das Symbol und füge den Link in deine Nachricht ein.",
     "app.installhinweis.titel": "Paula plant als App",
     "app.installhinweis.iphone": "Unten auf „Teilen“ tippen, dann „Zum Home-Bildschirm“ wählen. Die Schritte stehen auch in den Einstellungen.",
     "app.installhinweis.android": "Paula plant liegt dann auf dem Startbildschirm und öffnet sich ohne Adresszeile.",

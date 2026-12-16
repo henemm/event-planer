@@ -224,6 +224,12 @@ details.more>.stack{display:flex;flex-direction:column;gap:16px}
 .menu button:hover{background:var(--bg)}
 .menu .ic{width:22px;height:22px;color:var(--accent)}
 .menu b{display:block;font-weight:600}.menu small{color:var(--muted);font-size:0.8125rem}
+/* Link zum Event mit Kopier-Symbol: der Link steht in einer Zeile und lässt sich antippen und von Hand kopieren */
+.teilen{display:flex;align-items:center;gap:14px;padding:11px 6px}
+.teilen .ic{flex:none}
+.teilen>span:not(.da){flex:1;min-width:0}
+.teilen small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;user-select:all;-webkit-user-select:all}
+.menu .teilen button{flex:none;width:44px;height:44px;padding:0;justify-content:center;background:var(--col);border-radius:12px}
 .menu .rot b{color:var(--warn)}
 .menu .rot .ic{color:var(--warn)}
 .menu .da{margin-left:auto;color:var(--accent);font-size:0.7812rem;font-weight:600;white-space:nowrap}

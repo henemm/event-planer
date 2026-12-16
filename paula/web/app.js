@@ -311,6 +311,8 @@ const BILD = {
   titel: '<path d="M4 20l1-4.500L16.500 4l3.500 3.500L8.500 19z"/><path d="M14 6.500l3.500 3.500"/>',
   wechseln: '<path d="M4 8.500h14M14.500 5l3.500 3.500-3.500 3.500M20 15.500H6M9.500 12L6 15.500 9.500 19"/>',
   neu: '<circle cx="12" cy="12" r="8.500"/><path d="M12 8v8M8 12h8"/>',
+  link: '<path d="M10 14a4 4 0 005.700 0l3-3a4 4 0 00-5.700-5.700l-1.200 1.200M14 10a4 4 0 00-5.700 0l-3 3a4 4 0 005.700 5.700l1.200-1.200"/>',
+  kopieren: '<rect x="8.500" y="8.500" width="11.500" height="11.500" rx="2.500"/><path d="M15.500 8.500v-2A2.500 2.500 0 0013 4H6.500A2.500 2.500 0 004 6.500V13a2.500 2.500 0 002.500 2.500h2"/>',
   loeschen: '<path d="M4.500 7h15M10 7V4.500h4V7M6.500 7l1 13h9l1-13M10.500 11v5.500M13.500 11v5.500"/>',
 };
 // ---- Personen-Kreise ------------------------------------------------------------------------------------------
@@ -825,11 +827,12 @@ function einstellungen() {
     : anleger ? t('events.loeschen.nur', { name: anleger.name }) : t('events.loeschen.nur.betreiber');
   oeffnen(t('einstellungen'), `<div class="menu">${punkt('wer', ich.name, t('wer.wechseln'))}${punkt('kalender', t('kalender'), t('kalender.klein'))}${
     punkt('claude', t('claude'), t('claude.klein'))}${punkt('erinnerungen', t('erinnerungen'), t('erinnerungen.klein'))}${
-    punkt('sprache', t('sprache'), t('sprache.' + ich.sprache))}<div class="lb trenner">${te('event')}</div>${
+    punkt('sprache', t('sprache'), t('sprache.' + ich.sprache))}<div class="lb trenner">${te('event')}</div>${linkZeile()}${
     punkt('titel', t('events.titel'), t('events.titel.klein', { titel: plan.event.titel, zeitraum: zeitraumText() }))}${
     punkt('personen', t('personen'), kurzliste(plan.personen.map(p => p.name)))}${punkt('arten', t('arten'), kurzliste(plan.arten.map(a => a.bezeichnung)))}${
     punkt('felder', t('felder'), kurzliste(plan.felder.map(f => f.bezeichnung)))}${punkt('loeschen', t('events.loeschen'), loeschenKlein, 'rot')}<div class="lb trenner">${te('events.meine')}</div>${
     punkt('wechseln', t('events.wechseln'), kurzliste(gemerkteEvents().map(e => e.titel)))}${punkt('neu', t('events.neu'), t('events.neu.klein'))}${alsApp ? '' : punkt('installieren', t('installieren'), t('installieren.klein'))}</div><p class="hint version" id="version"></p>`);
+  linkZeileBedienen();
   versionBlock();
   // Stand der Software, damit sichtbar ist, ob die neueste Version läuft.
   fetch('/api/gesundheit', { cache: 'no-store' }).then(r => r.json()).then(g => {
@@ -1109,6 +1112,13 @@ function linkBedienen() {
   const knopf = $('#linkKopieren');
   knopf.onclick = async () => {
     try { await navigator.clipboard.writeText(eventLink()); knopf.textContent = t('events.link.kopiert'); } catch { melden(t('adresse.fehler')); }
+  };
+}
+/** Der Link in den Einstellungen: ein Tipp auf das Symbol kopiert ihn, „Kopiert“ erscheint daneben. */
+const linkZeile = () => `<div class="teilen">${svg(BILD.link)}<span><b>${te('events.link')}</b><small id="link">${esc(eventLink())}</small></span><span class="da" id="linkStand" role="status"></span><button type="button" id="linkSymbol" aria-label="${te('events.link.kopieren')}">${svg(BILD.kopieren)}</button></div>`;
+function linkZeileBedienen() {
+  $('#linkSymbol').onclick = async () => {
+    try { await navigator.clipboard.writeText(eventLink()); $('#linkStand').textContent = t('events.link.kopiert'); } catch { melden(t('adresse.fehler')); }
   };
 }
 const eventFelder = (titel, erster, letzter, hinweis) => `<div class="fld"><label for="ev-t">${te('events.feld.titel')}</label><input class="in" id="ev-t" value="${esc(titel)}" maxlength="120" required></div>
