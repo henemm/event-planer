@@ -171,15 +171,16 @@ async def app_seite(anfrage: web.Request) -> web.StreamResponse:
 def _manifest(anfrage: web.Request) -> web.Response:
     """Beschreibung der installierbaren App (`/e/<s>?manifest`): Sie startet im Event, aus dem heraus sie installiert wurde.
 
-    Die Kennung ist für alle Events dieselbe (eine App, nicht eine je Event); beim Start springt die App selbst in
-    das zuletzt geöffnete Event.
+    Name und Kennung gehören zum Event: Jedes Symbol auf dem Startbildschirm trägt den Titel seines Events und öffnet
+    genau dieses. `scope` bleibt `/`, sonst verließe ein Wechsel des Events auf dem iPhone die App.
     """
     planer = _planer(anfrage)
     schluessel = anfrage.match_info["schluessel"]
-    sprache = planer.event_lesen(planer.event_zu_schluessel(schluessel))["sprache"]
+    event = planer.event_lesen(planer.event_zu_schluessel(schluessel))
+    adresse = "/e/" + schluessel
     inhalt = {
-        "id": "/", "scope": "/", "start_url": "/e/" + schluessel, "display": "standalone", "lang": sprache,
-        "name": texte.text(sprache, "app.name"), "short_name": texte.text(sprache, "app.name.kurz"),
+        "id": adresse, "scope": "/", "start_url": adresse, "display": "standalone", "lang": event["sprache"],
+        "name": event["titel"], "short_name": event["titel"],
         "background_color": "#F2F4F0", "theme_color": "#F2F4F0",
         "icons": [{"src": "/app/" + datei, "sizes": groesse, "type": "image/png", "purpose": zweck} for datei, groesse, zweck in _SYMBOLE],
     }

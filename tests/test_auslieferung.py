@@ -767,28 +767,28 @@ def test_wortlaut_der_aenderungsnotizen():
     assert "e.data?.typ === 'version'" in helfer and "postMessage(VERSION)" in helfer
 
 
-# ---- Hinweis „Paula plant als App“ (Issue #26) ------------------------------------------------------------------------
+# ---- Hinweis „Dieses Event als App“ (Issue #26, Wortlaut seit #59) ------------------------------------------------------------------------
 
-# Freigegebener Wortlaut (Entwurf A, Issue #26): Schlüssel -> (Deutsch, Englisch).
+# Freigegebener Wortlaut (Entwurf A, Issue #26; Titel, Android und „App installieren“ seit Issue #59): Schlüssel -> (Deutsch, Englisch).
 TEXTE_INSTALLHINWEIS = {
-    "app.installhinweis.titel": ("Paula plant als App", "Paula plant as an app"),
+    "app.installhinweis.titel": ("Dieses Event als App", "This event as an app"),
     "app.installhinweis.iphone": (
         "Unten auf „Teilen“ tippen, dann „Zum Home-Bildschirm“ wählen. Die Schritte stehen auch in den Einstellungen.",
         "Tap “Share” at the bottom, then choose “Add to Home Screen”. The steps are also in the settings."),
-    "app.installhinweis.android": ("Paula plant liegt dann auf dem Startbildschirm und öffnet sich ohne Adresszeile.",
-                                   "Paula plant then sits on the home screen and opens without an address bar."),
+    "app.installhinweis.android": ("Das Event liegt dann mit seinem Namen auf dem Startbildschirm und öffnet sich ohne Adresszeile.",
+                                   "The event then sits on the home screen under its own name and opens without an address bar."),
     "app.installhinweis.verstanden": ("Verstanden", "Got it"),
     "app.installhinweis.spaeter": ("Später", "Later"),
     "app.installhinweis.installieren": ("Installieren", "Install"),
 }
-TEXTE_APP_INSTALLIEREN = {  # die Seite „App installieren“ der Einstellungen, unverändert und vom Hinweis nicht mitbenutzt
+TEXTE_APP_INSTALLIEREN = {  # die Seite „App installieren“ der Einstellungen, vom Hinweis nicht mitbenutzt
     "app.installieren": ("App installieren", "Install app"),
-    "app.installieren.klein": ("Paula plant auf den Startbildschirm legen", "Put Paula plant on the home screen"),
-    "app.installieren.text": ("Paula plant liegt dann wie eine App auf dem Startbildschirm und öffnet sich ohne Adresszeile.",
-                              "Paula plant then sits on the home screen like an app and opens without an address bar."),
+    "app.installieren.klein": ("Dieses Event auf den Startbildschirm legen", "Put this event on the home screen"),
+    "app.installieren.text": ("Das Event liegt dann wie eine App auf dem Startbildschirm und öffnet sich ohne Adresszeile.",
+                              "The event then sits on the home screen like an app and opens without an address bar."),
     "app.installieren.jetzt": ("Jetzt installieren", "Install now"),
-    "app.installieren.iphone.text": ("Paula plant liegt dann wie eine App auf dem Home-Bildschirm.",
-                                     "Paula plant then sits on the Home Screen like an app."),
+    "app.installieren.iphone.text": ("Das Event liegt dann wie eine App auf dem Home-Bildschirm.",
+                                     "The event then sits on the Home Screen like an app."),
     "app.installieren.iphone.1": ("In Safari unten auf „Teilen“ tippen.", "In Safari, tap “Share” at the bottom."),
     "app.installieren.iphone.2": ("„Zum Home-Bildschirm“ wählen.", "Choose “Add to Home Screen”."),
     "app.installieren.iphone.3": ("Die App dort öffnen und einmal den eigenen Namen wählen.",
@@ -810,7 +810,7 @@ STAND_ERSTE_NOTIZ = "5715b2adad57b6f8"  # der Stand der App, mit dem Notiz 1 aus
 def test_wortlaut_des_installieren_hinweises():
     # AC-01: GIVEN beide Kataloge / WHEN die Texte gelesen werden / THEN haben sie dieselben Schlüssel, die sechs
     # Schlüssel `app.installhinweis.…` haben den freigegebenen Wortlaut, die Texte der Seite „App installieren“
-    # (`app.installieren.…`) sind unverändert, und kein neuer sichtbarer Text steht im Code.
+    # (`app.installieren.…`) ebenso (Issue #59), und kein neuer sichtbarer Text steht im Code.
     de, en = texte.KATALOGE["de"], texte.KATALOGE["en"]
     assert set(de) == set(en)
     for schluessel, (deutsch, englisch) in {**TEXTE_INSTALLHINWEIS, **TEXTE_APP_INSTALLIEREN}.items():
@@ -1299,3 +1299,62 @@ def test_telegram_einstellungen_in_vorlage_und_doku():
     assert not re.search(r"-100\d{6,}", vorlage + anleitung)  # keine Chat-Nummer einer Gruppe
     assert "Telegram" in anleitung and re.search(r"Name[^\n]*Telegram|Telegram[^\n]*Name", anleitung)
     assert "PAULA_TELEGRAM_ADRESSE" not in vorlage
+
+
+# ---- Name des Events auf dem Startbildschirm (Issue #59) ----------------------------------------------------------
+
+# Freigegebener Wortlaut (Issue #59): Schlüssel -> (Deutsch, Englisch). Die übrigen geänderten Texte stehen oben in
+# TEXTE_INSTALLHINWEIS und TEXTE_APP_INSTALLIEREN.
+TEXTE_EVENT_ALS_APP = {
+    "app.erinnerungen.iphone": ("Auf dem iPhone kommen Erinnerungen nur an, wenn dieses Event auf dem Home-Bildschirm liegt.",
+                                "On an iPhone, reminders only arrive once this event is on the Home Screen."),
+    "app.info.schritt.3": ("Leg das Event auf den Startbildschirm; dann öffnet es sich wie eine App.",
+                           "Put the event on your home screen; it then opens like an app."),
+}
+ZWOELFTE_NOTIZ = {
+    "app.notiz.12.satz": ("Ein Event auf dem Startbildschirm trägt jetzt seinen eigenen Namen.",
+                          "An event on the home screen now carries its own name."),
+    "app.notiz.12.punkt.1": ("Jedes Symbol öffnet genau sein Event; mehrere Events liegen nebeneinander.",
+                             "Each icon opens exactly its event; several events sit side by side."),
+    "app.notiz.12.punkt.2": ("Ein Symbol „Paula“, das schon da ist, bleibt. Für den neuen Namen lege das Event neu ab.",
+                             "A “Paula” icon that is already there stays. For the new name, add the event again."),
+}
+STAND_ELFTE_NOTIZ = "1a14670236739c9c"  # der Stand der App, mit dem Notiz 11 ausgeliefert wurde (#58)
+
+
+def test_wortlaut_der_texte_zum_event_als_app():
+    # AC-8: GIVEN beide Kataloge / WHEN die Texte gelesen werden / THEN gleiche Schlüssel, freigegebener Wortlaut.
+    de, en = texte.KATALOGE["de"], texte.KATALOGE["en"]
+    assert set(de) == set(en)
+    for schluessel, wortlaut in TEXTE_EVENT_ALS_APP.items():
+        assert (de.get(schluessel), en.get(schluessel)) == wortlaut, schluessel
+
+
+def test_wortlaut_der_notiz_zum_namen_auf_dem_startbildschirm():
+    # AC-9, AC-10: GIVEN die Kataloge und tests/notizen_stand.json / WHEN sie geprüft werden / THEN hat Notiz 12 in
+    # beiden Sprachen den Wortlaut der Spec, die Nummern laufen lückenlos ab 1, und der Stand von Notiz 11 steht
+    # unverändert direkt vor dem Stand mit dem Wert 12.
+    de, en = texte.KATALOGE["de"], texte.KATALOGE["en"]
+    for schluessel, wortlaut in ZWOELFTE_NOTIZ.items():
+        assert (de.get(schluessel), en.get(schluessel)) == wortlaut, schluessel
+        for text in wortlaut:
+            assert "{" not in text and "}" not in text and "\n" not in text, schluessel
+    for sprache, katalog in (("de", de), ("en", en)):
+        assert sorted(s for s in katalog if s.startswith("app.notiz.12.")) == sorted(ZWOELFTE_NOTIZ)
+        nummern = sorted({int(m.group(1)) for m in (re.match(r"app\.notiz\.(\d+)\.", s) for s in katalog) if m})
+        assert nummern[:12] == list(range(1, 13)) and nummern == list(range(1, len(nummern) + 1)), nummern
+        assert "app.notiz.12.satz" in texte.fuer_app(sprache), sprache
+    staende = list(json.loads((Path(__file__).parent / "notizen_stand.json").read_text(encoding="utf-8")).items())
+    assert staende[10] == (STAND_ELFTE_NOTIZ, 11), staende
+    assert len(staende) >= 12 and staende[11][1] == 12, staende
+
+
+def test_seiten_ohne_event_heissen_weiter_paula_plant():
+    # AC-5: GIVEN die Seiten ohne Event und die Vorlage index.html / WHEN ihr Quelltext gelesen wird / THEN heißen sie
+    # „Paula plant“; nur die Vorlage trägt die Angabe für den Startbildschirm und das Manifest. (Wächter, schon vor #59 so.)
+    angabe = '<meta name="apple-mobile-web-app-title" content="Paula plant">'
+    for datei in ("info.html", "link.html", "neu.html", "betreiber.html", "index.html"):
+        quelle = (WEB / datei).read_text(encoding="utf-8")
+        assert "<title>Paula plant</title>" in quelle, datei
+        vorlage = datei == "index.html"
+        assert (angabe in quelle) is vorlage and ('rel="manifest"' in quelle) is vorlage, datei

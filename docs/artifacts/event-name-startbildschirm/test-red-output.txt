@@ -1,0 +1,335 @@
+FFFF..F..FF.FFF....FFF...........FFFF..FFF                               [100%]
+=================================== FAILURES ===================================
+___________________ test_installierbare_app_startet_im_event ___________________
+tests/test_dienst.py:273: in test_installierbare_app_startet_im_event
+    assert (m["start_url"], m["scope"], m["id"], m["display"]) == (seite, "/", seite, "standalone")
+E   AssertionError: assert ('/e/X-lXKk2O... 'standalone') == ('/e/X-lXKk2O... 'standalone')
+E     
+E     At index 2 diff: '/' != '/e/X-lXKk2OPoysXJZvustxRw'
+E     Use -v to get more diff
+_______________ test_manifest_traegt_namen_und_kennung_je_event ________________
+tests/test_dienst.py:301: in test_manifest_traegt_namen_und_kennung_je_event
+    assert (m["name"], m["short_name"]) == (titel, titel)
+E   AssertionError: assert ('Paula plant', 'Paula') == ('Weihnachtst...ihnachtstage')
+E     
+E     At index 0 diff: 'Paula plant' != 'Weihnachtstage'
+E     Use -v to get more diff
+_____________________ test_manifest_folgt_der_umbenennung ______________________
+tests/test_dienst.py:310: in test_manifest_folgt_der_umbenennung
+    assert vorher["short_name"] == "Weihnachtstage"
+E   AssertionError: assert 'Paula' == 'Weihnachtstage'
+E     
+E     - Weihnachtstage
+E     + Paula
+___________________ test_manifest_mit_sonderzeichen_im_titel ___________________
+tests/test_dienst.py:323: in test_manifest_mit_sonderzeichen_im_titel
+    assert (m["name"], m["short_name"]) == (titel, titel)
+E   AssertionError: assert ('Paula plant', 'Paula') == ('Omas „Runde...0.: Fête & 🎉')
+E     
+E     At index 0 diff: 'Paula plant' != 'Omas „Runder“ 70.: Fête & 🎉'
+E     Use -v to get more diff
+___________________ test_wortlaut_des_installieren_hinweises ___________________
+tests/test_auslieferung.py:817: in test_wortlaut_des_installieren_hinweises
+    assert de.get(schluessel) == deutsch, schluessel
+E   AssertionError: app.installhinweis.titel
+E   assert 'Paula plant als App' == 'Dieses Event als App'
+E     
+E     - Dieses Event als App
+E     + Paula plant als App
+__________________ test_wortlaut_der_texte_zum_event_als_app ___________________
+tests/test_auslieferung.py:1330: in test_wortlaut_der_texte_zum_event_als_app
+    assert (de.get(schluessel), en.get(schluessel)) == wortlaut, schluessel
+E   AssertionError: app.erinnerungen.iphone
+E   assert ('Auf dem iPh...Home Screen.') == ('Auf dem iPh...Home Screen.')
+E     
+E     At index 0 diff: 'Auf dem iPhone kommen Erinnerungen nur an, wenn Paula plant auf dem Home-Bildschirm liegt.' != 'Auf dem iPhone kommen Erinnerungen nur an, wenn dieses Event auf dem Home-Bildschirm liegt.'
+E     Use -v to get more diff
+__________ test_wortlaut_der_notiz_zum_namen_auf_dem_startbildschirm ___________
+tests/test_auslieferung.py:1339: in test_wortlaut_der_notiz_zum_namen_auf_dem_startbildschirm
+    assert (de.get(schluessel), en.get(schluessel)) == wortlaut, schluessel
+E   AssertionError: app.notiz.12.satz
+E   assert (None, None) == ('Ein Event a...ts own name.')
+E     
+E     At index 0 diff: None != 'Ein Event auf dem Startbildschirm trägt jetzt seinen eigenen Namen.'
+E     Use -v to get more diff
+________________ test_einstellungen_menue_und_zurueck[groesse0] ________________
+tests/test_oberflaeche.py:604: in test_einstellungen_menue_und_zurueck
+    await expect(seite.locator("#dlg .menu small")).to_have_text([
+E   AssertionError: Locator expected to have text '['Namen wechseln', 'Das Event in der eigenen Kalender-App sehen', 'Den Planer im Gespräch bedienen', 'Hinweise auf dem Handy', 'Deutsch', 'http://127.0.0.1:63617/e/rnezRM0NNQOphnw0-9nzlQ', 'Weihnachtstage · Mi 23. bis So 27. Dezember', 'Ida, Karl, Tom, Lea', 'Programm, Essen, Einkauf, Aufgabe', 'Kosten, Wer bringt mit', 'Das kann nur der Admin', 'Weihnachtstage', 'Ein eigenes Event anlegen', 'Dieses Event auf den Startbildschirm legen']'
+E   Actual value: ['Namen wechseln', 'Das Event in der eigenen Kalender-App sehen', 'Den Planer im Gespräch bedienen', 'Hinweise auf dem Handy', 'Deutsch', 'http://127.0.0.1:63617/e/rnezRM0NNQOphnw0-9nzlQ', 'Weihnachtstage · Mi 23. bis So 27. Dezember', 'Ida, Karl, Tom, Lea', 'Programm, Essen, Einkauf, Aufgabe', 'Kosten, Wer bringt mit', 'Das kann nur der Admin', 'Weihnachtstage', 'Ein eigenes Event anlegen', 'Paula plant auf den Startbildschirm legen'] 
+E   Call log:
+E     - Expect "to_have_text" locator("#dlg .menu small") with timeout 5000ms
+E     - waiting for locator("#dlg .menu small")
+E       14 × locator resolved to 14 elements
+________________ test_einstellungen_menue_und_zurueck[groesse1] ________________
+tests/test_oberflaeche.py:604: in test_einstellungen_menue_und_zurueck
+    await expect(seite.locator("#dlg .menu small")).to_have_text([
+E   AssertionError: Locator expected to have text '['Namen wechseln', 'Das Event in der eigenen Kalender-App sehen', 'Den Planer im Gespräch bedienen', 'Hinweise auf dem Handy', 'Deutsch', 'http://127.0.0.1:63624/e/P6uHnut4zE0vNYN73IbkYQ', 'Weihnachtstage · Mi 23. bis So 27. Dezember', 'Ida, Karl, Tom, Lea', 'Programm, Essen, Einkauf, Aufgabe', 'Kosten, Wer bringt mit', 'Das kann nur der Admin', 'Weihnachtstage', 'Ein eigenes Event anlegen', 'Dieses Event auf den Startbildschirm legen']'
+E   Actual value: ['Namen wechseln', 'Das Event in der eigenen Kalender-App sehen', 'Den Planer im Gespräch bedienen', 'Hinweise auf dem Handy', 'Deutsch', 'http://127.0.0.1:63624/e/P6uHnut4zE0vNYN73IbkYQ', 'Weihnachtstage · Mi 23. bis So 27. Dezember', 'Ida, Karl, Tom, Lea', 'Programm, Essen, Einkauf, Aufgabe', 'Kosten, Wer bringt mit', 'Das kann nur der Admin', 'Weihnachtstage', 'Ein eigenes Event anlegen', 'Paula plant auf den Startbildschirm legen'] 
+E   Call log:
+E     - Expect "to_have_text" locator("#dlg .menu small") with timeout 5000ms
+E     - waiting for locator("#dlg .menu small")
+E       14 × locator resolved to 14 elements
+________________ test_einstellungen_menue_und_zurueck[groesse2] ________________
+tests/test_oberflaeche.py:604: in test_einstellungen_menue_und_zurueck
+    await expect(seite.locator("#dlg .menu small")).to_have_text([
+E   AssertionError: Locator expected to have text '['Namen wechseln', 'Das Event in der eigenen Kalender-App sehen', 'Den Planer im Gespräch bedienen', 'Hinweise auf dem Handy', 'Deutsch', 'http://127.0.0.1:63648/e/LmxDJJrSHTp3R0_pNtIQOA', 'Weihnachtstage · Mi 23. bis So 27. Dezember', 'Ida, Karl, Tom, Lea', 'Programm, Essen, Einkauf, Aufgabe', 'Kosten, Wer bringt mit', 'Das kann nur der Admin', 'Weihnachtstage', 'Ein eigenes Event anlegen', 'Dieses Event auf den Startbildschirm legen']'
+E   Actual value: ['Namen wechseln', 'Das Event in der eigenen Kalender-App sehen', 'Den Planer im Gespräch bedienen', 'Hinweise auf dem Handy', 'Deutsch', 'http://127.0.0.1:63648/e/LmxDJJrSHTp3R0_pNtIQOA', 'Weihnachtstage · Mi 23. bis So 27. Dezember', 'Ida, Karl, Tom, Lea', 'Programm, Essen, Einkauf, Aufgabe', 'Kosten, Wer bringt mit', 'Das kann nur der Admin', 'Weihnachtstage', 'Ein eigenes Event anlegen', 'Paula plant auf den Startbildschirm legen'] 
+E   Call log:
+E     - Expect "to_have_text" locator("#dlg .menu small") with timeout 5000ms
+E     - waiting for locator("#dlg .menu small")
+E       14 × locator resolved to 14 elements
+______________ test_installierte_app_bleibt_im_event_der_adresse _______________
+tests/test_oberflaeche.py:1136: in test_installierte_app_bleibt_im_event_der_adresse
+    await expect(app.locator("#titel")).to_have_text("Weihnachtstage")
+E   AssertionError: Locator expected to have text 'Weihnachtstage'
+E   Actual value: Gartenfest 
+E   Call log:
+E     - Expect "to_have_text" locator("#titel") with timeout 5000ms
+E     - waiting for locator("#titel")
+E       14 × locator resolved to <h1 id="titel">Gartenfest</h1>
+E          - unexpected value "Gartenfest"
+E   
+E   Aria snapshot:
+E   - heading "Gartenfest" [level=1]
+_________________ test_meta_angabe_traegt_den_titel_des_events _________________
+tests/test_oberflaeche.py:1151: in test_meta_angabe_traegt_den_titel_des_events
+    await expect(name).to_have_attribute("content", "Weihnachtstage")
+E   AssertionError: Locator expected to have attribute 'Weihnachtstage'
+E   Actual value: Paula plant 
+E   Call log:
+E     - Expect "to_have_attribute" locator("meta[name=\"apple-mobile-web-app-title\"]") with timeout 5000ms
+E     - waiting for locator("meta[name=\"apple-mobile-web-app-title\"]")
+E       14 × locator resolved to <meta content="Paula plant" name="apple-mobile-web-app-title"/>
+E          - unexpected value "Paula plant"
+E   
+E   Aria snapshot:
+E   - banner:
+E     - heading "Weihnachtstage" [level=1]
+E     - paragraph: Mi 23. bis So 27. Dezember · Paula plant
+E     - group "Ansicht":
+E       - button "Zeitraum":
+E         - img
+E       - button "Tag" [pressed]:
+E         - img
+E     - button "Filter"
+E     - button "Einstellungen":
+E       - img "Ida": I
+E   - button "Vergangene Tage zeigen": ‹
+E   - button "mögl. bald Hier bist du zuständig": mögl. bald
+E   - button "Do 24 Hier bist du zuständig" [pressed]: Do 24
+E   - button "Fr 25 Hier bist du zuständig": Fr 25
+E   - button "Sa 26"
+E   - button "So 27"
+E   - heading "Möglichst bald" [level=2]
+E   - text: 3/6
+E   - paragraph: Ohne festen Tag. Auf Wunsch mit „spätestens bis“.
+E   - button "Baum besorgen erledigt" [pressed]
+E   - button "🎄 Baum besorgen"
+E   - button "Getränke bestellen erledigt" [pressed]
+E   - button "🛒 Getränke bestellen"
+E   - button "Gästezimmer herrichten erledigt" [pressed]
+E   - button "📌 Gästezimmer herrichten"
+E   - button "Geschenke einpacken erledigt"
+E   - button "spätestens 24.12. 📌 Geschenke einpacken Ida Lea 3/5":
+E     - text: spätestens 24.12. 📌 Geschenke einpacken
+E     - img "Ida": I
+E     - img "Lea": L
+E     - text: 3/5
+E   - button "Leihstühle zurückbringen erledigt"
+E   - button "spätestens 27.12. 📌 Leihstühle zurückbringen Gemeindehaus Tom":
+E     - text: spätestens 27.12. 📌 Leihstühle zurückbringen Gemeindehaus
+E     - img "Tom": T
+E   - button "Tischkarten basteln erledigt"
+E   - button "📌 Tischkarten basteln Lea":
+E     - text: 📌 Tischkarten basteln
+E     - img "Lea": L
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag
+E   - heading "Donnerstag, 24. Dezember Heute" [level=2]
+E   - text: 1/6
+E   - 'button "Spätestens heute: 📌 Geschenke einpacken"'
+E   - text: Früh
+E   - button "Frische Brötchen holen erledigt" [pressed]
+E   - button "🛒 Frische Brötchen holen"
+E   - text: Vormittag
+E   - button "Kartoffelsalat vorbereiten erledigt"
+E   - button "🍽️ Kartoffelsalat vorbereiten Nach Omas Rezept, ohne Mayonnaise. Ida 2/4":
+E     - text: 🍽️ Kartoffelsalat vorbereiten Nach Omas Rezept, ohne Mayonnaise.
+E     - img "Ida": I
+E     - text: 2/4
+E   - text: Nachmittag 14:00 1,5 Std.
+E   - button "Spaziergang am See erledigt"
+E   - button "🎉 Spaziergang am See Treffpunkt am Bootssteg Thermoskanne mit Punsch mitnehmen. Alle"
+E   - button "Tisch decken erledigt"
+E   - button "📌 Tisch decken Lea":
+E     - text: 📌 Tisch decken
+E     - img "Lea": L
+E   - text: 17:30 1 Std.
+E   - button "Bescherung erledigt"
+E   - button "🎁 Bescherung Wohnzimmer Alle"
+E   - text: Abend 19:00 1,5 Std.
+E   - button "Würstchen und Kartoffelsalat erledigt"
+E   - button "🍽️ Würstchen und Kartoffelsalat Karl":
+E     - text: 🍽️ Würstchen und Kartoffelsalat
+E     - img "Karl": K
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E   - heading "Freitag, 25. Dezember" [level=2]
+E   - text: 0/5 Vormittag
+E   - button "Rotkohl und Klöße erledigt"
+E   - button "🍽️ Rotkohl und Klöße Ida":
+E     - text: 🍽️ Rotkohl und Klöße
+E     - img "Ida": I
+E   - text: 10:00 4 Std.
+E   - button "Gans in den Ofen erledigt"
+E   - button "🍽️ Gans in den Ofen Karl 1/3":
+E     - text: 🍽️ Gans in den Ofen
+E     - img "Karl": K
+E     - text: 1/3
+E   - text: Nachmittag 14:00 2 Std.
+E   - button "Festessen erledigt"
+E   - button "🎉 Festessen Alle"
+E   - text: Abend
+E   - button "Spieleabend erledigt"
+E   - button "🎲 Spieleabend Alle Wer bringt mit Tom bringt die Spiele mit"
+E   - text: Irgendwann
+E   - button "Abwasch erledigt"
+E   - button "📌 Abwasch Tom Lea":
+E     - text: 📌 Abwasch
+E     - img "Tom": T
+E     - img "Lea": L
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E   - heading "Samstag, 26. Dezember" [level=2]
+E   - text: 0/3 Vormittag 10:30 2 Std.
+E   - button "Brunch erledigt"
+E   - button "🍽️ Brunch Lea Kosten 25 €":
+E     - text: 🍽️ Brunch
+E     - img "Lea": L
+E     - text: Kosten 25 €
+E   - text: Nachmittag 15:00 3 Std.
+E   - button "Besuch bei Tante Greta erledigt"
+E   - button "🎉 Besuch bei Tante Greta Lindenweg 4 Alle Wer bringt mit Ida bringt Stollen mit"
+E   - text: Abend
+E   - button "Reste-Essen erledigt"
+E   - button "🍽️ Reste-Essen"
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E   - heading "Sonntag, 27. Dezember" [level=2]
+E   - text: 0/3
+E   - 'button "Spätestens an diesem Tag: 📌 Leihstühle zurückbringen"'
+E   - text: Vormittag
+E   - button "Aufräumen erledigt"
+E   - button "📌 Aufräumen Alle 0/4"
+E   - text: Nachmittag 15:00 1 Std.
+E   - button "Lea zum Bahnhof bringen erledigt"
+E   - button "🎉 Lea zum Bahnhof bringen Hauptbahnhof Karl Lea":
+E     - text: 🎉 Lea zum Bahnhof bringen Hauptbahnhof
+E     - img "Karl": K
+E     - img "Lea": L
+E   - text: Irgendwann
+E   - button "Leergut wegbringen erledigt"
+E   - button "🛒 Leergut wegbringen Tom":
+E     - text: 🛒 Leergut wegbringen
+E     - img "Tom": T
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E   - button "Neuer Eintrag": +
+_____________ test_manifest_kommt_am_vorrat_vorbei_mit_neuem_titel _____________
+tests/test_oberflaeche.py:1171: in test_manifest_kommt_am_vorrat_vorbei_mit_neuem_titel
+    assert await seite.evaluate(holen) == ["Weihnachtstage", "Weihnachtstage"]
+E   AssertionError: assert ['Paula plant', 'Paula'] == ['Weihnachtst...ihnachtstage']
+E     
+E     At index 0 diff: 'Paula plant' != 'Weihnachtstage'
+E     Use -v to get more diff
+___________________ test_hinweis_zeigt_notiz_12[chromium-de] ___________________
+tests/test_oberflaeche.py:4163: in test_hinweis_zeigt_notiz_12
+    assert nur_bis_notiz_11, "Notiz 12 steht nicht im Katalog"
+E   AssertionError: Notiz 12 steht nicht im Katalog
+E   assert {}
+___________________ test_hinweis_zeigt_notiz_12[chromium-en] ___________________
+tests/test_oberflaeche.py:4163: in test_hinweis_zeigt_notiz_12
+    assert nur_bis_notiz_11, "Notiz 12 steht nicht im Katalog"
+E   AssertionError: Notiz 12 steht nicht im Katalog
+E   assert {}
+____________________ test_hinweis_zeigt_notiz_12[webkit-de] ____________________
+tests/test_oberflaeche.py:4163: in test_hinweis_zeigt_notiz_12
+    assert nur_bis_notiz_11, "Notiz 12 steht nicht im Katalog"
+E   AssertionError: Notiz 12 steht nicht im Katalog
+E   assert {}
+____________________ test_hinweis_zeigt_notiz_12[webkit-en] ____________________
+tests/test_oberflaeche.py:4163: in test_hinweis_zeigt_notiz_12
+    assert nur_bis_notiz_11, "Notiz 12 steht nicht im Katalog"
+E   AssertionError: Notiz 12 steht nicht im Katalog
+E   assert {}
+________ test_hinweis_bei_angebot_des_browsers_spaeter_und_installieren ________
+tests/test_oberflaeche.py:4800: in test_hinweis_bei_angebot_des_browsers_spaeter_und_installieren
+    hinweis = await hinweis_da(seite, TH_ANDROID, (TH_SPAETER, TH_INSTALLIEREN))
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_oberflaeche.py:4740: in hinweis_da
+    await expect(seite.locator("#tippTitel")).to_have_text(titel)
+E   AssertionError: Locator expected to have text 'Dieses Event als App'
+E   Actual value: Paula plant als App 
+E   Call log:
+E     - Expect "to_have_text" locator("#tippTitel") with timeout 5000ms
+E     - waiting for locator("#tippTitel")
+E       14 × locator resolved to <strong id="tippTitel">Paula plant als App</strong>
+E          - unexpected value "Paula plant als App"
+E   
+E   Aria snapshot:
+E   - strong: Paula plant als App
+_____ test_seite_app_installieren_funktioniert_nach_dem_hinweis_wie_heute ______
+tests/test_oberflaeche.py:5165: in test_seite_app_installieren_funktioniert_nach_dem_hinweis_wie_heute
+    hinweis = await hinweis_da(seite, TH_ANDROID, (TH_SPAETER, TH_INSTALLIEREN))
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_oberflaeche.py:4740: in hinweis_da
+    await expect(seite.locator("#tippTitel")).to_have_text(titel)
+E   AssertionError: Locator expected to have text 'Dieses Event als App'
+E   Actual value: Paula plant als App 
+E   Call log:
+E     - Expect "to_have_text" locator("#tippTitel") with timeout 5000ms
+E     - waiting for locator("#tippTitel")
+E       14 × locator resolved to <strong id="tippTitel">Paula plant als App</strong>
+E          - unexpected value "Paula plant als App"
+E   
+E   Aria snapshot:
+E   - strong: Paula plant als App
+__________________________ test_hinweis_auf_englisch ___________________________
+tests/test_oberflaeche.py:5206: in test_hinweis_auf_englisch
+    hinweis = await hinweis_da(seite, TH_EN_IPHONE, (TH_EN_VERSTANDEN,), titel=TH_EN_TITEL)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_oberflaeche.py:4740: in hinweis_da
+    await expect(seite.locator("#tippTitel")).to_have_text(titel)
+E   AssertionError: Locator expected to have text 'This event as an app'
+E   Actual value: Paula plant as an app 
+E   Call log:
+E     - Expect "to_have_text" locator("#tippTitel") with timeout 5000ms
+E     - waiting for locator("#tippTitel")
+E       14 × locator resolved to <strong id="tippTitel">Paula plant as an app</strong>
+E          - unexpected value "Paula plant as an app"
+E   
+E   Aria snapshot:
+E   - strong: Paula plant as an app
+=========================== short test summary info ============================
+FAILED tests/test_dienst.py::test_installierbare_app_startet_im_event - Asser...
+FAILED tests/test_dienst.py::test_manifest_traegt_namen_und_kennung_je_event
+FAILED tests/test_dienst.py::test_manifest_folgt_der_umbenennung - AssertionE...
+FAILED tests/test_dienst.py::test_manifest_mit_sonderzeichen_im_titel - Asser...
+FAILED tests/test_auslieferung.py::test_wortlaut_des_installieren_hinweises
+FAILED tests/test_auslieferung.py::test_wortlaut_der_texte_zum_event_als_app
+FAILED tests/test_auslieferung.py::test_wortlaut_der_notiz_zum_namen_auf_dem_startbildschirm
+FAILED tests/test_oberflaeche.py::test_einstellungen_menue_und_zurueck[groesse0]
+FAILED tests/test_oberflaeche.py::test_einstellungen_menue_und_zurueck[groesse1]
+FAILED tests/test_oberflaeche.py::test_einstellungen_menue_und_zurueck[groesse2]
+FAILED tests/test_oberflaeche.py::test_installierte_app_bleibt_im_event_der_adresse
+FAILED tests/test_oberflaeche.py::test_meta_angabe_traegt_den_titel_des_events
+FAILED tests/test_oberflaeche.py::test_manifest_kommt_am_vorrat_vorbei_mit_neuem_titel
+FAILED tests/test_oberflaeche.py::test_hinweis_zeigt_notiz_12[chromium-de] - ...
+FAILED tests/test_oberflaeche.py::test_hinweis_zeigt_notiz_12[chromium-en] - ...
+FAILED tests/test_oberflaeche.py::test_hinweis_zeigt_notiz_12[webkit-de] - As...
+FAILED tests/test_oberflaeche.py::test_hinweis_zeigt_notiz_12[webkit-en] - As...
+FAILED tests/test_oberflaeche.py::test_hinweis_bei_angebot_des_browsers_spaeter_und_installieren
+FAILED tests/test_oberflaeche.py::test_seite_app_installieren_funktioniert_nach_dem_hinweis_wie_heute
+FAILED tests/test_oberflaeche.py::test_hinweis_auf_englisch - AssertionError:...
+20 failed, 22 passed, 358 deselected in 109.55s (0:01:49)

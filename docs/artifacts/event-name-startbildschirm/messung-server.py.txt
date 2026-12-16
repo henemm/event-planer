@@ -1,0 +1,35 @@
+import http.server,json,time,sys
+FAELLE={
+ 'beide':('MetaAlt',None,'ManiName','ManiKurz'),
+ 'jsmeta':('MetaAlt','MetaNeu',None,None),
+ 'zaehler':('MetaAlt',None,'ManiName','Stand'),
+ 'neulink':('MetaAlt',None,'ManiName','LinkAlt'),
+ 'linkersetzt':('MetaAlt',None,'ManiName','LinkAlt'),
+ 'engA':('MetaAlt',None,'ManiName','EngA'),
+ 'lang':('MetaAlt',None,'ManiName','Weihnachten bei den Grosseltern 2026')}
+Z=[0]
+IDJE=len(sys.argv)>2
+class H(http.server.BaseHTTPRequestHandler):
+  def do_GET(s):
+    pfad,_,q=s.path.partition('?'); fall=pfad.split('/')[-1]
+    print(time.strftime('%H:%M:%S'),s.path,flush=True)
+    if fall not in FAELLE: s.send_error(404);return
+    m,neu,n,k=FAELLE[fall]
+    if fall=='zaehler' and q: Z[0]+=1; k='Stand%d'%Z[0]
+    if q=='manifest=2': k='LinkNeu'
+    if q.startswith('manifest'):
+      typ='application/manifest+json'; b=json.dumps({"id":"/e/"+fall if IDJE else "/","scope":"/e/"+fall if fall=="engA" else "/","start_url":"/e/"+fall,"display":"standalone","name":n,"short_name":k})
+    else:
+      typ='text/html; charset=utf-8'
+      b='<!doctype html><html><head><meta name="viewport" content="width=device-width"><title>Titel</title>'
+      if m: b+=f'<meta name="apple-mobile-web-app-title" content="{m}">'
+      b+='<meta name="apple-mobile-web-app-capable" content="yes">'+('<link rel="manifest" href="?manifest">' if n else '')+'</head><body><h1>FALL '+fall+'</h1><p id="p"></p><script>'
+      b+='const l=JSON.parse(localStorage.l||"[]");l.push("'+fall+'");localStorage.l=JSON.stringify(l);p.textContent="Speicher: "+l.join(",")+" standalone="+navigator.standalone;'
+      if neu: b+=f'setTimeout(()=>{{document.querySelector("meta[name=apple-mobile-web-app-title]").content="{neu}"}},1000);'
+      if fall=='linkersetzt': b+='setTimeout(()=>{const a=document.querySelector("link[rel=manifest]"),n=a.cloneNode();n.href="?manifest=2";a.remove();document.head.append(n)},2500);'
+      if fall=='engA': b+='if(navigator.standalone)setTimeout(()=>location.href="/e/beide",2500);'
+      if fall=='neulink': b+='setTimeout(()=>{document.querySelector("link[rel=manifest]").href="?manifest=2"},2500);'
+      b+='</script></body></html>'
+    b=b.encode(); s.send_response(200); s.send_header('Content-Type',typ); s.send_header('Cache-Control','no-cache'); s.send_header('Content-Length',str(len(b))); s.end_headers(); s.wfile.write(b)
+  def log_message(s,*a): pass
+http.server.ThreadingHTTPServer(('127.0.0.1',int(sys.argv[1])),H).serve_forever()
