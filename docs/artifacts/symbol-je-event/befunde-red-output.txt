@@ -1,0 +1,62 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.14.7, pytest-9.2.0, pluggy-1.7.0
+rootdir: .
+configfile: pytest.ini
+plugins: aiohttp-1.1.1, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 370 items / 367 deselected / 3 selected
+
+tests/test_auslieferung.py F                                             [ 33%]
+tests/test_oberflaeche.py FF                                             [100%]
+
+=================================== FAILURES ===================================
+_________________ test_werkzeug_event_aendern_nennt_das_symbol _________________
+tests/test_auslieferung.py:1396: in test_werkzeug_event_aendern_nennt_das_symbol
+    assert texte.KATALOGE["de"]["konnektor.werkzeug.mein_event_aendern.text"] == (
+E   AssertionError: assert 'Ändert Titel...angelegt hat.' == 'Ändert Titel...angelegt hat.'
+E     
+E     - Ändert Titel oder Zeitraum eines Events, die hinterlegte E-Mail-Adresse oder das Symbol des Events. Das Symbol darf jede Person im Event ändern; Titel, Zeitraum und E-Mail nur, wer das Event angelegt hat.
+E     + Ändert Titel oder Zeitraum eines Events oder die hinterlegte E-Mail-Adresse. Das kann nur, wer das Event angelegt hat.
+__________ test_eingabetaste_im_eigenen_emoji_feld_schickt_nichts_ab ___________
+tests/test_oberflaeche.py:6305: in test_eingabetaste_im_eigenen_emoji_feld_schickt_nichts_ab
+    await seite.fill("#em-eigen", getippt)
+../../../.venv/lib/python3.14/site-packages/playwright/async_api/_generated.py:17572: in fill
+    await self._impl_obj.fill(
+../../../.venv/lib/python3.14/site-packages/playwright/_impl/page.py:1229: in fill
+    return await self._main_frame.fill(
+../../../.venv/lib/python3.14/site-packages/playwright/_impl/frame.py:736: in fill
+    return await self._channel.fill(
+../../../.venv/lib/python3.14/site-packages/playwright/_impl/channel_owner.py:387: in finish
+    raise e from None
+../../../.venv/lib/python3.14/site-packages/playwright/_impl/channel_owner.py:352: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.14/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Page.fill: Timeout 30000ms exceeded.
+E   Call log:
+E     - waiting for locator("#em-eigen")
+E       - locator resolved to <input class="in" id="em-eigen" maxlength="32" autocomplete="off" aria-describedby="em-eigen-hinweis"/>
+E       - fill("x")
+E     - attempting fill action
+E       - waiting for element to be visible, enabled and editable
+E     - element was detached from the DOM, retrying
+_________________ test_symbol_knopf_folgt_einem_anderen_geraet _________________
+tests/test_oberflaeche.py:6337: in test_symbol_knopf_folgt_einem_anderen_geraet
+    await expect(seite.locator("#ev-em")).to_have_text("🌻", timeout=NACHZIEHEN_MS)
+E   AssertionError: Locator expected to have text '🌻'
+E   Actual value:  
+E   Call log:
+E     - Expect "to_have_text" locator("#ev-em") with timeout 30000ms
+E     - waiting for locator("#ev-em")
+E       63 × locator resolved to <button id="ev-em" type="button" class="in embtn klein" aria-label="Symbol des Events wählen">…</button>
+E          - unexpected value ""
+E   
+E   Aria snapshot:
+E   - button "Symbol des Events wählen"
+=========================== short test summary info ============================
+FAILED tests/test_auslieferung.py::test_werkzeug_event_aendern_nennt_das_symbol
+FAILED tests/test_oberflaeche.py::test_eingabetaste_im_eigenen_emoji_feld_schickt_nichts_ab
+FAILED tests/test_oberflaeche.py::test_symbol_knopf_folgt_einem_anderen_geraet
+================= 3 failed, 367 deselected in 61.48s (0:01:01) =================

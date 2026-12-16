@@ -922,3 +922,85 @@ async def test_neu_bremse_gesamt(dienst):
     assert zu_viel.status == 429 and (await zu_viel.json())["fehler"] == "zu_viele_events"
     uhr[0] += 24 * 3600 + 1
     assert (await _neu(dienst, herkunft="203.0.113.77")).status == 201
+
+
+# ---- Symbol je Event (Issue #60) -----------------------------------------------------------------------------------
+
+async def event_mit_symbol(dienst, titel, emoji):
+    event, seite, _ = await manifest_von(dienst, titel)
+    if emoji:
+        antwort = await dienst.patch("/api" + seite, json={"emoji": emoji})
+        assert antwort.status == 200, await antwort.text()
+    return event, seite
+
+
+async def test_tab_symbol_je_event(dienst):
+    # AC-4: zwei Events, zwei Bilder mit ihrem Emoji auf Paulas Grün; unbekannter Schlüssel ohne Bild.
+    _, a = await event_mit_symbol(dienst, "Weihnachtstage", "🎄")
+    _, b = await event_mit_symbol(dienst, "Gartenfest", "🌻")
+    for seite, eigen, fremd in ((a, "🎄", "🌻"), (b, "🌻", "🎄")):
+        for adresse in (seite + "?symbol", seite + "?symbol=maske", seite + "?symbol=anders"):
+            antwort = await dienst.get(adresse)
+            assert antwort.status == 200 and antwort.content_type == "image/svg+xml", adresse
+            assert antwort.headers["Cache-Control"] == "no-cache" and antwort.headers["X-Content-Type-Options"] == "nosniff"
+            text = await antwort.text()
+            assert eigen in text and fremd not in text and "#1f6f5b" in text.lower(), adresse
+    antwort = await dienst.get("/e/gibt-es-nicht?symbol")
+    assert antwort.status == 404 and antwort.content_type != "image/svg+xml"
+
+
+async def test_ohne_wahl_bleibt_der_paula_haken(dienst):
+    # AC-5
+    from paula.dienst import WEB
+    _, seite = await event_mit_symbol(dienst, "Weihnachtstage", "")
+    haken = (WEB / "symbol.svg").read_text(encoding="utf-8")
+    antwort = await dienst.get(seite + "?symbol")
+    assert antwort.content_type == "image/svg+xml" and await antwort.text() == haken
+    antwort = await dienst.get(seite + "?symbol=maske")
+    assert antwort.content_type == "image/svg+xml"
+    m = await (await dienst.get(seite + "?manifest")).json(content_type=None)
+    assert [s["type"] for s in m["icons"]] == ["image/png"] * 3
+    html = await (await dienst.get(seite)).text()
+    assert 'href="?symbol"' in html and 'href="/app/symbol-apple-180.png"' in html
+
+
+async def test_manifest_nennt_das_symbol_als_svg(dienst):
+    # AC-8
+    event, seite = await event_mit_symbol(dienst, "Weihnachtstage", "🎄")
+
+    async def lesen():
+        return await (await dienst.get(seite + "?manifest")).json(content_type=None)
+
+    m = await lesen()
+    assert (m["id"], m["start_url"], m["scope"], m["name"], m["short_name"]) == (seite, seite, "/", "Weihnachtstage", "Weihnachtstage")
+    assert sorted(s["purpose"] for s in m["icons"]) == ["any", "maskable"]
+    for symbol in m["icons"]:
+        assert (symbol["type"], symbol["sizes"]) == ("image/svg+xml", "any")
+        assert symbol["src"].startswith(seite + "?symbol")
+        antwort = await dienst.get(symbol["src"])
+        assert antwort.content_type == "image/svg+xml" and "🎄" in await antwort.text()
+    vorher = {s["src"] for s in m["icons"]}
+    assert (await dienst.patch("/api" + seite, json={"emoji": "🌻"})).status == 200
+    assert vorher.isdisjoint(s["src"] for s in (await lesen())["icons"])
+
+
+async def test_alle_duerfen_das_symbol_aendern_titel_nur_der_anleger(dienst, fest):
+    # AC-2, AC-3
+    client, pfad, plan = fest
+    ida = {"X-Paula-Person": str(plan["personen"][0]["id"])}
+    neu = await (await client.post(pfad + "/events", headers=ida, json={
+        "titel": "Gartenfest", "erster_tag": "2027-07-02", "letzter_tag": "2027-07-03", "personen": ["Karl"]})).json()
+    dort = "/api/e/" + neu["event"]["schluessel"]
+    karl = {"X-Paula-Person": str((await (await client.get(dort)).json())["personen"][1]["id"])}
+    antwort = await client.patch(dort, headers=karl, json={"emoji": "🌻"})
+    assert antwort.status == 200 and (await antwort.json())["event"]["emoji"] == "🌻"
+    for daten in ({"titel": "Karls Fest"}, {"emoji": "🎄", "titel": "Karls Fest"}, {"emoji": "abc"}, {"emoji": "🎄🌻"},
+                  {"emoji": 7}, {"emoji": "🎄", "schnell_art": None}):
+        antwort = await client.patch(dort, headers=karl, json=daten)
+        assert antwort.status in (400, 403), daten
+    stand = (await (await client.get(dort)).json())["event"]
+    assert (stand["titel"], stand["emoji"]) == ("Gartenfest", "🌻")
+    antwort = await client.patch(dort, headers={"X-Paula-Person": str(neu["event"]["ich"])}, json={"titel": "Sommerfest"})
+    assert antwort.status == 200 and (await antwort.json())["event"]["emoji"] == "🌻"
+    antwort = await client.patch(dort, headers=karl, json={"emoji": ""})
+    assert antwort.status == 200 and (await antwort.json())["event"]["emoji"] == ""

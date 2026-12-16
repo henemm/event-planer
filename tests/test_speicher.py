@@ -533,7 +533,7 @@ def test_alte_datenbank_kommt_ohne_verlust_auf_die_neueste_stufe(tmp_path):
     pfad = _alte_datei(tmp_path)
     for _ in range(2):  # der zweite Start ändert nichts
         planer = Planer(pfad)
-        assert planer.db.execute("PRAGMA user_version").fetchone()[0] == 6
+        assert planer.db.execute("PRAGMA user_version").fetchone()[0] == 7
         assert [(p["name"], p["farbe"], p["emoji"]) for p in planer.personen(1)] == [
             ("Omi", 0, ""), ("Opa", 1, ""), ("Olaf", 2, ""), ("Steffi", 3, ""), ("Jonas", 4, ""), ("Mia", 5, ""),
             ("Ben", 6, ""), ("Cleo", 7, ""), ("Dana", 0, "")]
@@ -548,7 +548,7 @@ def test_alte_datenbank_kommt_ohne_verlust_auf_die_neueste_stufe(tmp_path):
 
 def test_neue_datenbank_hat_die_verlaufstabelle(planer):
     # AC-39 (#10, #11); seit #22 ist die neueste Stufe 6
-    assert planer.db.execute("PRAGMA user_version").fetchone()[0] == 6
+    assert planer.db.execute("PRAGMA user_version").fetchone()[0] == 7
     spalten = {z["name"] for z in planer.db.execute("PRAGMA table_info(personen)")}
     assert {"farbe", "emoji"} <= spalten
     assert {z["name"] for z in planer.db.execute("PRAGMA table_info(aenderungen)")} == {
@@ -833,7 +833,7 @@ def test_schema_stufe_6_neu_und_aus_dem_bestand(planer, tmp_path):
     for start in range(2):
         bestand = Planer(pfad)
         for db in (planer.db, bestand.db):
-            assert db.execute("PRAGMA user_version").fetchone()[0] == 6
+            assert db.execute("PRAGMA user_version").fetchone()[0] == 7
             spalten = {z["name"]: z for z in db.execute("PRAGMA table_info(kalender_wahl)")}
             assert set(spalten) == {"person_id", "art_id", "zeigen"}
             assert {n: z["pk"] for n, z in spalten.items()} == {"person_id": 1, "art_id": 2, "zeigen": 0}
@@ -1136,3 +1136,71 @@ def test_event_anlegen_offen_schreibt_bei_unsinn_nichts(planer, falsch, code):
     with pytest.raises(Fehler, match=code):
         planer.event_anlegen_offen(daten)
     assert _anzahl(planer) == vorher
+
+
+# ---- Symbol je Event (Issue #60) -----------------------------------------------------------------------------------
+
+def test_alte_datenbank_der_stufe_6_bekommt_das_symbol_ohne_verlust(tmp_path):
+    # AC-1: GIVEN eine Datenbank der Stufe 6 mit Events, Personen und Eintrag / WHEN Paula sie öffnet /
+    # THEN steht sie auf Stufe 7, alle Events haben kein Symbol, nichts ist verloren.
+    import sqlite3
+    from paula import speicher
+
+    pfad = str(tmp_path / "stufe6.db")
+    db = sqlite3.connect(pfad, isolation_level=None)
+    for stufe in range(6):
+        db.executescript("BEGIN;" + speicher.SCHEMA[stufe] + f"PRAGMA user_version = {stufe + 1}; COMMIT;")
+    db.execute("INSERT INTO events (id, schluessel, titel, erster_tag, letzter_tag, sprache, erstellt)"
+               " VALUES (1,'link1','Altes Fest','2026-12-23','2026-12-24','de','')")
+    db.execute("INSERT INTO personen (id, event_id, name, sprache, verbindung, kalender) VALUES (2,1,'Ida','de','v1','k1')")
+    db.execute("INSERT INTO eintraege (id, event_id, titel, erstellt, geaendert) VALUES (7,1,'Baum besorgen','','')")
+    db.close()
+    for _ in range(2):
+        planer = Planer(pfad)
+        assert planer.db.execute("PRAGMA user_version").fetchone()[0] == 7
+        assert (planer.event_lesen(1)["titel"], planer.event_lesen(1)["emoji"]) == ("Altes Fest", "")
+        assert [p["name"] for p in planer.personen(1)] == ["Ida"]
+        assert planer.eintrag_lesen(1, 7)["titel"] == "Baum besorgen"
+        planer.schliessen()
+
+
+def test_symbol_setzen_pruefen_und_zuruecknehmen(fest):
+    # AC-2
+    planer, event, _ = fest
+    eid = event["id"]
+    assert planer.event_lesen(eid)["emoji"] == ""
+    vorher = planer.stand_nummer(eid)
+    planer.symbol_setzen(eid, {"emoji": "🎄"})
+    assert planer.event_lesen(eid)["emoji"] == "🎄" and planer.stand_nummer(eid) > vorher
+    stand = planer.stand_nummer(eid)
+    for falsch in ("abc", "🎄🌻", 7):
+        with fehler("emoji"):
+            planer.symbol_setzen(eid, {"emoji": falsch})
+    with pytest.raises(Fehler):
+        planer.symbol_setzen(eid, {"emoji": "🌻", "titel": "Fremd"})
+    assert (planer.event_lesen(eid)["emoji"], planer.stand_nummer(eid)) == ("🎄", stand)
+    planer.symbol_setzen(eid, {"emoji": ""})
+    assert planer.event_lesen(eid)["emoji"] == ""
+    assert planer.event_aendern(eid, {"emoji": "🌻"})["emoji"] == "🌻"
+    with fehler("emoji"):
+        planer.event_aendern(eid, {"emoji": "abc"})
+
+
+def test_symbol_und_titel_in_einer_transaktion(fest):
+    # AC-13: Emoji und Titel zusammen; scheitert etwas, ist weder Titel noch Emoji geschrieben.
+    planer, event, wer = fest
+    neu = planer.event_anlegen_durch(event["id"], wer["Karl"], {"titel": "Gartenfest", "erster_tag": "2027-07-02",
+                                                                "letzter_tag": "2027-07-03", "personen": ["Lea"]})
+    karl, lea = [p["id"] for p in planer.personen(neu["id"])]
+    stand = planer.stand_nummer(neu["id"])
+    for wer_, daten, symbol, code in ((lea, {"titel": "Leas Fest"}, "🌻", "nur_anleger"),
+                                      (karl, {"titel": "Sommerfest"}, "abc", "emoji"),
+                                      (karl, {"titel": ""}, "🌻", "titel"),
+                                      (karl, {"titel": "Sommerfest", "letzter_tag": "2027-06-01"}, "🌻", None)):
+        with pytest.raises(Fehler, match=code):
+            planer.event_aendern_durch(neu["id"], wer_, daten, symbol)
+        e = planer.event_lesen(neu["id"])
+        assert (e["titel"], e["emoji"], e["letzter_tag"], planer.stand_nummer(neu["id"])) == (
+            "Gartenfest", "", "2027-07-03", stand), daten
+    e = planer.event_aendern_durch(neu["id"], karl, {"titel": "Sommerfest"}, "🌻")
+    assert (e["titel"], e["emoji"], planer.stand_nummer(neu["id"])) == ("Sommerfest", "🌻", stand + 1)

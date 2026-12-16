@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Symbol je Event</title><meta name="claude:search" content="Entwurf für die App Paula plant: Jedes Event bekommt ein eigenes Symbol im Browser-Tab und auf dem Startbildschirm. Heute neben drei Varianten, dazu Kopfzeile, Meine Events und die Auswahl.">
+<style>
+
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1513);--ink:light-dark(#17201c,#eef2ef);--muted:light-dark(#55615b,#a7b3ad);--line:light-dark(#dfe5e1,#2a3531);--gruen:light-dark(#1f6b56,#7fd1b6);--feld:light-dark(#eef4f1,#18211e)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(24px,3.5vw,48px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.in{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(28px,4vw,40px);line-height:1.08;letter-spacing:-.02em;margin:0 0 12px;font-weight:800}
+h2{font-size:20px;line-height:1.2;margin:0 0 4px;font-weight:700}
+p{margin:0 0 10px;max-width:68ch}
+.lead{font-size:17px}
+.note{color:var(--muted);font-size:14px}
+.reihe{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px 20px;margin-top:28px}
+.spalte{border-top:3px solid var(--line);padding-top:12px;display:flex;flex-direction:column}
+.spalte.emp{border-top-color:var(--gruen)}
+.marke{display:inline-block;background:var(--gruen);color:var(--bg);font-size:13px;font-weight:700;border-radius:99px;padding:1px 10px;margin-left:6px;vertical-align:2px}
+.spalte p{font-size:15px}
+.paar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}
+.schirm{overflow:hidden;border-radius:18px;border:1px solid var(--line);aspect-ratio:1/1;margin-top:8px}.schirm img{width:100%;display:block}
+.paar img{width:100%;height:auto;border-radius:14px;border:1px solid var(--line);display:block}
+.texte{background:var(--feld)}
+.texte dl{display:grid;grid-template-columns:minmax(0,13em) minmax(0,1fr) minmax(0,1fr);gap:8px 24px;margin:14px 0 0}
+.texte dt{color:var(--muted);font-size:14px}
+.texte dd{margin:0}
+@media(max-width:1000px){.reihe{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.reihe{grid-template-columns:minmax(0,1fr)}.texte dl{grid-template-columns:minmax(0,1fr);gap:2px}.texte dd{margin-bottom:10px}}
+.texte dl .kopf{font-weight:700;color:var(--ink)}
+.schirm{position:relative;aspect-ratio:414/300}.schirm>img:first-child{position:absolute;left:0;width:100%;top:-33%}
+.schirm i{position:absolute;width:15.9%;aspect-ratio:1;border-radius:23%;overflow:hidden;top:54.5%}.schirm i img{width:100%;display:block}.schirm i:nth-of-type(1){left:7.6%}.schirm i:nth-of-type(2){left:30.5%}
+.schirm{aspect-ratio:259/108}.schirm>img:first-child{width:160%;max-width:none;top:-270%}.schirm i{width:26%;top:9.6%}.schirm i:nth-of-type(1){left:12.2%}.schirm i:nth-of-type(2){left:48.9%}.spalte p{min-height:7.8em}
+.tabs{display:grid;gap:6px;margin-top:8px}.tabs div{display:flex;gap:6px;padding:8px 8px 0;border-radius:10px 10px 0 0}.tabs span{display:flex;align-items:center;gap:7px;font-size:12px;padding:7px 8px;border-radius:8px 8px 0 0;flex:1;white-space:nowrap;overflow:hidden}
+.tabs img{width:16px;height:16px;border-radius:4px;flex:none}.th{background:#dfe3dd;color:#1a2521}.th span:first-child{background:#fff}.td{background:#26302d;color:#e9eeeb}.td span:first-child{background:#111614}
+.app{display:grid;align-items:start;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px;margin-top:20px}.app img{width:100%;border-radius:14px;border:1px solid var(--line);display:block}.app p{font-size:14px;margin:8px 0 0}
+.zwei{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:16px}.zwei img{width:100%;border-radius:10px;border:1px solid var(--line);display:block}
+@media(max-width:1000px){.app{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:600px){.zwei{grid-template-columns:minmax(0,1fr)}}</style></head><body>
+<div class="band"><div class="in"><h1>Jedes Event mit eigenem Symbol</h1>
+<p class="lead">Heute tragen alle Events denselben Paula-Haken. Künftig erkennt man sie auf dem Startbildschirm und im Browser-Tab auf einen Blick.</p>
+<p class="note">Alle Events sind erfunden. Der Startbildschirm stammt aus dem iPhone-Simulator, die neuen Symbole sind hineingesetzt; er sieht hell und dunkel gleich aus. Darunter der Browser-Tab, hell und dunkel.</p>
+<div class="reihe" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr))">
+<div class="spalte "><h2>Heute</h2><p>Immer der Paula-Haken. Nur der Name unterscheidet die Events.</p><div class="schirm"><img src="heute-schirm.png" alt="Startbildschirm"></div><div class="tabs"><div class="th"><span><img src="symbol-heute.png" alt="">Weihnachtstage</span><span><img src="symbol-heute.png" alt="">Gartenfest</span></div><div class="td"><span><img src="symbol-heute.png" alt="">Weihnachtstage</span><span><img src="symbol-heute.png" alt="">Gartenfest</span></div></div></div>
+<div class="spalte "><h2>A, Emoji auf Grün</h2><p>Wie B, aber auf Paulas Grün. Die Events wirken wie eine Familie, grüne Motive gehen im kleinen Browser-Tab aber fast unter.</p><div class="schirm"><img src="heute-schirm.png" alt="Startbildschirm"><i><img src="symbol-a-1.png" alt=""></i><i><img src="symbol-a-2.png" alt=""></i></div><div class="tabs"><div class="th"><span><img src="symbol-a-1.png" alt="">Weihnachtstage</span><span><img src="symbol-a-2.png" alt="">Gartenfest</span></div><div class="td"><span><img src="symbol-a-1.png" alt="">Weihnachtstage</span><span><img src="symbol-a-2.png" alt="">Gartenfest</span></div></div></div>
+<div class="spalte emp"><h2>B, Emoji auf Hell<span class="marke">Empfehlung</span></h2><p>Man wählt ein Emoji. Auf hellem Grund bleibt jedes Motiv gut erkennbar, auch ganz klein. Ohne Wahl bleibt der Haken.</p><div class="schirm"><img src="heute-schirm.png" alt="Startbildschirm"><i><img src="symbol-b-1.png" alt=""></i><i><img src="symbol-b-2.png" alt=""></i></div><div class="tabs"><div class="th"><span><img src="symbol-b-1.png" alt="">Weihnachtstage</span><span><img src="symbol-b-2.png" alt="">Gartenfest</span></div><div class="td"><span><img src="symbol-b-1.png" alt="">Weihnachtstage</span><span><img src="symbol-b-2.png" alt="">Gartenfest</span></div></div></div>
+<div class="spalte "><h2>C, Datum mit Farbe</h2><p>Niemand wählt etwas: Das Symbol zeigt den ersten Tag, jedes Event hat eine eigene Farbe. Es sagt nicht, worum es geht.</p><div class="schirm"><img src="heute-schirm.png" alt="Startbildschirm"><i><img src="symbol-c-1.png" alt=""></i><i><img src="symbol-c-2.png" alt=""></i></div><div class="tabs"><div class="th"><span><img src="symbol-c-1.png" alt="">Weihnachtstage</span><span><img src="symbol-c-2.png" alt="">Gartenfest</span></div><div class="td"><span><img src="symbol-c-1.png" alt="">Weihnachtstage</span><span><img src="symbol-c-2.png" alt="">Gartenfest</span></div></div></div>
+</div></div></div>
+<div class="band texte"><div class="in"><h2>In der App, am Beispiel B</h2>
+<p>Das Symbol steht auch in der Liste „Meine Events“ und auf breiten Bildschirmen links oben. Auf dem Handy bleibt die Kopfzeile wie heute, dort fehlt der Platz. Gewählt wird es bei „Titel und Zeitraum“.</p>
+<div class="app"><div><img src="heute-liste-hell.png" alt="Meine Events heute"><p>„Meine Events“ heute</p></div><div><img src="neu-liste-hell.png" alt="Meine Events mit Symbolen"><p>„Meine Events“ neu</p></div><div><img src="neu-liste-dunkel.png" alt="Meine Events neu, dunkel"><p>Neu, dunkel</p></div><div><img src="neu-fenster-hell.png" alt="Auswahl des Symbols"><p>Auswahl, nach Tipp auf das Emoji-Feld</p></div></div>
+<div class="zwei"><div><img src="heute-kopf-breit-hell.png" alt="Kopfzeile heute"><p class="note">Kopfzeile auf breiten Bildschirmen heute</p></div><div><img src="neu-kopf-breit-hell.png" alt="Kopfzeile neu"><p class="note">Neu</p></div><div><img src="heute-kopf-breit-dunkel.png" alt="Kopfzeile heute, dunkel"></div><div><img src="neu-kopf-breit-dunkel.png" alt="Kopfzeile neu, dunkel"></div></div></div></div>
+<div class="band"><div class="in"><h2>Was dabei gilt</h2>
+<p>Ein Symbol, das schon auf einem iPhone liegt, ändert sich nicht mehr. Wer das neue will, legt das Event neu ab.</p>
+<p>Emojis sehen auf jedem System etwas anders aus, auf Android also anders als hier auf den Apple-Bildern.</p>
+<p>Neue Texte: „Symbol des Events“ über der Auswahl und „Kein eigenes Symbol (Paula-Haken)“ zum Zurücknehmen.</p></div></div>
+</body></html>

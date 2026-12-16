@@ -1,0 +1,32 @@
+import XCTest
+final class T: XCTestCase {
+  let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+  let sb = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+  func bild(_ n: String) { let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); a.name = n; a.lifetime = .keepAlways; add(a) }
+  func mit(_ a: XCUIApplication, _ worte: [String], _ s: Double = 6) -> XCUIElement? {
+    let p = NSCompoundPredicate(orPredicateWithSubpredicates: worte.flatMap { [NSPredicate(format: "label ==[c] %@", $0), NSPredicate(format: "identifier ==[c] %@", $0)] })
+    let e = a.descendants(matching: .any).matching(p).firstMatch
+    return e.waitForExistence(timeout: s) ? e : nil
+  }
+  func ablegen(_ fall: String) {
+    XCUIDevice.shared.system.open(URL(string: "http://127.0.0.1:8961/e/\(fall)")!)
+    _ = safari.wait(for: .runningForeground, timeout: 30); sleep(5)
+    bild("\(fall)-1-seite")
+    if let t = mit(safari, ["Teilen", "Share", "ShareButton"], 2), t.isHittable { t.tap() }
+    else { mit(safari, ["MoreMenuButton"])?.tap(); sleep(1); mit(safari, ["Teilen", "Share"])?.tap() }
+    sleep(3)
+    var h = mit(safari, ["Zum Home-Bildschirm", "Add to Home Screen"], 2)
+    if h == nil || !h!.isHittable { if let m = mit(safari, ["Mehr anzeigen", "View More"], 2) { m.tap(); sleep(2) } }
+    for _ in 0..<4 { h = mit(safari, ["Zum Home-Bildschirm", "Add to Home Screen"], 1); if h != nil && h!.isHittable { break }; safari.swipeUp(); sleep(1) }
+    guard let z = h else { bild("\(fall)-fehlt"); print("BAUM-START\n\(safari.debugDescription)\nBAUM-ENDE"); XCTFail("kein Punkt"); return }
+    z.tap(); sleep(4); bild("\(fall)-2-vorschlag")
+    let feld = safari.textFields.matching(NSPredicate(format: "identifier != 'TabBarItemTitle'")).firstMatch
+    print("MESS \(fall) Feld: \(feld.exists ? "\(feld.value ?? "-")" : "keins")")
+    if let d = mit(safari, ["AddToHomeScreenAddButton"], 4) { d.tap() } else { print("BAUM-START\n\(safari.debugDescription)\nBAUM-ENDE"); XCTFail("kein Hinzufügen") }
+    sleep(4); bild("\(fall)-3-danach")
+  }
+  func testAlle() throws {
+    for f in ["FallA","FallB","FallC","FallD","FallE","FallF","FallG"] { ablegen(f) }
+    XCUIDevice.shared.press(.home); sleep(2); bild("schirm-1"); sb.swipeLeft(); sleep(2); bild("schirm-2")
+  }
+}

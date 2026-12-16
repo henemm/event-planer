@@ -1358,3 +1358,44 @@ def test_seiten_ohne_event_heissen_weiter_paula_plant():
         assert "<title>Paula plant</title>" in quelle, datei
         vorlage = datei == "index.html"
         assert (angabe in quelle) is vorlage and ('rel="manifest"' in quelle) is vorlage, datei
+
+
+# ---- Symbol je Event (Issue #60) -----------------------------------------------------------------------------------
+
+TEXTE_SYMBOL_JE_EVENT = {
+    "app.events.symbol": ("Symbol des Events", "Event symbol"),
+    "app.events.symbol.keins": ("Kein eigenes Symbol (Paula-Haken)", "No symbol of its own (Paula check mark)"),
+    "app.events.symbol.vorlesen": ("Symbol des Events wählen", "Choose the event symbol"),
+    "aus.symbol": ("Symbol: {emoji}", "Symbol: {emoji}"),
+}
+NOTIZ_13 = {
+    "app.notiz.13.satz": ("Jedes Event kann jetzt ein eigenes Symbol tragen.", "Each event can now have its own symbol."),
+    "app.notiz.13.punkt.1": ("Alle im Event dürfen es wählen: unter „Titel und Zeitraum“, links vom Titel.",
+                             "Everyone in the event can choose it: under “Title and period”, to the left of the title."),
+    "app.notiz.13.punkt.2": ("Es erscheint im Browser-Tab und auf dem Startbildschirm. Ein Symbol, das schon abgelegt ist, ändert sich nicht; lege das Event dafür neu ab.",
+                             "It appears in the browser tab and on the home screen. An icon that has already been added does not change; add the event again for that."),
+}
+
+
+@pytest.mark.parametrize("wortlaut", [TEXTE_SYMBOL_JE_EVENT, NOTIZ_13], ids=["texte", "notiz"])
+def test_wortlaut_zum_symbol_je_event(wortlaut):
+    # AC-14, AC-15
+    for schluessel, (deutsch, englisch) in wortlaut.items():
+        assert texte.KATALOGE["de"].get(schluessel) == deutsch, schluessel
+        assert texte.KATALOGE["en"].get(schluessel) == englisch, schluessel
+
+
+def test_stand_der_notiz_13():
+    # AC-16: Der Stand von Notiz 12 bleibt, dahinter steht der neue Stand mit 13.
+    staende = list(json.loads((Path(__file__).parent / "notizen_stand.json").read_text(encoding="utf-8")).items())
+    assert staende[11] == ("208afa674eeb5b10", 12) and len(staende) >= 13 and staende[12][1] == 13, staende
+
+
+def test_werkzeug_event_aendern_nennt_das_symbol():
+    # AC-13 (Befund F002): Die Beschreibung sagt, dass jede Person das Symbol ändern darf, den Rest nur der Anleger.
+    assert texte.KATALOGE["de"]["konnektor.werkzeug.mein_event_aendern.text"] == (
+        "Ändert Titel oder Zeitraum eines Events, die hinterlegte E-Mail-Adresse oder das Symbol des Events. Das Symbol"
+        " darf jede Person im Event ändern; Titel, Zeitraum und E-Mail nur, wer das Event angelegt hat.")
+    assert texte.KATALOGE["en"]["konnektor.werkzeug.mein_event_aendern.text"] == (
+        "Changes the title or period of an event, the stored email address or the event symbol. Anyone in the event can"
+        " change the symbol; title, period and email only the person who created the event.")

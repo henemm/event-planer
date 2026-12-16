@@ -6104,3 +6104,238 @@ async def test_infoseite_fuehrt_bis_zum_eigenen_event(infoseite, planer):
     neu = next(e for e in planer.events() if e["titel"] == "Laternenfest im Hof")
     assert seite.url.endswith("/e/" + neu["schluessel"])
     assert not seite.fehler
+
+
+# ---- Symbol je Event (Issue #60) -----------------------------------------------------------------------------------
+# docs/specs/feature/symbol-je-event.md. Feld im Fenster „Titel und Zeitraum“: #ev-em; Marke in Kopfzeile und
+# „Meine Events“: .mark.
+
+TAB_SYMBOL = 'link[rel="icon"]'
+TOUCH_SYMBOL = 'link[rel="apple-touch-icon"]'
+HAKEN = 'svg.mark path[d="M17 33l7 7 15-15"]'
+# Bild laden und Pixel lesen: Größe, die vier Ecken, die Mitten der vier Ränder und ob die Mitte etwas anderes zeigt.
+PIXEL = """async adresse => { const b = new Image(); b.src = adresse; await b.decode();
+  const c = document.createElement('canvas'); c.width = b.naturalWidth || 180; c.height = b.naturalHeight || 180;
+  const g = c.getContext('2d'); g.drawImage(b, 0, 0, c.width, c.height);
+  const w = c.width, h = c.height, px = (x, y) => [...g.getImageData(x, y, 1, 1).data];
+  const gruen = p => p[3] === 255 && Math.abs(p[0] - 31) < 4 && Math.abs(p[1] - 111) < 4 && Math.abs(p[2] - 91) < 4;
+  const m = g.getImageData(w * .3, h * .3, w * .4, h * .4).data; let anderes = 0;
+  for (let i = 0; i < m.length; i += 4) if (!gruen([m[i], m[i + 1], m[i + 2], m[i + 3]])) anderes++;
+  return { breite: w, hoehe: h, ecken: [px(0, 0), px(w - 1, 0), px(0, h - 1), px(w - 1, h - 1)].map(gruen),
+    raender: [px(w >> 1, 0), px(w >> 1, h - 1), px(0, h >> 1), px(w - 1, h >> 1)].map(gruen), anderes }; }"""
+
+
+async def test_symbol_wechselt_ohne_neuladen_auch_auf_dem_zweiten_geraet(buehne):
+    # AC-4, AC-5, AC-6, AC-7, AC-18
+    planer, nr = buehne["planer"], buehne["nr"]
+    seite = await buehne["oeffnen"](DESKTOP)
+    await expect(seite.locator(TAB_SYMBOL)).to_have_attribute("href", "?symbol")
+    await expect(seite.locator(TOUCH_SYMBOL)).to_have_attribute("href", "/app/symbol-apple-180.png")
+    zweite = await seite.context.new_page()
+    await zweite.goto(buehne["adresse"])
+    await expect(zweite.locator("#titel")).to_have_text("Weihnachtstage")
+    for s in (seite, zweite):
+        await s.evaluate("window.ohneNeuladen = true")
+
+    planer.symbol_setzen(nr, {"emoji": "🎄"})
+    for s in (seite, zweite):
+        await expect(s.locator(TAB_SYMBOL)).to_have_attribute("href", re.compile(r"^\?symbol&v=."), timeout=NACHZIEHEN_MS)
+        await expect(s.locator(TOUCH_SYMBOL)).to_have_attribute("href", re.compile("^data:image/png"))
+    bild = await seite.evaluate(PIXEL, await seite.get_attribute(TOUCH_SYMBOL, "href"))
+    assert (bild["breite"], bild["hoehe"]) == (180, 180)
+    assert all(bild["ecken"]) and all(bild["raender"]) and bild["anderes"] > 100, bild
+    tanne = [await seite.get_attribute(x, "href") for x in (TAB_SYMBOL, TOUCH_SYMBOL)]
+    # Gleiches Emoji: Die Adressen werden nicht neu gesetzt.
+    await seite.evaluate("""window.gesetzt = 0; new MutationObserver(l => { gesetzt += l.length; })
+      .observe(document.head, { subtree: true, attributes: true, attributeFilter: ['href'] })""")
+    planer.event_aendern(nr, {"titel": "Winterfest"})
+    await expect(seite.locator("#titel")).to_have_text("Winterfest", timeout=NACHZIEHEN_MS)
+    assert await seite.evaluate("gesetzt") == 0
+
+    planer.symbol_setzen(nr, {"emoji": "🌻"})
+    await expect(seite.locator(TAB_SYMBOL)).not_to_have_attribute("href", tanne[0], timeout=NACHZIEHEN_MS)
+    await expect(seite.locator(TOUCH_SYMBOL)).not_to_have_attribute("href", tanne[1])
+    # Auch mit Helfer kommt das Tab-Symbol aus dem Netz, nicht aus dem Vorrat.
+    await helfer_bereit(seite)
+    holen = "fetch('?symbol').then(a => a.text())"
+    assert "🌻" in await seite.evaluate(holen)
+    planer.symbol_setzen(nr, {"emoji": "🎄"})
+    assert "🎄" in await seite.evaluate(holen)
+
+    planer.symbol_setzen(nr, {"emoji": ""})
+    for s in (seite, zweite):
+        await expect(s.locator(TAB_SYMBOL)).to_have_attribute("href", "?symbol", timeout=NACHZIEHEN_MS)
+        await expect(s.locator(TOUCH_SYMBOL)).to_have_attribute("href", "/app/symbol-apple-180.png")
+        assert await s.evaluate("window.ohneNeuladen")
+    assert not seite.fehler
+
+
+async def test_symbol_im_manifest_ist_randlos_maskierbar_und_installierbar(buehne):
+    # AC-8
+    buehne["planer"].symbol_setzen(buehne["nr"], {"emoji": "🎄"})
+    seite = await buehne["oeffnen"](DESKTOP)
+    await helfer_bereit(seite)
+    icons = await seite.evaluate("fetch('?manifest').then(a => a.json()).then(m => m.icons)")
+    assert [i["type"] for i in icons] == ["image/svg+xml"] * 2
+    je = {i["purpose"]: await seite.evaluate(PIXEL, i["src"]) for i in icons}
+    assert all(je["maskable"]["ecken"]) and all(je["maskable"]["raender"]) and je["maskable"]["anderes"] > 0, je
+    assert not any(je["any"]["ecken"]) and all(je["any"]["raender"]) and je["any"]["anderes"] > 0, je
+    cdp = await seite.context.new_cdp_session(seite)
+    hindernisse = (await cdp.send("Page.getInstallabilityErrors"))["installabilityErrors"]
+    assert not [h for h in hindernisse if "icon" in h["errorId"]], hindernisse
+
+
+@pytest.mark.parametrize("groesse", [HANDY, DESKTOP])
+async def test_symbol_in_kopfzeile_und_meine_events(buehne, groesse):
+    # AC-9
+    anderes = zweites_event(buehne)
+    buehne["planer"].symbol_setzen(buehne["nr"], {"emoji": "🎄"})
+    alt = [{"s": anderes["schluessel"], "titel": "Gartenfest", "von": "2027-07-02", "bis": "2027-07-04"}]  # ohne `emoji`
+    seite = await buehne["oeffnen"](groesse)
+    await seite.evaluate("""alt => { const da = JSON.parse(localStorage.getItem('paula.events') || '[]');
+      localStorage.setItem('paula.events', JSON.stringify([...da.filter(e => e.s !== alt[0].s), ...alt])); }""", alt)
+    marke = seite.locator(".top .mark:visible")
+    if groesse == HANDY:
+        await expect(seite.locator("#titel")).to_have_text("Weihnachtstage")
+        await expect(marke).to_have_count(0)
+    else:
+        await expect(marke).to_have_text("🎄")
+    await menue(seite, "Event wechseln")
+    punkte = seite.locator("#dlg .menu button[data-event]")
+    await expect(punkte.filter(has_text="Weihnachtstage").locator(".mark")).to_have_text("🎄")
+    await expect(punkte.filter(has_text="Gartenfest").locator(HAKEN)).to_have_count(1)
+    await kein_seitliches_rollen(seite)
+    if groesse == DESKTOP:
+        buehne["planer"].symbol_setzen(buehne["nr"], {"emoji": ""})
+        await seite.reload()
+        await expect(seite.locator(".top " + HAKEN)).to_be_visible()
+        await expect(seite.locator(".top .mark:visible")).to_have_count(1)
+    assert not seite.fehler
+
+
+async def test_symbol_waehlen_im_fenster_titel_und_zeitraum(buehne):
+    # AC-10, AC-11
+    planer = buehne["planer"]
+    neu = planer.event_anlegen_durch(buehne["nr"], buehne["personen"]["Ida"], {
+        "titel": "Gartenfest", "erster_tag": "2027-07-02", "letzter_tag": "2027-07-03", "personen": ["Karl"]})
+    pfad = buehne["adresse"].rsplit("/", 1)[0] + "/" + neu["schluessel"]
+
+    async def als(person):
+        seite = await buehne["oeffnen"](HANDY, person=None, pfad=pfad)
+        await seite.locator("#dlg .people button", has_text=person).click()
+        await menue(seite, "Titel und Zeitraum")
+        return seite
+
+    def symbol():
+        return planer.event_lesen(neu["id"])["emoji"]
+
+    seite = await als("Karl")
+    feld = seite.locator("#ev-em")
+    await expect(feld).to_have_attribute("aria-label", "Symbol des Events wählen")
+    await expect(seite.locator("#dlg input")).to_have_count(0)
+    await feld.click()
+    await expect(seite.locator("#dlg .emgrid .emtitel")).to_have_text("Symbol des Events")
+    await expect(seite.locator("#dlg .emgrid .none")).to_have_text("Kein eigenes Symbol (Paula-Haken)")
+    await expect(seite.locator("#em-eigen")).to_be_visible()
+    await seite.locator('#dlg .emgrid [data-em="🎄"]').click()
+    await warte_bis(lambda: symbol() == "🎄")
+    await expect(feld).to_have_text("🎄")
+    await kein_seitliches_rollen(seite)
+
+    seite = await als("Ida")
+    await seite.fill("#ev-t", "Sommerfest")
+    await seite.fill("#ev-b", "2027-07-05")
+    await seite.locator("#ev-em").click()
+    await seite.fill("#em-eigen", "🌻")
+    await warte_bis(lambda: symbol() == "🌻")
+    await expect(seite.locator("#ev-em")).to_have_text("🌻")
+    assert await seite.input_value("#ev-t") == "Sommerfest" and await seite.input_value("#ev-b") == "2027-07-05"
+    assert planer.event_lesen(neu["id"])["titel"] == "Gartenfest"
+    await seite.locator("#ev-em").click()
+    await seite.locator("#dlg .emgrid .none").click()
+    await warte_bis(lambda: symbol() == "")
+    assert await seite.input_value("#ev-t") == "Sommerfest"
+    assert not seite.fehler
+
+
+async def test_symbol_fenster_auf_englisch(buehne):
+    # AC-14
+    buehne["planer"].person_aendern(buehne["nr"], buehne["personen"]["Ida"], {"sprache": "en"})
+    seite = await buehne["oeffnen"](HANDY)
+    await seite.click("#meBtn")
+    await seite.locator("#dlg .menu button", has_text="Title and period").click()
+    await expect(seite.locator("#ev-em")).to_have_attribute("aria-label", "Choose the event symbol")
+    await seite.locator("#ev-em").click()
+    await expect(seite.locator("#dlg .emgrid .none")).to_have_text("No symbol of its own (Paula check mark)")
+
+
+@pytest.fixture
+def vor_notiz_13(monkeypatch):
+    """Die laufende App kennt nur die Notizen bis 12; gibt die Notiz 13 zurück. Muss vor `versionen` stehen."""
+    from paula import texte
+    notiz = {k: v for k, v in texte.KATALOGE["de"].items() if k.startswith("app.notiz.13.")}
+    for katalog in texte.KATALOGE.values():
+        for schluessel in notiz:
+            monkeypatch.delitem(katalog, schluessel)
+    return notiz
+
+
+async def test_notiz_13_erscheint_im_hinweis_auf_die_neue_version(vor_notiz_13, versionen):
+    # AC-17: Die Seite kennt den Stand mit Notiz 12; der neue Helfer bringt die Notiz 13 mit.
+    seite, ausliefern = versionen
+    assert vor_notiz_13, "Notiz 13 fehlt im Katalog"
+    satz = vor_notiz_13["app.notiz.13.satz"]
+    punkte = [vor_notiz_13["app.notiz.13.punkt.1"], vor_notiz_13["app.notiz.13.punkt.2"]]
+    hinweis = await version_wartet(seite, ausliefern, "Lamm-Lampe", notizen={13: {"de": (satz, punkte)}})
+    await expect(hinweis).to_contain_text(satz)
+
+
+async def test_eingabetaste_im_eigenen_emoji_feld_schickt_nichts_ab(buehne):
+    # AC-11 (Befund F001): Enter im Feld „Eigenes Emoji“ speichert keine halben Eingaben, weder im Fenster „Titel und
+    # Zeitraum“ noch im Eintragsfenster; das Fenster bleibt stehen.
+    planer, nr = buehne["planer"], buehne["nr"]
+    neu = planer.event_anlegen_durch(nr, buehne["personen"]["Ida"], {
+        "titel": "Gartenfest", "erster_tag": "2027-07-02", "letzter_tag": "2027-07-03", "personen": ["Karl"]})
+    seite = await buehne["oeffnen"](HANDY, person=None, pfad=buehne["adresse"].rsplit("/", 1)[0] + "/" + neu["schluessel"])
+    await seite.locator("#dlg .people button", has_text="Ida").click()
+    await menue(seite, "Titel und Zeitraum")
+    await seite.fill("#ev-t", "Sommerfest")
+    await seite.locator("#ev-em").click()
+    for getippt in ("", "x"):
+        await seite.fill("#em-eigen", getippt)
+        await seite.press("#em-eigen", "Enter")
+    await seite.wait_for_timeout(300)
+    assert await seite.input_value("#ev-t") == "Sommerfest"
+    assert (planer.event_lesen(neu["id"])["titel"], planer.event_lesen(neu["id"])["emoji"]) == ("Gartenfest", "")
+
+    seite = await buehne["oeffnen"](DESKTOP)
+    await spalte(seite, buehne["heute"]).locator(".card", has_text="Tisch decken").click()
+    dialog = seite.locator("#dlg")
+    await dialog.get_by_role("button", name="Bearbeiten").click()
+    await dialog.locator("#e-t").fill("Halb getippt")
+    await dialog.locator("#e-em").click()
+    for getippt in ("", "x"):
+        await seite.fill("#em-eigen", getippt)
+        await seite.press("#em-eigen", "Enter")
+    await seite.wait_for_timeout(300)
+    await expect(dialog.locator(".dh h2")).to_have_text("Eintrag bearbeiten")
+    assert "Halb getippt" not in [e["titel"] for e in planer.eintraege(nr)]
+    assert not seite.fehler
+
+
+async def test_symbol_knopf_folgt_einem_anderen_geraet(buehne):
+    # Befund F003: Ändert ein anderes Gerät das Symbol, zeigt das offene Fenster es beim Abgleich; Eingaben bleiben.
+    planer = buehne["planer"]
+    neu = planer.event_anlegen_durch(buehne["nr"], buehne["personen"]["Ida"], {
+        "titel": "Gartenfest", "erster_tag": "2027-07-02", "letzter_tag": "2027-07-03", "personen": ["Karl"]})
+    nr = neu["id"]
+    seite = await buehne["oeffnen"](HANDY, person=None, pfad=buehne["adresse"].rsplit("/", 1)[0] + "/" + neu["schluessel"])
+    await seite.locator("#dlg .people button", has_text="Ida").click()
+    await menue(seite, "Titel und Zeitraum")
+    await seite.fill("#ev-t", "Sommerfest")
+    planer.symbol_setzen(nr, {"emoji": "🌻"})
+    await expect(seite.locator("#ev-em")).to_have_text("🌻", timeout=NACHZIEHEN_MS)
+    assert await seite.input_value("#ev-t") == "Sommerfest"
+    planer.symbol_setzen(nr, {"emoji": ""})
+    await expect(seite.locator("#ev-em " + HAKEN)).to_have_count(1, timeout=NACHZIEHEN_MS)
+    assert await seite.input_value("#ev-t") == "Sommerfest"
