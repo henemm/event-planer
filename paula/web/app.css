@@ -48,6 +48,9 @@ button{cursor:pointer}
 /* Kopfzeile */
 .top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);display:flex;align-items:center;gap:8px;padding-block:6px}
 .top .mark{width:32px;height:32px;flex:none}
+span.mark{display:inline-grid;place-items:center;font-size:1.625rem;line-height:1}
+.menu .mark{width:26px;height:26px;flex:none;font-size:1.25rem}
+.embtn .mark{width:26px;height:26px}
 .ev{flex:1;min-width:0}
 .ev h1{font:700 1.3125rem/1.1 var(--f-display);margin:0;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* Pfeilknöpfe der Zeitraum-Ansicht: nur ab 640 px und nur, wenn die Reihe überläuft (app.js setzt hidden). */

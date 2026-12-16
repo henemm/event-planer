@@ -38,7 +38,7 @@ function eventsMerken(liste) {
 function eventMerken() {
   try { localStorage.setItem(MERK_ZULETZT, SCHLUESSEL); } catch { /* dann kennt die Infoseite das zuletzt geöffnete Event nicht */ }
   const e = plan.event, liste = gemerkteEvents().filter(x => x.s !== SCHLUESSEL);
-  liste.push({ s: SCHLUESSEL, titel: e.titel, von: e.erster_tag, bis: e.letzter_tag });
+  liste.push({ s: SCHLUESSEL, titel: e.titel, von: e.erster_tag, bis: e.letzter_tag, emoji: e.emoji || '' });
   eventsMerken(liste.sort((a, b) => (a.von < b.von ? -1 : a.von > b.von ? 1 : 0)));
 }
 function eventVergessen() {
@@ -286,6 +286,31 @@ const svg = d => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${d}</s
 const HAKEN = '<svg viewBox="0 0 14 14" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.4l2.600 2.600L11 4.400"/></svg>';
 const FAHNE = '<path d="M5 20V4M5 5h12l-2.500 4 2.500 4H5"/>';
 const KASTEN = '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8 12.500l3 3 5-6"/>';
+/** Symbol des Events (#60): das Emoji, ohne Wahl der Paula-Haken (wie in index.html). */
+const marke = emoji => emoji ? `<span class="mark" aria-hidden="true">${esc(emoji)}</span>`
+  : '<svg class="mark" viewBox="0 0 56 56" aria-hidden="true"><rect x="4" y="4" width="48" height="48" rx="14" fill="var(--accent)"/><rect x="15" y="14" width="26" height="5" rx="2.5" fill="var(--on-accent)" opacity=".55"/><path d="M17 33l7 7 15-15" fill="none" stroke="var(--on-accent)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+/** Symbol für den Startbildschirm am iPhone: 180 x 180 Pixel, randlos auf Paulas Grün (iOS rundet selbst). */
+function symbolBild(emoji) {
+  const c = document.createElement('canvas'), g = c.getContext('2d');
+  c.width = c.height = 180;
+  g.fillStyle = '#1F6F5B'; g.fillRect(0, 0, 180, 180);
+  g.font = '104px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(emoji, 90, 96);
+  return c.toDataURL('image/png');
+}
+/** Tab, Startbildschirm und Kopfzeile folgen dem Emoji; gesetzt wird nur, wenn es sich geändert hat. Der Zusatz `v`
+ *  ändert die Adresse, damit kein Zwischenspeicher das alte Bild hält. */
+let gesetztesSymbol;
+function symbolSetzen(emoji = '') {
+  if (emoji === gesetztesSymbol) return;
+  gesetztesSymbol = emoji;
+  const zusatz = [...emoji].map(z => z.codePointAt(0).toString(16)).join('-');
+  $('link[rel="icon"]').setAttribute('href', emoji ? '?symbol&v=' + zusatz : '?symbol');
+  $('link[rel="apple-touch-icon"]').setAttribute('href', emoji ? symbolBild(emoji) : '/app/symbol-apple-180.png');
+  $('.top .mark').outerHTML = marke(emoji);
+}
+
 const BILD = {
   zeit: '<circle cx="12" cy="12" r="8.500"/><path d="M12 7.500V12l3 2"/>',
   wer: '<circle cx="12" cy="8.500" r="3.500"/><path d="M5 20c.600-3.500 3.400-5.500 7-5.500s6.400 2 7 5.500"/>',
@@ -444,6 +469,7 @@ function zeichnen() {
   if (!ds.some(d => kid(d) === st.tag)) st.tag = kid(ds.includes(jetzt) ? jetzt : ds[1] ?? null);
 
   $('#titel').textContent = plan.event.titel;
+  symbolSetzen(plan.event.emoji);
   titelMessen();
   for (const [id, name, zeichen] of [['#zZurueck', 'zurueck', '‹'], ['#zHeute', 'heute', null], ['#zWeiter', 'weiter', '›']]) {
     $(id).setAttribute('aria-label', t('zeitraum.' + name)); $(id).textContent = zeichen ?? t('zeitraum.' + name);
@@ -1115,7 +1141,7 @@ function linkZeileBedienen() {
     try { await navigator.clipboard.writeText(eventLink()); $('#linkStand').textContent = t('events.link.kopiert'); } catch { melden(t('adresse.fehler')); }
   };
 }
-const eventFelder = (titel, erster, letzter, hinweis) => `<div class="fld"><label for="ev-t">${te('events.feld.titel')}</label><input class="in" id="ev-t" value="${esc(titel)}" maxlength="120" required></div>
+const eventFelder = (titel, erster, letzter, hinweis, symbol = '') => `<div class="fld"><label for="ev-t">${te('events.feld.titel')}</label><div class="vz">${symbol}<input class="in" id="ev-t" value="${esc(titel)}" maxlength="120" required></div></div>
    <div class="row"><div class="fld"><label for="ev-a">${te('events.feld.erster')}</label><input class="in" type="date" id="ev-a" value="${erster}" required></div>
     <div class="fld"><label for="ev-b">${te('events.feld.letzter')}</label><input class="in" type="date" id="ev-b" value="${letzter}" required></div></div>
    <div class="fld"><label for="ev-m">${te('events.feld.email')} <i>· ${te('freiwillig')}</i></label><input class="in" type="email" id="ev-m" maxlength="254" autocomplete="email"><p class="hint">${hinweis}</p></div>`;
@@ -1125,18 +1151,31 @@ function eventEingabe() {
   return daten;
 }
 
+/** Emoji-Feld für das Symbol des Events: Alle im Event dürfen es ändern; ein Tipp gilt sofort, das Fenster bleibt stehen. */
+const symbolKnopf = () => `<button type="button" class="in embtn klein" id="ev-em" aria-label="${te('events.symbol.vorlesen')}">${marke(plan.event.emoji)}</button>`;
+function symbolBedienen() {
+  const knopf = $('#ev-em');
+  knopf.onclick = () => emojiWahl(knopf, async zeichen => {
+    dlg.querySelector('.emgrid')?.remove();
+    await aendern('PATCH', '', { emoji: zeichen }).catch(() => {});
+    knopf.innerHTML = marke(plan.event.emoji);
+  }, t('events.symbol.keins'), t('events.symbol'));
+}
+
 function eventTitel() {
   offen = { art: 'titel' };
   const e = plan.event, anleger = person(e.anleger);
   if (e.anleger !== st.ich) {
-    oeffnen(t('events.titel'), `<div><b>${esc(e.titel)}</b><p class="hint">${te('events.zeitraum.lang', { von: dLang(e.erster_tag), bis: dLang(e.letzter_tag) })}</p></div>
+    oeffnen(t('events.titel'), `<div class="vz">${symbolKnopf()}<div><b>${esc(e.titel)}</b><p class="hint">${te('events.zeitraum.lang', { von: dLang(e.erster_tag), bis: dLang(e.letzter_tag) })}</p></div></div>
      <p class="hint">${anleger ? te('events.nur', { name: anleger.name }) : te('events.nur.betreiber')}</p>${linkFeld()}${zurueck()}`);
+    symbolBedienen();
     return linkBedienen();
   }
   const email = te('events.email.hinweis') + (e.hat_email ? ` ${te('events.email.da')} <button type="button" class="link" id="evOhne">${te('events.email.weg')}</button>` : '');
-  oeffnen(t('events.titel'), `<form id="evF" class="db-form">${eventFelder(e.titel, e.erster_tag, e.letzter_tag, email)}
+  oeffnen(t('events.titel'), `<form id="evF" class="db-form">${eventFelder(e.titel, e.erster_tag, e.letzter_tag, email, symbolKnopf())}
     <div class="foot"><button class="btn">${te('speichern')}</button><button class="btn quiet" type="button" data-menue>${te('zurueck')}</button></div></form>
    ${linkFeld()}`);
+  symbolBedienen();
   linkBedienen();
   $('#evF').onsubmit = async ev => {
     ev.preventDefault();
@@ -1170,7 +1209,7 @@ function eventLoeschen() {
 
 function eventWechseln() {
   offen = { art: 'wechseln' };
-  oeffnen(t('events.meine'), `<div class="menu">${gemerkteEvents().map(e => `<button data-event="${esc(e.s)}">${svg(BILD.kalender)}<span><b>${esc(e.titel)}</b><small>${esc(zeitraumText(e.von, e.bis))}</small></span>${e.s === SCHLUESSEL ? `<span class="da">${te('events.offen')}</span>` : ''}</button>`).join('')}</div>
+  oeffnen(t('events.meine'), `<div class="menu">${gemerkteEvents().map(e => `<button data-event="${esc(e.s)}">${marke(e.emoji)}<span><b>${esc(e.titel)}</b><small>${esc(zeitraumText(e.von, e.bis))}</small></span>${e.s === SCHLUESSEL ? `<span class="da">${te('events.offen')}</span>` : ''}</button>`).join('')}</div>
    <p class="hint">${te('events.geraet')}</p><div class="foot"><button class="btn" type="button" data-seite="neu">${te('events.neu')}</button><button class="btn quiet" type="button" data-menue>${te('zurueck')}</button></div>`);
   dlg.querySelectorAll('[data-event]').forEach(k => {
     k.onclick = () => { if (k.dataset.event === SCHLUESSEL) dlg.close(); else location.href = eventLink(k.dataset.event); };

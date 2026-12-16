@@ -110,6 +110,11 @@ SCHEMA = (
         zeigen INTEGER NOT NULL, PRIMARY KEY (person_id, art_id));
     ALTER TABLE personen ADD COLUMN kalender_ohne_art INTEGER NOT NULL DEFAULT 0;
     """,
+    # Stufe 7 (Symbol je Event, #60): ein Emoji als Symbol des Events; leer heißt Paula-Haken. Gespeichert wird nur das
+    # Emoji, kein Bild. Der Bestand bekommt '' und sieht aus wie bisher.
+    """
+    ALTER TABLE events ADD COLUMN emoji TEXT NOT NULL DEFAULT '';
+    """,
 )
 
 FARBEN = 8  # Anzahl der Farben für Personen-Kreise (Klassen .f0 bis .f7 in app.css)
@@ -381,7 +386,7 @@ class Planer:
             "id": z["id"], "schluessel": z["schluessel"], "titel": z["titel"],
             "erster_tag": z["erster_tag"], "letzter_tag": z["letzter_tag"],
             "tage": [(erster + timedelta(days=n)).isoformat() for n in range((letzter - erster).days + 1)],
-            "sprache": z["sprache"], "schnell_art": z["schnell_art"], "anleger": z["anleger"],
+            "sprache": z["sprache"], "schnell_art": z["schnell_art"], "anleger": z["anleger"], "emoji": z["emoji"],
             # Die Adresse selbst verlässt den Planer nur per Mail an sie; alle anderen erfahren nur, ob es eine gibt.
             "hat_email": bool(z["anleger_email"]),
         }
@@ -390,8 +395,9 @@ class Planer:
         return [self.event_lesen(z["id"]) for z in self.db.execute("SELECT id FROM events ORDER BY erster_tag, id")]
 
     def event_aendern(self, event_id: int, daten: dict) -> dict:
-        daten = _nur(daten, {"titel", "erster_tag", "letzter_tag", "anleger"})
+        daten = _nur(daten, {"titel", "erster_tag", "letzter_tag", "anleger", "emoji"})
         alt = self._event(event_id)
+        emoji = regeln.emoji_lesen(daten["emoji"]) if "emoji" in daten else alt["emoji"]
         anleger = daten.get("anleger", alt["anleger"])
         if anleger is not None:
             try:
@@ -407,8 +413,8 @@ class Planer:
             ).fetchone()
             if draussen:
                 raise Fehler("eintraege_ausserhalb")
-            db.execute("UPDATE events SET titel = ?, erster_tag = ?, letzter_tag = ?, anleger = ? WHERE id = ?",
-                       (titel, erster, letzter, anleger, event_id))
+            db.execute("UPDATE events SET titel = ?, erster_tag = ?, letzter_tag = ?, anleger = ?, emoji = ? WHERE id = ?",
+                       (titel, erster, letzter, anleger, emoji, event_id))
             if anleger != alt["anleger"]:  # die hinterlegte Adresse gehörte dem bisherigen Anleger
                 db.execute("UPDATE events SET anleger_email = '' WHERE id = ?", (event_id,))
         return self.event_lesen(event_id)
@@ -425,6 +431,14 @@ class Planer:
                 raise Fehler("art_unbekannt") from None
         with self._Schreiben(self, event_id) as db:
             db.execute("UPDATE events SET schnell_art = ? WHERE id = ?", (art_id, event_id))
+        return self.event_lesen(event_id)
+
+    def symbol_setzen(self, event_id: int, daten: dict) -> dict:
+        """Legt das Symbol des Events fest (ein Emoji, leer: Paula-Haken); das dürfen alle im Event."""
+        emoji = regeln.emoji_lesen(_nur(daten, {"emoji"}).get("emoji"))
+        self._event(event_id)
+        with self._Schreiben(self, event_id) as db:
+            db.execute("UPDATE events SET emoji = ? WHERE id = ?", (emoji, event_id))
         return self.event_lesen(event_id)
 
     def event_loeschen(self, event_id: int) -> None:

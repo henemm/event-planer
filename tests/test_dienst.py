@@ -1000,7 +1000,7 @@ async def test_alle_duerfen_das_symbol_aendern_titel_nur_der_anleger(dienst, fes
         assert antwort.status in (400, 403), daten
     stand = (await (await client.get(dort)).json())["event"]
     assert (stand["titel"], stand["emoji"]) == ("Gartenfest", "🌻")
-    antwort = await client.patch(dort, headers=ida, json={"titel": "Sommerfest"})
+    antwort = await client.patch(dort, headers={"X-Paula-Person": str(neu["event"]["ich"])}, json={"titel": "Sommerfest"})
     assert antwort.status == 200 and (await antwort.json())["event"]["emoji"] == "🌻"
     antwort = await client.patch(dort, headers=karl, json={"emoji": ""})
     assert antwort.status == 200 and (await antwort.json())["event"]["emoji"] == ""

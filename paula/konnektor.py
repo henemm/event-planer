@@ -64,7 +64,7 @@ WERKZEUGE = (
                        "kalender_ausblenden"], [], "aendern"),
     ("meine_events", [], [], "lesen"),
     ("mein_event_anlegen", ["titel", "erster_tag", "letzter_tag", "personen", "email"], ["titel", "erster_tag", "letzter_tag"], "aendern"),
-    ("mein_event_aendern", ["titel", "erster_tag", "letzter_tag", "email"], [], "aendern"),
+    ("mein_event_aendern", ["titel", "erster_tag", "letzter_tag", "email", "emoji"], [], "aendern"),
     ("mein_event_loeschen", [], ["in_event"], "loeschen"),
     ("event_aufnehmen", ["adresse"], ["adresse"], "aendern"),
 )
@@ -75,7 +75,7 @@ WERKZEUGE = tuple((name, angaben if name in OHNE_EVENT else [*angaben, "in_event
 BETREIBER_WERKZEUGE = (
     ("events_lesen", [], [], "lesen"),
     ("event_anlegen", ["titel", "erster_tag", "letzter_tag", "personen", "sprache"], ["titel", "erster_tag", "letzter_tag"], "aendern"),
-    ("event_aendern", ["event", "titel", "erster_tag", "letzter_tag", "anleger"], ["event"], "aendern"),
+    ("event_aendern", ["event", "titel", "erster_tag", "letzter_tag", "anleger", "emoji"], ["event"], "aendern"),
     ("event_loeschen", ["event"], ["event"], "loeschen"),
 )
 
@@ -632,7 +632,8 @@ def _mein_event_text(z: Zugang, event: dict) -> str:
         wer = z.t("aus.anleger_ich") + "\n" + z.t("aus.email_ja" if event["hat_email"] else "aus.email_nein")
     else:
         wer = anleger["name"] if anleger else z.t("aus.anleger_betreiber")
-    return _event_text(z, event) + "\n" + z.t("aus.angelegt_von", wer=wer)
+    symbol = "\n" + texte.text(z.sprache, "aus.symbol", emoji=event["emoji"]) if event["emoji"] else ""
+    return _event_text(z, event) + symbol + "\n" + z.t("aus.angelegt_von", wer=wer)
 
 
 def _meine_events(z, a):
@@ -644,7 +645,12 @@ def _mein_event_anlegen(z, a):
 
 
 def _mein_event_aendern(z, a):
-    event = z.planer.event_aendern_durch(z.event_id, z.person_id, a)
+    """Das Symbol darf jede Person im Event setzen, den Rest nur der Anleger; erst alles prüfen, dann schreiben."""
+    symbol = {"emoji": regeln.emoji_lesen(a.pop("emoji"))} if "emoji" in a else None
+    if a or symbol is None:
+        event = z.planer.event_aendern_durch(z.event_id, z.person_id, a)
+    if symbol is not None:
+        event = z.planer.symbol_setzen(z.event_id, symbol)
     return z.t("aus.geaendert") + "\n" + _mein_event_text(z, {**event, "ich": z.person_id})
 
 

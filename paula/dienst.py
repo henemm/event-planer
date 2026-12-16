@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import hmac
+import html
 import json
 import logging
 import subprocess
@@ -163,9 +164,45 @@ async def app_seite(anfrage: web.Request) -> web.StreamResponse:
         status = 200
     except Fehler:
         status = 404  # Die App zeigt dann die Meldung der Schnittstelle („Das gibt es nicht (mehr).“).
+    if "symbol" in anfrage.query:
+        return _symbol(anfrage) if status == 200 else web.Response(status=404, headers={"Cache-Control": "no-cache"})
     if "manifest" in anfrage.query and status == 200:
         return _manifest(anfrage)
     return web.FileResponse(WEB / "index.html", status=status, headers=_SEITE_KOEPFE)
+
+
+def _event_emoji(anfrage: web.Request) -> str:
+    planer = _planer(anfrage)
+    return planer.event_lesen(planer.event_zu_schluessel(anfrage.match_info["schluessel"]))["emoji"]
+
+
+def _symbol(anfrage: web.Request) -> web.Response:
+    """Symbol des Events als SVG (`/e/<s>?symbol`, randlos mit `?symbol=maske`): das Emoji auf Paulas Grün.
+
+    Ohne Wahl ist es der Paula-Haken aus symbol.svg. Die Adresse ist die des Events; sie verrät nichts Neues.
+    """
+    emoji = _event_emoji(anfrage)
+    if not emoji:
+        inhalt = (WEB / "symbol.svg").read_text(encoding="utf-8")
+    else:
+        # Abgerundet für Tab und `purpose: any`; die Maskenfassung füllt alles, das Emoji bleibt im sicheren Bereich.
+        ecke = "0" if anfrage.query.get("symbol") == "maske" else "22"
+        groesse = "46" if ecke == "0" else "60"
+        inhalt = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">'
+                  f'<rect width="100" height="100" rx="{ecke}" fill="#1F6F5B"/>'
+                  f'<text x="50" y="50" font-size="{groesse}" text-anchor="middle" dominant-baseline="central">'
+                  f'{html.escape(emoji)}</text></svg>')
+    return web.Response(text=inhalt, content_type="image/svg+xml", charset="utf-8",
+                        headers={"Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff"})
+
+
+def _symbole(adresse: str, emoji: str) -> list[dict]:
+    """Symbole im Manifest: ohne Wahl die festen PNGs, mit Wahl das SVG des Events (der Zusatz wechselt mit dem Emoji)."""
+    if not emoji:
+        return [{"src": "/app/" + datei, "sizes": groesse, "type": "image/png", "purpose": zweck} for datei, groesse, zweck in _SYMBOLE]
+    zusatz = "&v=" + "-".join(f"{ord(z):x}" for z in emoji)
+    return [{"src": adresse + frage + zusatz, "sizes": "any", "type": "image/svg+xml", "purpose": zweck}
+            for frage, zweck in (("?symbol", "any"), ("?symbol=maske", "maskable"))]
 
 
 def _manifest(anfrage: web.Request) -> web.Response:
@@ -182,7 +219,7 @@ def _manifest(anfrage: web.Request) -> web.Response:
         "id": adresse, "scope": "/", "start_url": adresse, "display": "standalone", "lang": event["sprache"],
         "name": event["titel"], "short_name": event["titel"],
         "background_color": "#F2F4F0", "theme_color": "#F2F4F0",
-        "icons": [{"src": "/app/" + datei, "sizes": groesse, "type": "image/png", "purpose": zweck} for datei, groesse, zweck in _SYMBOLE],
+        "icons": _symbole(adresse, event["emoji"]),
     }
     return web.json_response(inhalt, content_type="application/manifest+json", headers={"Cache-Control": "no-cache"})
 
@@ -381,11 +418,13 @@ def _wer(anfrage: web.Request) -> int:
 
 
 async def einstellung_setzen(anfrage):
-    """Die Art der Schnelleingabe dürfen alle Beteiligten ändern, Titel und Zeitraum nur der Anleger."""
+    """Die Art der Schnelleingabe und das Symbol dürfen alle Beteiligten ändern, Titel und Zeitraum nur der Anleger."""
     planer, event_id = _event(anfrage)
     daten = await _daten(anfrage)
     if "schnell_art" in daten:
         event = planer.schnell_art_setzen(event_id, daten)
+    elif "emoji" in daten:
+        event = planer.symbol_setzen(event_id, daten)
     else:
         event = planer.event_aendern_durch(event_id, _wer(anfrage), daten)
     return _antwort(planer, event_id, event=event)

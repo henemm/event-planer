@@ -1169,16 +1169,16 @@ def test_symbol_setzen_pruefen_und_zuruecknehmen(fest):
     planer, event, _ = fest
     eid = event["id"]
     assert planer.event_lesen(eid)["emoji"] == ""
-    vorher = planer.stand(eid)
+    vorher = planer.stand_nummer(eid)
     planer.symbol_setzen(eid, {"emoji": "🎄"})
-    assert planer.event_lesen(eid)["emoji"] == "🎄" and planer.stand(eid) > vorher
-    stand = planer.stand(eid)
+    assert planer.event_lesen(eid)["emoji"] == "🎄" and planer.stand_nummer(eid) > vorher
+    stand = planer.stand_nummer(eid)
     for falsch in ("abc", "🎄🌻", 7):
         with fehler("emoji"):
             planer.symbol_setzen(eid, {"emoji": falsch})
     with pytest.raises(Fehler):
         planer.symbol_setzen(eid, {"emoji": "🌻", "titel": "Fremd"})
-    assert (planer.event_lesen(eid)["emoji"], planer.stand(eid)) == ("🎄", stand)
+    assert (planer.event_lesen(eid)["emoji"], planer.stand_nummer(eid)) == ("🎄", stand)
     planer.symbol_setzen(eid, {"emoji": ""})
     assert planer.event_lesen(eid)["emoji"] == ""
     assert planer.event_aendern(eid, {"emoji": "🌻"})["emoji"] == "🌻"
