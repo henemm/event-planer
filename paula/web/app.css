@@ -219,6 +219,15 @@ details.more[open]>summary{margin-bottom:14px}
 details.more>.stack{display:flex;flex-direction:column;gap:16px}
 .foot{display:flex;gap:10px;align-items:center;padding-top:4px}
 .spacer{flex:1}
+/* Eintrag bearbeiten: „Speichern“ bleibt unten im Bild, während die Felder darüber rollen. --tastatur und --oben
+   (app.js) nehmen den Teil weg, den die Bildschirmtastatur verdeckt. */
+dialog:has(#f){top:var(--oben,0px);bottom:var(--tastatur,0px);max-height:calc((100% - var(--oben,0px) - var(--tastatur,0px))*.92);scroll-padding:70px 0 90px}
+@media (min-width:1100px){ dialog.side:has(#f){height:calc(100% - 24px - var(--oben,0px) - var(--tastatur,0px));max-height:none} }
+.db:has(>#f){padding-bottom:0}
+#f>.foot{position:sticky;bottom:0;z-index:2;background:var(--surface);border-top:1px solid var(--line);margin:0 -18px;padding:12px 18px max(12px,calc(env(safe-area-inset-bottom,0px) - var(--tastatur,0px)))}
+.stapel{display:flex;flex-direction:column;gap:8px}
+.stapel .btn{min-height:44px}
+#frage .db{padding-bottom:max(20px,env(safe-area-inset-bottom,0px))}
 .btn{border:0;background:var(--accent);color:var(--on-accent);border-radius:12px;padding:10px 20px;font-weight:600}
 .btn.quiet{background:var(--col);color:var(--ink)}
 .hint{font-size:0.8438rem;color:var(--muted);margin:0}

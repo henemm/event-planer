@@ -609,8 +609,34 @@ function aufKlick(e) {
 }
 
 // ---- Dialoge -------------------------------------------------------------------------------------------------
-const dlg = $('#dlg');
+const dlg = $('#dlg'), frage = $('#frage');
+// Solange das Formular eines Eintrags offen ist: eine Funktion, die sagt, ob darin etwas Ungespeichertes steht.
+let ungespeichert = null;
+function formularFertig() { ungespeichert = null; if (frage.open) frage.close(); }
+/** Verlässt den Dialog über `weiter`; steht im Formular Ungespeichertes, kommt vorher die Rückfrage. */
+function verlassen(weiter = () => dlg.close()) {
+  if (!ungespeichert?.()) { formularFertig(); weiter(); return; }
+  if (frage.open) return;
+  frage.innerHTML = `<div class="dh"><h2 id="frageTitel">${te('verlassen.titel')}</h2></div><div class="db"><p class="hint">${te('verlassen.text')}</p>
+   <div class="stapel"><button class="btn" type="button" id="frageSpeichern">${te('speichern')}</button><button class="btn quiet" type="button" id="frageVerwerfen">${te('verlassen.verwerfen')}</button><button class="btn quiet" type="button" id="frageWeiter">${te('verlassen.bleiben')}</button></div></div>`;
+  $('#frageSpeichern').onclick = () => { frage.close(); $('#f').requestSubmit(); };
+  $('#frageVerwerfen').onclick = () => { formularFertig(); weiter(); };
+  $('#frageWeiter').onclick = () => frage.close();
+  frage.showModal();
+}
+// Bildschirmtastatur: iOS und Android legen sie über die Seite. Das Formular rückt in den sichtbaren Rest, damit
+// „Speichern“ auch beim Tippen zu sehen ist. Bleibt kaum Höhe übrig (Handy quer), bleibt alles, wie es ist.
+const sicht = window.visualViewport;
+function tastaturMessen() {
+  const unten = innerHeight - sicht.height - sicht.offsetTop;
+  const an = dlg.open && ungespeichert && sicht.scale < 1.05 && innerHeight - sicht.height > 120 && sicht.height > 300;
+  dlg.style.setProperty('--tastatur', (an ? Math.max(0, unten) : 0) + 'px');
+  dlg.style.setProperty('--oben', (an ? Math.max(0, sicht.offsetTop) : 0) + 'px');
+}
+if (sicht) for (const ev of ['resize', 'scroll']) sicht.addEventListener(ev, tastaturMessen);
+
 function zeigen(html, seite) {
+  formularFertig();
   dlg.className = seite ? 'side' : '';
   dlg.innerHTML = html;
   if (!dlg.open) dlg.showModal();
@@ -795,17 +821,15 @@ function bearbeiten(id, tagNeu) {
   const punktDazu = () => { const feld = $('#e-punkt'), text = feld.value.trim(); if (text) { punkte.push({ text, erledigt: false }); punkteZeigen(); feld.value = ''; } };
   $('#e-punkt').onkeydown = ev => { if (ev.key === 'Enter') { ev.preventDefault(); punktDazu(); } };
 
-  $('#abbruch').onclick = () => (id ? lesen(id) : dlg.close());
+  $('#abbruch').onclick = () => verlassen(id ? () => lesen(id) : undefined);
   if (id) {
     $('#weg').onclick = async ev => {
       // Erst der zweite Tipp löscht: ein Plan gehört allen.
       if (!ev.target.dataset.sicher) { ev.target.dataset.sicher = '1'; ev.target.textContent = t('loeschen.sicher'); return; }
-      await aendern('DELETE', '/eintraege/' + id).then(() => dlg.close()).catch(() => {});
+      await aendern('DELETE', '/eintraege/' + id).then(() => { formularFertig(); dlg.close(); }).catch(() => {});
     };
   }
-  $('#f').onsubmit = async ev => {
-    ev.preventDefault();
-    punktDazu(); // ein noch nicht bestätigter Unterpunkt geht nicht verloren
+  const eingaben = () => {
     const tag = vonKid($('#e-tag').value), alle = $('#e-alle').checked, gewaehlt = dlg.querySelector('[name=art]:checked');
     const daten = {
       titel: $('#e-t').value, emoji: eigen, art: gewaehlt ? +gewaehlt.value : null, tag, alle,
@@ -818,9 +842,17 @@ function bearbeiten(id, tagNeu) {
     else daten.zeit = $('#e-za-u').checked
       ? { art: 'uhrzeit', beginn: $('#e-uhr').value || '12:00', dauer: +$('#e-dauer').value }
       : { art: 'tageszeit', wert: $('#e-tz').value };
+    return daten;
+  };
+  const stand = () => JSON.stringify([eingaben(), $('#e-punkt').value.trim()]), anfang = stand();
+  ungespeichert = () => stand() !== anfang;
+  $('#f').onsubmit = async ev => {
+    ev.preventDefault();
+    punktDazu(); // ein noch nicht bestätigter Unterpunkt geht nicht verloren
+    const daten = eingaben();
     try {
       if (id) { await aendern('PATCH', '/eintraege/' + id, daten); lesen(id); }
-      else { await aendern('POST', '/eintraege', daten); dlg.close(); }
+      else { await aendern('POST', '/eintraege', daten); formularFertig(); dlg.close(); }
     } catch { /* Die Meldung steht schon da; das Formular bleibt offen. */ }
   };
   if (!id) $('#e-t').focus();
@@ -1331,7 +1363,7 @@ addEventListener('resize', () => {
 });
 dlg.addEventListener('click', e => {
   const seite = e.target.closest('[data-seite]');
-  if ((e.target === dlg && st.ich) || e.target.closest('[data-zu]')) dlg.close();
+  if ((e.target === dlg && st.ich) || e.target.closest('[data-zu]')) verlassen();
   else if (e.target.closest('[data-menue]')) einstellungen();
   else if (seite) SEITEN[seite.dataset.seite]();
 });
@@ -1369,8 +1401,22 @@ brett.addEventListener('drop', e => {
   if (eintrag(id) && eintrag(id).tag !== ziel) aendern('PATCH', '/eintraege/' + id, { tag: ziel }).catch(() => {});
 });
 brett.addEventListener('dragend', ziehenEnde);
-dlg.addEventListener('cancel', e => { if (!st.ich) e.preventDefault(); });
-dlg.addEventListener('close', () => { offen = null; if (plan && !st.ich) wer(); });
+// Escape und die Zurück-Geste von Android. Chrome lässt `cancel` nicht jedes Mal aufhalten: Escape wird deshalb schon als
+// Taste abgefangen, und ein trotzdem geschlossenes Formular geht mit seinen Eingaben wieder auf.
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && dlg.open && !frage.open && ungespeichert?.()) { e.preventDefault(); verlassen(); }
+});
+dlg.addEventListener('cancel', e => {
+  if (e.target !== dlg) return;
+  if (!st.ich) e.preventDefault();
+  else if (ungespeichert?.()) { e.preventDefault(); if (e.defaultPrevented) verlassen(); } // sonst fängt `close` es auf
+});
+dlg.addEventListener('close', () => {
+  if (ungespeichert?.()) { dlg.showModal(); verlassen(); return; }
+  formularFertig();
+  offen = null;
+  if (plan && !st.ich) wer();
+});
 
 // ---- Neue Version (Issue #21) -----------------------------------------------------------------------------------
 // Eine neue Version wartet im Hintergrund, bis man auf „Aktualisieren“ tippt (sw.js). Der Hinweis erscheint nur, wenn
