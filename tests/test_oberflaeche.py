@@ -358,8 +358,105 @@ async def test_eintrag_bearbeiten_alle_felder(buehne):
     await dialog.get_by_role("button", name="Bearbeiten").click()
     await dialog.locator("#e-t").fill("Etwas anderes")
     await dialog.get_by_role("button", name="Abbrechen").click()
+    await seite.get_by_role("button", name="Verwerfen").click()
     await expect(dialog.locator(".vt")).to_have_text("🕯️ Festtafel decken")
     assert not seite.fehler
+
+
+async def formular_offen(seite, buehne):
+    """Öffnet „Tisch decken“ zum Bearbeiten; gibt Formular-Dialog und Rückfrage zurück."""
+    await seite.locator(".card:visible", has_text="Tisch decken").first.click()
+    await seite.locator("#vEdit").click()
+    return seite.locator("#dlg"), seite.locator("#frage")
+
+
+@pytest.mark.parametrize("groesse", [HANDY, (375, 560), TABLET, DESKTOP, (1280, 600)])
+async def test_speichern_bleibt_im_bild(buehne, groesse):
+    seite = await buehne["oeffnen"](groesse)
+    dialog, _ = await formular_offen(seite, buehne)
+    knopf = dialog.get_by_role("button", name="Speichern")
+    await dialog.locator("#e-mehr > summary").click()  # alles ausgeklappt: das Formular ist höher als das Bild
+    assert await dialog.evaluate("d => d.scrollHeight > d.clientHeight + 100") or groesse == TABLET
+    # GIVEN das lange Formular / WHEN es oben, in der Mitte oder unten steht / THEN ist „Speichern“ ganz im Bild und tippbar.
+    for anteil in (0, 0.5, 1):
+        await dialog.evaluate("(d, a) => { d.scrollTop = a * (d.scrollHeight - d.clientHeight); }", anteil)
+        assert await knopf.evaluate("""k => { const r = k.getBoundingClientRect();
+          return r.top >= 0 && r.bottom <= innerHeight && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === k; }""")
+    # THEN verdeckt die Leiste am Ende kein Feld.
+    unten = await dialog.locator("#e-mehr").bounding_box()
+    leiste = await dialog.locator("#f > .foot").bounding_box()
+    assert unten["y"] + unten["height"] <= leiste["y"] + 1
+
+
+async def test_rueckfrage_auf_jedem_weg_aus_dem_formular(haus, jeder_browser):
+    link = haus["neu"]("2026-12-24", "2026-12-26")
+    seite = await haus["oeffnen"](link, DESKTOP, womit=jeder_browser)
+    await expect(seite.locator("#board .col").first).to_be_visible()
+    await seite.evaluate("document.querySelector('#fab').click()")  # am Desktop ist das Plus verborgen
+    dialog, frage = seite.locator("#dlg"), seite.locator("#frage")
+
+    async def aussen():
+        await seite.mouse.click(200, 450)
+    wege = [lambda: dialog.locator("[data-zu]").click(), lambda: dialog.locator("#abbruch").click(), aussen,
+            lambda: seite.keyboard.press("Escape")]
+    # GIVEN ein neuer Eintrag mit Titel / WHEN man ihn auf irgendeinem Weg verlässt / THEN kommt die Rückfrage, und
+    # „Weiter bearbeiten“ führt mit den Eingaben zurück; auch mehrmals hintereinander, auch mit Escape in der Rückfrage.
+    await dialog.locator("#e-t").fill("Waffeln")
+    for weg in wege + wege[-1:]:
+        await weg()
+        await expect(frage.locator("h2")).to_have_text("Änderungen speichern?")
+        await frage.get_by_role("button", name="Weiter bearbeiten").click()
+        await expect(frage).to_be_hidden()
+        await expect(dialog.locator("#e-t")).to_have_value("Waffeln")
+    for _ in range(3):
+        await seite.keyboard.press("Escape")
+        await expect(frage).to_be_visible()
+        await seite.keyboard.press("Escape")
+        await expect(frage).to_be_hidden()
+        await expect(dialog.locator("#e-t")).to_have_value("Waffeln")
+    # WHEN „Verwerfen“ / THEN ist alles zu und nichts angelegt.
+    await dialog.locator("[data-zu]").click()
+    await frage.get_by_role("button", name="Verwerfen").click()
+    await expect(dialog).to_be_hidden()
+    await expect(seite.locator(".card", has_text="Waffeln")).to_have_count(0)
+    assert not seite.fehler
+
+
+async def test_rueckfrage_speichern_und_ohne_aenderung_keine_frage(buehne):
+    seite = await buehne["oeffnen"](HANDY)
+    dialog, frage = await formular_offen(seite, buehne)
+    # GIVEN nichts geändert, oder geändert und zurückgestellt / WHEN man das Formular verlässt / THEN fragt niemand.
+    await dialog.locator("#e-t").fill("Anders")
+    await dialog.locator("#e-t").fill("Tisch decken")
+    await dialog.locator("#abbruch").click()
+    await expect(dialog.locator(".vt")).to_contain_text("Tisch decken")
+    await expect(frage).to_be_hidden()
+    # GIVEN nur ein angefangener Unterpunkt / WHEN schließen, „Speichern“ / THEN ist er gespeichert.
+    await dialog.locator("#vEdit").click()
+    await dialog.locator("#e-mehr > summary").click()
+    await dialog.locator("#e-punkt").fill("Kerzen")
+    await dialog.locator("[data-zu]").click()
+    await frage.get_by_role("button", name="Speichern").click()
+    await expect(dialog.locator(".vt")).to_contain_text("Tisch decken")
+    await expect(frage).to_be_hidden()
+    assert [u["text"] for u in eintrag(buehne, "Tisch decken")["unterpunkte"]] == ["Kerzen"]
+    await dialog.locator("[data-zu]").first.click()
+    await expect(dialog).to_be_hidden()
+    assert not seite.fehler
+
+
+async def test_formular_weicht_der_tastatur_aus(buehne):
+    seite = await buehne["oeffnen"](HANDY)
+    dialog, _ = await formular_offen(seite, buehne)
+    # GIVEN das offene Formular / WHEN die Bildschirmtastatur 340 px verdeckt / THEN steht „Speichern“ darüber;
+    # WHEN sie zugeht / THEN steht das Formular wieder unten.
+    stellen = """h => { const v = visualViewport; Object.defineProperty(v, 'height', { configurable: true, get: () => innerHeight - h });
+      v.dispatchEvent(new Event('resize')); }"""
+    for tastatur in (340, 0):
+        await seite.evaluate(stellen, tastatur)
+        kasten = await dialog.bounding_box()
+        assert abs(kasten["y"] + kasten["height"] - (HANDY[1] - tastatur)) < 1 and kasten["y"] >= 0, kasten
+        await expect(dialog.get_by_role("button", name="Speichern")).to_be_in_viewport(ratio=1)
 
 
 async def test_fehlermeldung_des_dienstes_laesst_das_formular_offen(buehne):
@@ -1589,6 +1686,7 @@ async def test_datumsfelder_nicht_breiter_als_eltern(buehne, ohne_event):
     await seite.fill("#e-frist", "2026-12-25")
     assert await seite.locator("#e-frist").evaluate(IN_DER_SPALTE)
     await seite.click("#abbruch")
+    await seite.click("#frageVerwerfen")
     await seite.click("#meBtn")
     await seite.click("#dlg [data-seite=neu]")
     await seite.fill("#ev-a", "2027-06-12")
@@ -6275,7 +6373,7 @@ def vor_notiz_13(monkeypatch):
     from paula import texte
     notiz = {k: v for k, v in texte.KATALOGE["de"].items() if k.startswith("app.notiz.13.")}
     for katalog in texte.KATALOGE.values():
-        for schluessel in notiz:
+        for schluessel in [k for k in katalog if k.startswith("app.notiz.") and int(k.split(".")[2]) >= 13]:
             monkeypatch.delitem(katalog, schluessel)
     return notiz
 
