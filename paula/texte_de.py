@@ -201,6 +201,8 @@ TEXTE = {
     "app.notiz.13.punkt.2": "Es erscheint im Browser-Tab und auf dem Startbildschirm. Ein Symbol, das schon abgelegt ist, ändert sich nicht; lege das Event dafür neu ab.",
     "app.notiz.14.satz": "Beim Bearbeiten eines Eintrags bleibt „Speichern“ jetzt immer im Bild.",
     "app.notiz.14.punkt.1": "Wer den Eintrag verlässt, ohne zu speichern, wird vorher gefragt.",
+    "app.notiz.15.satz": "Abgehaktes verschwindet nicht mehr sofort.",
+    "app.notiz.15.punkt.1": "Ein kurzes Häkchen zeigt, dass dein Tipp ankam. Bis der Eintrag verschwindet, nimmt ein zweiter Tipp ihn zurück.",
     "app.installhinweis.titel": "Dieses Event als App",
     "app.installhinweis.iphone": "Unten auf „Teilen“ tippen, dann „Zum Home-Bildschirm“ wählen. Die Schritte stehen auch in den Einstellungen.",
     "app.installhinweis.android": "Das Event liegt dann mit seinem Namen auf dem Startbildschirm und öffnet sich ohne Adresszeile.",

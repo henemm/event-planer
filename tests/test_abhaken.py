@@ -10,7 +10,7 @@ import pytest
 pytest.importorskip("playwright")
 from playwright.async_api import async_playwright, expect  # noqa: E402
 
-from test_oberflaeche import DESKTOP, HANDY, buehne, eintrag, spalte, warte_bis  # noqa: E402, F401
+from test_oberflaeche import DESKTOP, HANDY, axe, buehne, eintrag, spalte, warte_bis  # noqa: E402, F401
 
 FERTIG = re.compile(r"\bdone\b")
 LAUFEND = "k => k.getAnimations({ subtree: true }).filter(a => a.playState === 'running').length"
@@ -166,3 +166,17 @@ async def test_tastatur_behaelt_den_haken_und_leseansicht_bleibt(buehne):
     await seite.keyboard.press("Space")
     await expect(karte).to_have_count(1)
     assert not seite.fehler
+
+
+@pytest.mark.parametrize("dunkel", [False, True], ids=["hell", "dunkel"])
+async def test_wartende_karten_halten_den_kontrast(buehne, dunkel):
+    seite, heute = await mit_filter(buehne, dunkel=dunkel)
+    # Die Frist läuft hier nicht ab, damit axe auch unter Last wartende Karten sieht.
+    await seite.evaluate("() => { const echt = setTimeout; window.setTimeout = (f, ms, ...a) => ms === 4000 ? 0 : echt(f, ms, ...a) }")
+    haken = heute.locator(".card .chk")
+    anzahl = await haken.count()
+    for i in range(anzahl):
+        await haken.nth(i).click()
+    await expect(heute.locator(".card.halt")).to_have_count(anzahl)
+    await seite.wait_for_timeout(700)  # Bewegung zu Ende
+    assert anzahl >= 3 and await axe(seite, "color-contrast") == []
