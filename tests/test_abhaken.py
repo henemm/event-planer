@@ -14,6 +14,17 @@ from test_oberflaeche import DESKTOP, HANDY, buehne, eintrag, spalte, warte_bis 
 
 FERTIG = re.compile(r"\bdone\b")
 LAUFEND = "k => k.getAnimations({ subtree: true }).filter(a => a.playState === 'running').length"
+# Zählt gestartete Bewegungen: Unter Last kann eine von 0,4 s vorbei sein, bevor der Test nachsieht.
+ZAEHLEN = "window.bewegungen = []; addEventListener('animationstart', e => window.bewegungen.push(e.animationName))"
+
+
+async def hat_sich_bewegt(seite):
+    for _ in range(40):
+        gestartet = await seite.evaluate("window.bewegungen")
+        if {"feder", "strich", "durch"} <= set(gestartet):
+            return
+        await seite.wait_for_timeout(50)
+    raise AssertionError(gestartet)
 
 
 @pytest.fixture(params=["chromium", "webkit"])
@@ -38,9 +49,10 @@ async def test_karte_bleibt_kurz_stehen_und_verschwindet_dann(buehne, groesse):
     seite, heute = await mit_filter(buehne, groesse)
     karte, folgende = heute.locator(".card", has_text="Spaziergang"), heute.locator(".card", has_text="Tisch decken")
     hoehe, lage = (await karte.bounding_box())["height"], (await folgende.bounding_box())["y"]
+    await seite.evaluate(ZAEHLEN)
     await karte.locator(".chk").click()
     await expect(karte).to_have_class(FERTIG)
-    assert await karte.evaluate(LAUFEND) > 0
+    await hat_sich_bewegt(seite)
     await warte_bis(lambda: eintrag(buehne, "Spaziergang am See")["erledigt"])  # gespeichert wird sofort
     await seite.wait_for_timeout(2500)
     await expect(karte).to_be_visible()
@@ -106,10 +118,11 @@ async def test_finger_auf_dem_plan_haelt_die_karte(buehne):
 async def test_ohne_filter_bleibt_die_karte_als_zeile(buehne):
     seite = await buehne["oeffnen"](DESKTOP)
     karte = spalte(seite, buehne["heute"]).locator(".card", has_text="Spaziergang")
+    await seite.evaluate(ZAEHLEN)
     await karte.locator(".chk").click()
     await expect(karte).to_have_class(FERTIG)
     await expect(karte.locator(".tm")).to_have_count(0)
-    assert await karte.evaluate(LAUFEND) > 0
+    await hat_sich_bewegt(seite)
     await seite.wait_for_timeout(5000)
     await expect(karte).to_be_visible()
     # Der Frist-Hinweis an einem Tag geht in jedem Fall, ebenfalls erst nach der Frist.

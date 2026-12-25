@@ -164,6 +164,8 @@ let zieht = null; // Nummer der Karte, die gerade gezogen wird
 let zeichnenOffen = false; // während des Ziehens eingetroffene Änderungen werden danach gezeichnet
 let ersteZeichnung = true;
 let gedrueckt = false; // ein Finger oder die Maustaste liegt gerade auf dem Plan
+const abgehakt = new Map(); // eben abgehakt, noch in der Bedenkzeit: Eintrag -> Zeitpunkt des Tipps
+let klappt = false; // abgehakte Karten klappen gerade zu
 let mindestStand = 0; // Stand nach der letzten eigenen Änderung; ältere Antworten des Dienstes gelten nicht mehr
 
 // ---- Texte und Formate ---------------------------------------------------------------------------------------
@@ -211,7 +213,7 @@ const meins = e => e.alle || e.zustaendig.includes(st.ich);
 const zuSpaet = e => e.frist && !e.erledigt && e.frist < heute();
 const alleTage = () => [null, ...plan.event.tage];
 const tage = () => alleTage().filter(d => !(st.ohneVergangene && istVergangen(d)));
-const liste = tag => plan.eintraege.filter(e => e.tag === tag && (!st.nurMeine || meins(e)) && (!st.ohneErledigtes || !e.erledigt));
+const liste = tag => plan.eintraege.filter(e => e.tag === tag && (!st.nurMeine || meins(e)) && (!st.ohneErledigtes || !e.erledigt || abgehakt.has(e.id)));
 
 function melden(text) {
   const m = $('#meldung');
@@ -277,8 +279,54 @@ async function abhaken(id) {
   if (!e) return;
   e.erledigt = !e.erledigt; // sofort zeigen und vormerken; der Dienst bestätigt, sobald er erreichbar ist
   vormerken('e' + id, e.erledigt);
+  if (e.erledigt) abgehakt.set(id, uhrzeit()); else abgehakt.delete(id);
+  fristStarten();
   zeichnen(); nachziehen();
   await nachtragen();
+}
+
+// Bedenkzeit nach dem Abhaken (Issue #68): Gespeichert ist der Haken sofort, nur das Verschwinden wartet. Bis dahin
+// nimmt ein zweiter Tipp ihn zurück. Jeder weitere Tipp startet die Frist für alle neu, damit beim schnellen Abhaken
+// nichts unter dem Finger verrutscht.
+const BEDENKZEIT_MS = 4000, ZUKLAPPEN_MS = 320;
+const uhrzeit = () => document.timeline.currentTime;
+const imWarten = e => e.erledigt && abgehakt.has(e.id);
+const bewegt = e => (imWarten(e) ? ' frisch' : '');
+/** Alter der Bewegung: Neuzeichnen ersetzt das ganze HTML, sie läuft dann weiter statt von vorn. Der Wert kommt über
+ *  das Skript, weil die Sicherheitsregeln der Seite `style` im HTML nicht zulassen. */
+function bewegungFortsetzen() {
+  for (const k of document.querySelectorAll('.frisch')) {
+    const seit = abgehakt.get(+(k.dataset.id ?? offen?.id));
+    if (seit !== undefined) k.style.setProperty('--seit', Math.round(seit - uhrzeit()) + 'ms');
+  }
+}
+function fristStarten(ms = BEDENKZEIT_MS) {
+  clearTimeout(fristStarten.uhr);
+  klappt = false; // ein Tipp während des Zuklappens: gleich fertig zeichnen
+  if (abgehakt.size) fristStarten.uhr = setTimeout(fristEnde, ms);
+}
+function fristEnde() {
+  if (gedrueckt || zieht) { fristStarten(300); return; }
+  const gehen = new Set([...document.querySelectorAll('.card.halt, .duehint.done')].map(k => k.closest('.arow') ?? k));
+  abgehakt.clear();
+  if (!gehen.size) return;
+  // Eine Gruppe, aus der alles geht, nimmt ihre Überschrift mit.
+  for (const g of document.querySelectorAll('.grp')) {
+    let k = g.nextElementSibling;
+    while (gehen.has(k)) k = k.nextElementSibling;
+    if (!k?.matches('.card, .arow')) gehen.add(g);
+  }
+  if (matchMedia('(prefers-reduced-motion:reduce)').matches) { zeichnen(); return; }
+  klappt = true;
+  for (const k of gehen) {
+    k.style.overflow = 'hidden';
+    const { paddingTop, paddingBottom } = getComputedStyle(k);
+    k.animate([{ height: k.offsetHeight + 'px', minHeight: 0, paddingTop, paddingBottom, marginBottom: 0, opacity: 1 },
+      { opacity: 0, offset: 0.6 },
+      { height: 0, minHeight: 0, paddingTop: 0, paddingBottom: 0, marginBottom: '-7px', opacity: 0 }],
+    { duration: ZUKLAPPEN_MS, easing: 'cubic-bezier(.3,0,.2,1)', fill: 'forwards' });
+  }
+  fristStarten.uhr = setTimeout(() => { klappt = false; zeichnen(); }, ZUKLAPPEN_MS);
 }
 
 // ---- Bausteine -----------------------------------------------------------------------------------------------
@@ -388,8 +436,8 @@ function ring(tag) {
 /** Frist-Hinweise: offene Einträge aus „Möglichst bald“, deren Frist an diesem Tag abläuft. */
 function hinweise(tag) {
   if (tag === null) return '';
-  return plan.eintraege.filter(e => e.tag === null && !e.erledigt && e.frist === tag && (!st.nurMeine || meins(e)))
-    .map(e => `<button class="duehint" data-hint="${e.id}">${svg(FAHNE)}<span>${te(tag === heute() ? 'frist.heute' : 'frist.tag')} <b>${esc(emoji(e))} ${esc(e.titel)}</b></span></button>`).join('');
+  return plan.eintraege.filter(e => e.tag === null && (!e.erledigt || abgehakt.has(e.id)) && e.frist === tag && (!st.nurMeine || meins(e)))
+    .map(e => `<button class="duehint${e.erledigt ? ' done' : ''}" data-hint="${e.id}">${svg(FAHNE)}<span>${te(tag === heute() ? 'frist.heute' : 'frist.tag')} <b>${esc(emoji(e))} ${esc(e.titel)}</b></span></button>`).join('');
 }
 
 function karte(e, breit) {
@@ -402,10 +450,12 @@ function karte(e, breit) {
     ? (e.frist ? `<span class="tm${zuSpaet(e) ? ' late' : ' soft'}">${te('frist.bis', { datum: dZahl(e.frist) })}</span>` : '')
     : (!breit && fest(e) ? `<span class="tm">${e.zeit.beginn} · ${esc(dauer(e.zeit.dauer))}</span>` : '');
   // Haken und Inhalt sind zwei Knöpfe nebeneinander; der Inhalt heißt für Screenreader so, wie er dasteht.
-  return `<div class="card${e.erledigt ? ' done' : ''}" data-id="${e.id}"${breit || schmal() ? '' : ' draggable="true"'}>
+  // In der Bedenkzeit behält eine Karte, die danach verschwindet, ihre Höhe (halt).
+  const halt = st.ohneErledigtes && imWarten(e), kurz = e.erledigt && !halt;
+  return `<div class="card${e.erledigt ? ' done' : ''}${halt ? ' halt' : ''}${bewegt(e)}" data-id="${e.id}"${breit || schmal() ? '' : ' draggable="true"'}>
     <button class="chk" type="button" aria-pressed="${e.erledigt}" aria-label="${te('erledigt.titel', { titel: e.titel })}">${HAKEN}</button>
-    <button class="cb" type="button">${e.erledigt ? '' : zeit}<span class="ct"><span class="em">${esc(emoji(e))}</span> ${esc(e.titel)}</span>
-      ${e.erledigt ? '' : `${breit && e.ort ? `<span class="cd">${esc(e.ort)}</span>` : ''}${breit && e.notiz ? `<span class="cd">${esc(e.notiz)}</span>` : ''}${fuss ? `<span class="cf">${fuss}</span>` : ''}`}
+    <button class="cb" type="button">${kurz ? '' : zeit}<span class="ct"><span class="em">${esc(emoji(e))}</span> <span class="tt">${esc(e.titel)}</span></span>
+      ${kurz ? '' : `${breit && e.ort ? `<span class="cd">${esc(e.ort)}</span>` : ''}${breit && e.notiz ? `<span class="cd">${esc(e.notiz)}</span>` : ''}${fuss ? `<span class="cf">${fuss}</span>` : ''}`}
     </button></div>`;
 }
 
@@ -457,11 +507,14 @@ function zeitraumText(a = plan.event.erster_tag, b = plan.event.letzter_tag) {
 function zeichnen() {
   if (!plan) return;
   // Neuzeichnen würde das Ziehen abbrechen; und ein Tipp, unter dem die Karte ausgetauscht wird, ginge verloren.
+  if (klappt) return; // danach wird ohnehin gezeichnet
   if (zieht || gedrueckt) { zeichnenOffen = true; return; }
   const app = $('#app'), b = $('#board'), pg = $('#pager'), jetzt = heute();
   // Angefangene Schnelleingaben überstehen das Neuzeichnen.
   const tippt = document.activeElement?.closest?.('.quick');
   const fokus = tippt && { wo: tippt.closest('#board') ? '#board' : '#pager', k: tippt.dataset.quick, a: tippt.selectionStart, e: tippt.selectionEnd };
+  const amHaken = document.activeElement?.matches?.('.card .chk') && document.activeElement.closest('.card');
+  const hakenWahl = amHaken && `${amHaken.closest('#board') ? '#board' : '#pager'} .card[data-id="${amHaken.dataset.id}"] .chk`;
   const getippt = [...document.querySelectorAll('.quick')].filter(q => q.value)
     .map(q => [q.closest('#board') ? '#board' : '#pager', q.dataset.quick, q.value]);
 
@@ -510,12 +563,14 @@ function zeichnen() {
   pg.innerHTML = ds.map(d => `<section class="pg${d === null ? ' vor' : ''}" data-tag="${kid(d)}"><div class="pgin">
     <div class="dh1"><h2>${d === null ? te('bald') : esc(dLang(d))}${d === jetzt ? `<span class="badge">${te('heute')}</span>` : ''}</h2>${ring(d)}</div>
     ${d === null ? `<p class="hint">${te('bald.hinweis')}</p>` : ''}${inhalt(d, true)}${schnell(d)}</div></section>`).join('');
+  bewegungFortsetzen();
   if (st.ansicht === 'tag') pg.scrollLeft = ds.findIndex(d => kid(d) === st.tag) * pg.clientWidth;
   else if (ersteZeichnung) heuteVorn(false);
   ersteZeichnung = false;
   blaetternZeigen();
 
   for (const [wo, k, wert] of getippt) { const q = document.querySelector(`${wo} [data-quick="${k}"]`); if (q) q.value = wert; }
+  if (hakenWahl) document.querySelector(hakenWahl)?.focus({ preventScroll: true });
   if (fokus) {
     const q = document.querySelector(`${fokus.wo} [data-quick="${fokus.k}"]`);
     if (q) { q.focus({ preventScroll: true }); q.setSelectionRange(fokus.a, fokus.e); }
@@ -553,8 +608,9 @@ function nachziehen() {
   if (offen?.art !== 'lesen') return;
   const e = eintrag(offen.id);
   if (e && leseMarke(e) === offen.marke) return;
-  const auf = !!dlg.querySelector('details.verlauf')?.open, oben = dlg.scrollTop;
+  const auf = !!dlg.querySelector('details.verlauf')?.open, oben = dlg.scrollTop, amHaken = document.activeElement?.id === 'vDone';
   lesen(offen.id);
+  if (amHaken) $('#vDone')?.focus({ preventScroll: true });
   dlg.scrollTop = oben;
   const neu = dlg.querySelector('details.verlauf');
   if (auf && neu) neu.open = true; // das Aufklappen lädt den Verlauf
@@ -665,12 +721,13 @@ function lesen(id) {
   for (const f of plan.felder) if (e.zusatz[f.id]) z.push(zeileLesen('feld', `<small>${esc(f.bezeichnung)}</small>${esc(e.zusatz[f.id])}`));
   const a = art(e), kopf = [a?.bezeichnung, e.erledigt ? t('erledigt.klein') : ''].filter(Boolean).join(' · ');
   offen = { art: 'lesen', id, marke: leseMarke(e) };
-  zeigen(`<div class="vh${e.erledigt ? ' done' : ''}"><button class="chk" id="vDone" aria-pressed="${e.erledigt}" aria-label="${te('erledigt')}">${HAKEN}</button>
+  zeigen(`<div class="vh${e.erledigt ? ' done' : ''}${bewegt(e)}"><button class="chk" id="vDone" aria-pressed="${e.erledigt}" aria-label="${te('erledigt')}">${HAKEN}</button>
     <div><div class="vk">${esc(kopf)}</div><h2 class="vt">${esc(emoji(e))} ${esc(e.titel)}</h2></div>
     <button class="x" data-zu aria-label="${te('schliessen')}">×</button></div>
    <div class="db"><div class="vl">${z.join('')}</div>
     <div class="move"><span class="lb">${te('verschieben')}</span><div class="opts">${alleTage().map(d => `<button class="pill" data-nach="${kid(d)}" aria-pressed="${d === e.tag}">${d === null ? te('bald') : esc(dKurz(d))}</button>`).join('')}</div></div>
     <div class="foot"><button class="btn quiet" type="button" id="vEdit">${te('bearbeiten')}</button><span class="spacer"></span><button class="btn" type="button" data-zu>${te('fertig')}</button></div>${verlaufZeile(e)}</div>`, true);
+  bewegungFortsetzen();
   const verlauf = dlg.querySelector('details.verlauf');
   if (verlauf) verlauf.ontoggle = () => { if (verlauf.open) verlaufLaden(id, verlauf); };
   $('#vDone').onclick = () => abhaken(id);
