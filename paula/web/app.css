@@ -141,6 +141,21 @@ span.mark{display:inline-grid;place-items:center;font-size:1.625rem;line-height:
 .done .ct{text-decoration:line-through;text-decoration-color:var(--muted);font-weight:400;color:var(--muted)}
 .done .em{filter:grayscale(1);opacity:.7}
 .cd{font-size:0.8438rem;color:var(--muted)}
+/* Eben abgehakt (Issue #68): Kreis federt, Haken und Strich zeichnen sich. --seit (app.js, null oder negativ) ist die
+   Zeit seit dem Tipp, damit die Bewegung nach dem Neuzeichnen weiterläuft. halt: Die Karte wartet auf ihr Verschwinden
+   in voller Höhe; Zeit und Fußzeile sind nur blasser (Farbe statt Durchsichtigkeit, damit der Kontrast hält). */
+.frisch .chk{animation:feder .42s var(--seit) cubic-bezier(.3,1.6,.5,1)}
+.frisch .chk path{stroke-dasharray:13;animation:strich .26s calc(.1s + var(--seit)) ease-out backwards}
+.frisch .chk::before{content:"";position:absolute;inset:-1.5px;border-radius:50%;border:2px solid var(--accent);opacity:0;pointer-events:none;animation:welle .55s var(--seit) ease-out}
+.frisch .ct{text-decoration:none}
+.frisch .tt{background:linear-gradient(var(--muted),var(--muted)) 0 55%/100% 1.5px no-repeat;animation:durch .3s calc(.12s + var(--seit)) ease-out backwards}
+.halt .tm{color:var(--muted);font-weight:400}
+.halt .av{opacity:.55}
+.duehint.done b{text-decoration:line-through;font-weight:400;color:var(--muted)}
+@keyframes feder{0%{transform:scale(.7)}55%{transform:scale(1.18)}100%{transform:scale(1)}}
+@keyframes strich{from{stroke-dashoffset:13}to{stroke-dashoffset:0}}
+@keyframes welle{0%{opacity:.6;transform:scale(1)}100%{opacity:0;transform:scale(1.9)}}
+@keyframes durch{from{background-size:0 1.5px}to{background-size:100% 1.5px}}
 .cb>.cf{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;font-size:0.7812rem;color:var(--muted);margin-top:4px}
 .who{display:inline-flex}
 .av{width:24px;height:24px;border-radius:50%;background:var(--col);color:var(--ink);font-size:0.6875rem;font-weight:600;display:grid;place-items:center;margin-right:3px;box-shadow:0 0 0 1.5px var(--surface)}
@@ -284,7 +299,7 @@ html.als-app,html.als-app body{overscroll-behavior-y:none}
 .subs .zeile{display:flex;align-items:center;gap:6px}
 .meldung{position:fixed;inset:auto 0 calc(20px + env(safe-area-inset-bottom,0px) - var(--hoehe-fehlt,0px)) 0;margin:0 auto;width:fit-content;max-width:calc(100% - 32px);border:0;background:var(--ink);color:var(--bg);border-radius:12px;padding:10px 16px;font-size:0.875rem;box-shadow:0 8px 24px -6px rgba(0,0,0,.4)}
 .seite-hinweis{padding:40px 4px;font-size:1rem}
-@media (prefers-reduced-motion:reduce){ *{scroll-behavior:auto!important;transition:none!important} }
+@media (prefers-reduced-motion:reduce){ *,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important} }
 .db-form{display:contents}
 .card.zieht{opacity:.45}
 .card[draggable=true]{-webkit-user-drag:element}

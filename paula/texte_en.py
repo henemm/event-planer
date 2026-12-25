@@ -200,6 +200,8 @@ TEXTE = {
     "app.notiz.13.punkt.2": "It appears in the browser tab and on the home screen. An icon that has already been added does not change; add the event again for that.",
     "app.notiz.14.satz": "When you edit an entry, “Save” now always stays in view.",
     "app.notiz.14.punkt.1": "If you leave the entry without saving, Paula asks first.",
+    "app.notiz.15.satz": "Ticked entries no longer disappear right away.",
+    "app.notiz.15.punkt.1": "A short animation shows that your tap worked. Until the entry disappears, a second tap undoes it.",
     "app.installhinweis.titel": "This event as an app",
     "app.installhinweis.iphone": "Tap “Share” at the bottom, then choose “Add to Home Screen”. The steps are also in the settings.",
     "app.installhinweis.android": "The event then sits on the home screen under its own name and opens without an address bar.",

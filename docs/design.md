@@ -66,6 +66,7 @@ Symbol (das des Events, sonst der Paula-Haken), Titel des Events mit Zeitraum kl
 - Titel mit Emoji davor (eigenes Emoji des Eintrags, sonst das der Art).
 - Fußzeile: Zuständige als Kreise (siehe „Personen-Kreise“, eigene Person mit Ring) oder Pille „Alle“; Zähler der Unterpunkte „2/4“; Zusatzfelder, die für die Karte freigegeben sind („Kosten 45 €“).
 - **Erledigt** schrumpft die Karte auf eine gedämpfte Zeile (halb durchsichtiger Grund, Titel in Nebentext-Farbe): Haken gefüllt, Titel durchgestrichen, sonst nichts.
+- **Eben abgehakt** (Issue #68): Der Haken federt und zeichnet sich, der Titel wird durchgestrichen. Sind erledigte Einträge ausgeblendet, bleibt die Karte rund 4 Sekunden in voller Höhe stehen (Zeit und Fußzeile blasser) und klappt dann zu; bis dahin nimmt ein zweiter Tipp auf den Haken das Abhaken zurück. Jeder weitere Tipp startet die Frist für alle neu, damit nichts unter dem Finger verrutscht. Der Frist-Hinweis in der Tagesspalte wartet genauso. Bei „weniger Bewegung“ gilt dieselbe Frist ohne Animation.
 - **Bedienung (Live-Prüfung, Befund 8 und 9):** Die Karte besteht aus zwei Knöpfen nebeneinander, dem Haken und dem Inhalt (öffnet den Eintrag), ohne verschachtelte Bedienelemente; der Name des Inhalt-Knopfs enthält den sichtbaren Text. Jede Karte ist mindestens 44 px hoch; die Tippfläche des Hakens ist mindestens 44 px × 44 px und bleibt auf der eigenen Karte.
 
 ### Eintrag geöffnet: Leseansicht
