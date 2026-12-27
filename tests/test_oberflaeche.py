@@ -6861,3 +6861,102 @@ async def test_link_ersetzen_haken_im_zweiten_tab_zieht_mit_um(buehne, sommerfes
     await expect(zweiter).to_have_url(re.compile("/e/" + re.escape(s) + "$"), timeout=NACHZIEHEN_MS)
     await warte_bis(lambda: planer.eintrag_lesen(neu["id"], nr)["erledigt"], 15)
     await expect(karte).to_have_class(re.compile(r"\bdone\b"))
+
+
+# ---- Zeitgrenze für jede Anfrage (Issue #73, PWA-06) ---------------------------------------------------------------
+# Die Uhr der Seite wird vorgespult (`clock.fast_forward`), damit kein Test echte 10 s wartet.
+SCHNELL = re.compile(r"/api/e/[^/]+/eintraege/schnell$")
+HAENGENDER_INHALT = """(() => { const echt = window.fetch;
+  window.fetch = (adresse, optionen = {}) => String(adresse).endsWith('/eintraege/schnell')
+    ? Promise.resolve(new Response(new ReadableStream({ start(k) { k.enqueue(new TextEncoder().encode('{')); } }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }))
+    : echt(adresse, optionen); })()"""
+
+
+async def schnell_eintragen(seite, buehne, text):
+    feld = spalte(seite, buehne["heute"]).locator(".quick")
+    await feld.fill(text)
+    await feld.press("Enter")
+
+
+async def test_zeitgrenze_dienst_antwortet_nicht(buehne):
+    # AC-1: GIVEN die App ist geladen / WHEN ein Eintrag angelegt wird und der Dienst gar nicht antwortet
+    # THEN erscheint nach rund 10 s „Ohne Netz geht nur Abhaken.“ und die Zeile „Ohne Netz“, ohne Fehler im Browser.
+    seite = await buehne["oeffnen"](DESKTOP)
+    await expect(spalte(seite, buehne["heute"]).locator(".card").first).to_be_visible()
+    angefragt = []
+    await seite.route(SCHNELL, lambda weg: angefragt.append(weg))  # nie beantwortet
+    await schnell_eintragen(seite, buehne, "15:00 Kaffee")
+    await warte_bis(lambda: angefragt)
+    await seite.wait_for_timeout(200)
+    await expect(seite.locator("#meldung")).to_be_hidden()
+    await seite.clock.fast_forward(10_500)
+    await expect(seite.locator("#meldung")).to_have_text("Ohne Netz geht nur Abhaken.")
+    await expect(seite.locator("#netz")).to_be_visible()
+    assert not seite.fehler, seite.fehler
+
+
+async def test_zeitgrenze_inhalt_der_antwort_haengt(buehne):
+    # AC-2: GIVEN die App ist geladen / WHEN die Köpfe kommen, der Inhalt aber nie fertig wird
+    # THEN endet die Anfrage ebenso nach rund 10 s mit derselben Meldung.
+    seite = await buehne["oeffnen"](DESKTOP)
+    await expect(spalte(seite, buehne["heute"]).locator(".card").first).to_be_visible()
+    await seite.evaluate(HAENGENDER_INHALT)
+    await schnell_eintragen(seite, buehne, "15:00 Kaffee")
+    await seite.wait_for_timeout(300)
+    await expect(seite.locator("#meldung")).to_be_hidden()
+    await seite.clock.fast_forward(10_500)
+    await expect(seite.locator("#meldung")).to_have_text("Ohne Netz geht nur Abhaken.")
+    await expect(seite.locator("#netz")).to_be_visible()
+    assert not seite.fehler, seite.fehler
+
+
+async def test_zeitgrenze_neues_event_ohne_antwort(ohne_event):
+    # AC-3: GIVEN die Seite „Event anlegen“ (/neu) / WHEN beim Senden der Dienst nicht antwortet
+    # THEN zeigt sie nach rund 10 s „Keine Verbindung. Bitte gleich noch einmal versuchen.“ und bleibt bedienbar.
+    seite = await ohne_event["oeffnen"]("/neu")
+    await seite.clock.install()
+    angefragt = []
+    await seite.route("**/api/neu", lambda weg: angefragt.append(weg))  # nie beantwortet
+    await neu_ausfuellen(seite, "Sommerfest am See", "2027-07-02", "2027-07-04", "Mara")
+    knopf = seite.get_by_role("button", name="Event anlegen")
+    await knopf.click()
+    await warte_bis(lambda: angefragt)
+    await expect(knopf).to_be_disabled()
+    await seite.clock.fast_forward(10_500)
+    await expect(seite.get_by_role("alert")).to_have_text("Keine Verbindung. Bitte gleich noch einmal versuchen.")
+    await expect(knopf).to_be_enabled()
+    assert not seite.fehler, seite.fehler
+
+
+async def test_zeitgrenze_antwort_kurz_vor_der_grenze_gilt(buehne):
+    # AC-4: GIVEN eine Antwort kommt nach 9 s / WHEN die Zeitgrenze von 10 s gilt
+    # THEN wird sie normal verarbeitet: kein Abbruch, keine Meldung, der Eintrag ist angelegt.
+    seite = await buehne["oeffnen"](DESKTOP)
+    await expect(spalte(seite, buehne["heute"]).locator(".card").first).to_be_visible()
+    weiter, angefragt = asyncio.Event(), []
+
+    async def spaet(weg):
+        angefragt.append(weg)
+        await weiter.wait()
+        await weg.continue_()
+    await seite.route(SCHNELL, spaet)
+    await schnell_eintragen(seite, buehne, "15:00 Kaffee")
+    await warte_bis(lambda: angefragt)
+    await seite.clock.fast_forward(9_000)
+    weiter.set()
+    await warte_bis(lambda: any(e["titel"] == "Kaffee" for e in buehne["planer"].eintraege(buehne["nr"])))
+    await expect(spalte(seite, buehne["heute"]).locator(".card", has_text="Kaffee")).to_be_visible()
+    await seite.wait_for_timeout(300)
+    await expect(seite.locator("#meldung")).to_be_hidden()
+    await expect(seite.locator("#netz")).to_be_hidden()
+    assert not seite.fehler, seite.fehler
+
+
+@pytest.mark.parametrize("datei", ["app.js", "seite.js"])
+def test_zeitgrenze_jeder_abruf_laeuft_ueber_den_baustein(datei):
+    # AC-5: Kein `fetch(` außerhalb des Bausteins `anfrage` (genau ein Aufruf, und der steht in ihm).
+    quelle = open(os.path.join(os.path.dirname(__file__), "..", "paula", "web", datei), encoding="utf-8").read()
+    baustein = re.search(r"\n(?:export )?async function anfrage\(.*?\n}\n", quelle, re.S)
+    assert baustein, "Baustein anfrage fehlt"
+    assert quelle.count("fetch(") == 1 and "fetch(" in baustein.group(0)
