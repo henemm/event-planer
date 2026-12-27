@@ -6791,3 +6791,73 @@ async def test_link_ersetzen_meldet_das_eigene_geraet_wieder_an(aiohttp_server, 
     await link_ersetzen(seite, alt)
     await warte_bis(lambda: [(g["person"], g["endpunkt"]) for g in planer.geraete()] == [(ida, abo["endpoint"])], 15)
     await kontext.close()
+
+
+@pytest.mark.parametrize("ausgang", ["ersetzt", "abgelehnt"])
+async def test_link_ersetzen_haken_waehrend_der_anfrage_bleibt(buehne, sommerfest, ausgang):
+    """GIVEN das Ersetzen ist unterwegs WHEN das Fenster geschlossen und abgehakt wird THEN geht der Haken nicht verloren."""
+    neu, als = sommerfest
+    planer, alt = buehne["planer"], neu["schluessel"]
+    nr = next(e["id"] for e in planer.eintraege(neu["id"]) if e["titel"] == "Salate")
+    seite = await als("Ida")
+    karte = seite.locator("#pager .card", has_text="Salate")
+    await expect(karte).to_be_visible()
+    beim_dienst, weiter, gesendet = asyncio.Event(), asyncio.Event(), []
+
+    async def verzoegert(weg):
+        antwort = await weg.fetch() if ausgang == "ersetzt" else None
+        beim_dienst.set()
+        await weiter.wait()  # die Antwort lässt auf sich warten
+        if antwort:
+            await weg.fulfill(response=antwort)
+        else:
+            await weg.fulfill(status=403, json={"fehler": "nur_anleger", "meldung": "Erfundene Ablehnung."})
+    await seite.route("**/api/e/*/link", verzoegert)
+    await bis_zur_rueckfrage(seite)
+    await ersetzen_knopf(seite.locator("#frage")).click()
+    await asyncio.wait_for(beim_dienst.wait(), 10)
+    seite.on("request", lambda r: gesendet.append(r.url) if r.method == "PATCH" else None)
+    await seite.locator("#dlg [data-zu]").click()
+    await karte.locator(".chk").click()
+    await expect(karte).to_have_class(re.compile(r"\bdone\b"))
+    await seite.wait_for_timeout(500)
+    assert gesendet == []  # solange der Wechsel offen ist, geht nichts an die alte Adresse
+    assert json.loads(await seite.evaluate("s => localStorage.getItem('paula.offen.' + s)", alt)) == {f"e{nr}": True}
+    weiter.set()
+    await warte_bis(lambda: planer.eintrag_lesen(neu["id"], nr)["erledigt"], 15)
+    s = planer.event_lesen(neu["id"])["schluessel"]
+    assert (s != alt) == (ausgang == "ersetzt")
+    await expect(seite).to_have_url(re.compile("/e/" + re.escape(s) + "$"))
+    await seite.wait_for_function("s => (localStorage.getItem('paula.offen.' + s) || '{}') === '{}'", arg=s)
+    if ausgang == "ersetzt":
+        assert "paula.offen." + alt not in await geraetedaten(seite)
+
+
+async def test_link_ersetzen_haken_im_zweiten_tab_zieht_mit_um(buehne, sommerfest):
+    """GIVEN ein zweiter Tab weiß noch nichts vom neuen Link WHEN dort abgehakt wird THEN kommt der Haken trotzdem an."""
+    neu, als = sommerfest
+    planer, alt = buehne["planer"], neu["schluessel"]
+    nr = next(e["id"] for e in planer.eintraege(neu["id"]) if e["titel"] == "Salate")
+    seite = await als("Ida")
+    zweiter = await seite.context.new_page()
+    await zweiter.goto(seite.url)
+    karte = zweiter.locator("#pager .card", has_text="Salate")
+    await expect(karte).to_be_visible()
+    weiter, antworten = asyncio.Event(), []
+
+    async def abfrage(weg):
+        await weiter.wait()  # der zweite Tab erfährt vorerst nichts
+        await weg.continue_()
+    await zweiter.route(re.compile(r"/api/e/[^/]+\?seit="), abfrage)
+    zweiter.on("response", lambda r: antworten.append(r.status) if r.request.method == "PATCH" else None)
+    s = await link_ersetzen(seite, alt)
+    await seite.close()  # nur der zweite Tab kann den Haken noch übertragen
+    await karte.locator(".chk").click()
+    await warte_bis(lambda: antworten == [404], 10)
+    await zweiter.wait_for_timeout(300)
+    daten = await geraetedaten(zweiter)
+    assert json.loads(daten["paula.offen." + s]) == {f"e{nr}": True} and "paula.offen." + alt not in daten
+    weiter.set()
+    await expect(zweiter).to_have_url(re.compile("/e/" + re.escape(s) + "$"), timeout=NACHZIEHEN_MS)
+    await warte_bis(lambda: planer.eintrag_lesen(neu["id"], nr)["erledigt"], 15)
+    await expect(karte).to_have_class(re.compile(r"\bdone\b"))

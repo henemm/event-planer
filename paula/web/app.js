@@ -51,7 +51,8 @@ function eventVergessen() {
 
 /** Der Link ist ersetzt: Was dieses Gerät zum Event weiß, zieht auf den neuen Schlüssel um, samt vorgemerkter Haken.
  *  Wer die alte Adresse hier wieder öffnet (etwa die installierte App), landet über `paula.umzug.<alt>` beim neuen Link. */
-function geraetUmziehen(neu, haken, hatteEmail) {
+function geraetUmziehen(neu, hatteEmail) {
+  const haken = vorgemerkt(); // erst jetzt: Während der Anfrage kann noch abgehakt worden sein
   eventsMerken(gemerkteEvents().map(x => (x.s === SCHLUESSEL ? { ...x, s: neu } : x)));
   try { if (localStorage.getItem(MERK_ZULETZT) === SCHLUESSEL) localStorage.setItem(MERK_ZULETZT, neu); } catch { /* siehe unten */ }
   eventVergessen();
@@ -122,14 +123,20 @@ function planMerken() {
 function gemerkterPlan() {
   try { const p = JSON.parse(localStorage.getItem(MERK_PLAN)); return p && p.event && Array.isArray(p.eintraege) ? p : null; } catch { return null; }
 }
+/** Wo die Haken liegen: Hat ein anderer Tab dieses Geräts den Link schon ersetzt, gehören sie zum neuen Schlüssel. */
+function offenOrt() {
+  let s = SCHLUESSEL;
+  for (let n; (n = localStorage.getItem(UMZUG + s));) s = n;
+  return 'paula.offen.' + s;
+}
 /** Vorgemerkte Haken: {'e<Eintrag>': true, 'u<Eintrag>.<Unterpunkt>': false}; je Ding gilt der letzte Wunsch. */
 function vorgemerkt() {
-  try { return JSON.parse(localStorage.getItem(MERK_OFFEN)) || {}; } catch { return {}; }
+  try { return JSON.parse(localStorage.getItem(offenOrt())) || {}; } catch { return {}; }
 }
 function vormerken(k, wert) {
   const v = vorgemerkt();
   if (wert === undefined) delete v[k]; else v[k] = wert;
-  try { localStorage.setItem(MERK_OFFEN, JSON.stringify(v)); } catch { /* dann gilt der Haken nur, wenn er gleich ankommt */ }
+  try { localStorage.setItem(offenOrt(), JSON.stringify(v)); } catch { /* dann gilt der Haken nur, wenn er gleich ankommt */ }
 }
 /** Vorgemerkte Haken über den Plan legen, damit sie sichtbar bleiben, bis der Dienst sie kennt. */
 function ueberlagern() {
@@ -152,6 +159,7 @@ function nachtragen() {
 }
 async function vorgemerktesSenden() {
   for (;;) {
+    if (wechselt) return; // nichts mehr an die alte Adresse: Die Haken ziehen mit um
     const [k, wert] = Object.entries(vorgemerkt())[0] || [];
     if (!k) break;
     const [nr, punkt] = k.slice(1).split('.');
@@ -159,6 +167,9 @@ async function vorgemerktesSenden() {
       await api('PATCH', '/eintraege/' + nr + (k[0] === 'u' ? '/unterpunkte/' + punkt : ''), { erledigt: wert }, true);
     } catch (f) {
       if (!f.status || f.status >= 500) return; // kein Netz oder Dienst gestört: später noch einmal
+      // 404: Gilt der ganze Link nicht mehr (ersetzt), bleibt der Haken vorgemerkt; das zeigt die Abfrage des Plans.
+      if (f.status === 404) { try { await laden({ still: true }); } catch { return; } }
+      if (wechselt) return;
       // Den Eintrag gibt es nicht mehr: Der Haken entfällt.
     }
     if (vorgemerkt()[k] === wert) vormerken(k);
@@ -1336,15 +1347,16 @@ async function linkErsetzen() {
   const knopf = $('#linkErsetzen'), fehler = $('#ersetzenFehler');
   knopf.disabled = true;
   await nachtragen(); // vorgemerkte Haken noch über den alten Link
-  const haken = vorgemerkt(), hatteEmail = plan.event.hat_email;
+  const hatteEmail = plan.event.hat_email;
   wechselt = true; // sonst hielte die eigene Abfrage den alten Link für ungültig und räumte das Gerät leer
   try {
     const { schluessel } = await api('POST', '/link', undefined, true);
     if (!schluessel) throw new Error('antwort');
-    geraetUmziehen(schluessel, haken, hatteEmail);
+    geraetUmziehen(schluessel, hatteEmail);
     location.replace(eventLink(schluessel));
   } catch (f) {
     wechselt = false;
+    frisch(); // inzwischen Abgehaktes jetzt senden, die Abfrage läuft weiter
     knopf.disabled = false;
     const text = f.status ? f.meldung || t('fehler.netz') : t('netz.nur_haken');
     if (!dlg.open || !fehler.isConnected) { melden(text); return; } // die Ansicht ist inzwischen verlassen
