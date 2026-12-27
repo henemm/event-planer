@@ -116,3 +116,20 @@ def test_geraet_verschwindet_mit_der_person(fest):
     assert planer.geraete()[0]["gemeldet"] == {"tag:2026-12-24"}
     planer.person_entfernen(event["id"], wer["Ida"])
     assert planer.geraete() == [] and planer.db.execute("SELECT count(*) FROM erinnert").fetchone()[0] == 0
+
+
+# ---- Link ersetzen (Issue #84) -----------------------------------------------------------------------------------
+
+def test_link_ersetzen_meldet_geraete_ab(fest):
+    planer, event, wer = fest
+    nr = event["id"]
+    planer.event_aendern(nr, {"anleger": wer["Ida"]})
+    garten = planer.event_anlegen_durch(nr, wer["Ida"], {"titel": "Gartenfest", "erster_tag": "2027-07-02", "letzter_tag": "2027-07-03"})
+    planer.geraet_anmelden(nr, wer["Ida"], GERAET)
+    planer.geraet_anmelden(nr, wer["Karl"], {**GERAET, "endpunkt": GERAET["endpunkt"] + "-karl"})
+    planer.geraet_anmelden(garten["id"], garten["ich"], GERAET)
+    weg = [g["id"] for g in planer.geraete() if g["event"] == nr]
+    planer.link_ersetzen(nr, wer["Ida"])
+    assert [g["event"] for g in planer.geraete()] == [garten["id"]]
+    for geraet in weg:
+        planer.erinnert_merken(geraet, "erfundene-marke")  # der Lauf, der gerade sendet, bricht nicht ab

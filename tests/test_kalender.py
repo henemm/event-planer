@@ -510,3 +510,28 @@ async def test_adresse_bleibt_und_der_inhalt_wechselt_mit_der_wahl(dienst, plan)
     # Zurückgenommen: wieder genau der Text von vorher.
     await dienst.patch(wo + "/kalender", json={"arten": {str(art["einkauf"]): False}})
     assert (await (await dienst.get(pfad)).read()).decode().encode() == vorher.encode()
+
+
+# ---- Link ersetzen (Issue #84) -----------------------------------------------------------------------------------
+
+async def test_link_ersetzen_erneuert_alle_kalenderadressen(aiohttp_client, plan):
+    planer, nr, wer, art = plan
+    planer.event_aendern(nr, {"anleger": wer["Ida"]})
+    planer.eintrag_anlegen(nr, {"titel": "Bescherung", "tag": "2026-12-24", "art": art["programm"], "alle": True})
+    planer.eintrag_anlegen(nr, {"titel": "Einkauf", "tag": "2026-12-23", "art": art["einkauf"], "zustaendig": [wer["Karl"]]})
+    planer.kalender_wahl_setzen(nr, wer["Karl"], {"arten": {str(art["einkauf"]): True}})
+    client = await aiohttp_client(app_bauen(Einstellungen(daten=":memory:"), planer))
+
+    async def termine(schluessel, welcher):
+        antwort = await client.get(f"/kalender/{schluessel}/{welcher}.ics")
+        return antwort.status, [t["SUMMARY"] for t in lesen(await antwort.text())] if antwort.status == 200 else None
+
+    alt = {n: planer.adressen(nr, p) for n, p in wer.items()}
+    vorher = {(n, k, w): await termine(a[k], w) for n, a in alt.items() for k in ("kalender", "kalender_alle") for w in ("alles", "meins")}
+    assert all(status == 200 for status, _ in vorher.values())
+    wahl = planer.kalender_wahl(nr, wer["Karl"])
+    planer.link_ersetzen(nr, wer["Ida"])
+    for (n, k, w), (_, liste) in vorher.items():
+        assert (await termine(alt[n][k], w))[0] == 404, (n, k, w)
+        assert await termine(planer.adressen(nr, wer[n])[k], w) == (200, liste), (n, k, w)
+    assert planer.kalender_wahl(nr, wer["Karl"]) == wahl

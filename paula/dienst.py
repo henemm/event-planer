@@ -442,6 +442,12 @@ async def eigenes_event_loeschen(anfrage):
     return web.json_response({"ok": True})
 
 
+async def link_ersetzen(anfrage):
+    """Neuer Link für das Event (nur der Anleger); der alte öffnet danach nichts mehr."""
+    planer, event_id = _event(anfrage)
+    return web.json_response({"schluessel": planer.link_ersetzen(event_id, _wer(anfrage))}, headers={"Cache-Control": "no-store"})
+
+
 async def adressen(anfrage):
     """Persönliche Adressen für Konnektor und Kalender-Abo, gebaut aus der Adresse der Instanz."""
     planer, event_id = _event(anfrage)
@@ -623,6 +629,7 @@ def app_bauen(einstellungen: Einstellungen, planer: Planer | None = None) -> web
     r.add_get(e, stand)
     r.add_patch(e, einstellung_setzen)
     r.add_delete(e, eigenes_event_loeschen)
+    r.add_post(e + "/link", link_ersetzen)
     r.add_post(e + "/events", eigenes_event_anlegen)
     r.add_get(e + "/personen/{id}/adressen", adressen)
     r.add_get(e + "/personen/{id}/kalender", kalender_wahl)

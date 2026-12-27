@@ -1004,3 +1004,53 @@ async def test_alle_duerfen_das_symbol_aendern_titel_nur_der_anleger(dienst, fes
     assert antwort.status == 200 and (await antwort.json())["event"]["emoji"] == "🌻"
     antwort = await client.patch(dort, headers=karl, json={"emoji": ""})
     assert antwort.status == 200 and (await antwort.json())["event"]["emoji"] == ""
+
+
+# ---- Link ersetzen (Issue #84) -----------------------------------------------------------------------------------
+
+async def mit_anleger(fest):
+    """Ida legt das Beispiel-Event an: (Client, alter Schlüssel, Nummer des Events, Kopf für Ida, Kopf für Karl)."""
+    dienst, pfad, stand = fest
+    ida, karl = (p["id"] for p in stand["personen"])
+    nr = stand["event"]["id"]
+    assert (await dienst.patch(f"/api/betreiber/events/{nr}", headers=BETREIBER, json={"anleger": ida})).status == 200
+    return dienst, stand["event"]["schluessel"], nr, {"X-Paula-Person": str(ida)}, {"X-Paula-Person": str(karl)}
+
+
+async def ersetzen(dienst, schluessel, kopf):
+    antwort = await dienst.post(f"/api/e/{schluessel}/link", headers=kopf)
+    assert antwort.status == 200, await antwort.text()
+    assert antwort.headers["Cache-Control"] == "no-store"
+    return (await antwort.json())["schluessel"]
+
+
+async def test_alter_link_404_neuer_link_oeffnet(fest):
+    dienst, alt, _, ida, _ = await mit_anleger(fest)
+    neu = await ersetzen(dienst, alt, ida)
+    assert neu != alt
+    for muster in ("/api/e/{}", "/e/{}", "/e/{}?manifest", "/e/{}?symbol"):
+        assert (await dienst.get(muster.format(alt))).status == 404, muster
+        assert (await dienst.get(muster.format(neu))).status == 200, muster
+    manifest = await (await dienst.get(f"/e/{neu}?manifest")).json(content_type=None)
+    assert manifest["start_url"] == "/e/" + neu and alt not in str(manifest)
+    ruf = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "events_ansehen", "arguments": {}}}
+    text = await (await dienst.post("/mcp/betreiber-geheim", json=ruf)).text()
+    assert "/e/" + neu in text and alt not in text
+
+
+async def test_link_ersetzen_nur_mit_der_berechtigung_wie_beim_loeschen(fest):
+    dienst, alt, _, _, karl = await mit_anleger(fest)
+    for kopf, status, code in ((karl, 403, "nur_anleger"), ({}, 400, "wer_fehlt")):
+        antwort = await dienst.post(f"/api/e/{alt}/link", headers=kopf)
+        assert antwort.status == status and (await antwort.json())["fehler"] == code
+    assert (await dienst.get("/api/e/" + alt)).status == 200
+    assert (await dienst.post("/api/e/gibt-es-nicht/link", headers=karl)).status == 404
+
+
+async def test_admin_sieht_nach_dem_ersetzen_den_neuen_link(fest):
+    dienst, alt, nr, ida, _ = await mit_anleger(fest)
+    neu = await ersetzen(dienst, alt, ida)
+    antwort = await dienst.get("/api/betreiber/events", headers=BETREIBER)
+    [event] = [e for e in (await antwort.json())["events"] if e["id"] == nr]
+    assert event["link"] == "https://paula.example/e/" + neu and alt not in await antwort.text()
+    assert (await dienst.get("/api/e/" + event["link"].rsplit("/", 1)[1])).status == 200

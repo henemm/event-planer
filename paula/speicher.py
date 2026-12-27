@@ -343,6 +343,29 @@ class Planer:
         self._nur_anleger(event_id, person_id)
         self.event_loeschen(event_id)
 
+    def link_ersetzen(self, event_id: int, person_id: int) -> str:
+        """Ersetzt den Link des Events und gibt den neuen Schlüssel zurück; nur für den Anleger, die Inhalte bleiben.
+
+        Zurückgesetzt wird alles, was zum alten Link gehört: Kalender-Schlüssel, Geräte und E-Mail-Adresse. Verbindungen
+        zu Claude, an denen eine Person des Events hängt, werden ganz aufgelöst: Jede Person daran, auch in anderen
+        Events, bekommt eine eigene neue.
+        """
+        self._nur_anleger(event_id, person_id)
+        neu = secrets.token_urlsafe(16)
+        with self._Schreiben(self, event_id) as db:
+            db.execute("UPDATE events SET schluessel = ?, anleger_email = '' WHERE id = ?", (neu, event_id))
+            for z in db.execute("SELECT id FROM personen WHERE event_id = ?", (event_id,)).fetchall():
+                db.execute("UPDATE personen SET kalender = ? WHERE id = ?", (secrets.token_urlsafe(24), z["id"]))
+            betroffen = db.execute("SELECT id FROM personen WHERE verbindung_id IN"
+                                   " (SELECT verbindung_id FROM personen WHERE event_id = ?)", (event_id,)).fetchall()
+            for z in betroffen:
+                verbindung_id = db.execute("INSERT INTO verbindungen (schluessel, kalender) VALUES (?,?)",
+                                           (secrets.token_urlsafe(24), secrets.token_urlsafe(24))).lastrowid
+                db.execute("UPDATE personen SET verbindung_id = ? WHERE id = ?", (verbindung_id, z["id"]))
+            self._aufraeumen(db)
+            db.execute("DELETE FROM geraete WHERE person_id IN (SELECT id FROM personen WHERE event_id = ?)", (event_id,))
+        return neu
+
     def meine_events(self, event_id: int, person_id: int) -> list[dict]:
         """Alle Events der Verbindung, an der diese Person hängt; `ich` ist jeweils ihre Nummer dort."""
         zeilen = self.db.execute(
@@ -641,9 +664,12 @@ class Planer:
             "FROM geraete g JOIN personen p ON p.id = g.person_id ORDER BY g.id")]
 
     def erinnert_merken(self, geraet_id: int, marke: str) -> None:
-        """Hält fest, dass ein Gerät diese Erinnerung bekommen hat; Altes (über zwei Wochen) fällt dabei weg."""
+        """Hält fest, dass ein Gerät diese Erinnerung bekommen hat; Altes (über zwei Wochen) fällt dabei weg.
+
+        Ein Gerät, das es nicht mehr gibt (abgemeldet, während die Erinnerungen hinausgingen), wird übergangen."""
         with self._Schreiben(self, None) as db:
-            db.execute("INSERT OR IGNORE INTO erinnert (geraet_id, marke, am) VALUES (?,?,?)", (geraet_id, marke, _jetzt()))
+            db.execute("INSERT OR IGNORE INTO erinnert (geraet_id, marke, am) SELECT ?,?,? WHERE EXISTS"
+                       " (SELECT 1 FROM geraete WHERE id = ?)", (geraet_id, marke, _jetzt(), geraet_id))
             db.execute("DELETE FROM erinnert WHERE am < ?", ((datetime.now(timezone.utc) - timedelta(days=14)).strftime("%Y-%m-%dT%H:%M:%SZ"),))
 
     # ---- Arten und Zusatzfelder -------------------------------------------------------------------------------

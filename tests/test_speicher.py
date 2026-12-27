@@ -1204,3 +1204,26 @@ def test_symbol_und_titel_in_einer_transaktion(fest):
             "Gartenfest", "", "2027-07-03", stand), daten
     e = planer.event_aendern_durch(neu["id"], karl, {"titel": "Sommerfest"}, "🌻")
     assert (e["titel"], e["emoji"], planer.stand_nummer(neu["id"])) == ("Sommerfest", "🌻", stand + 1)
+
+
+# ---- Link ersetzen (Issue #84) -----------------------------------------------------------------------------------
+
+def test_link_ersetzen_behaelt_alle_inhalte(fest):
+    planer, event, wer = fest
+    nr = event["id"]
+    planer.event_aendern(nr, {"anleger": wer["Ida"]})
+    planer.feld_anlegen(nr, {"bezeichnung": "Kosten", "auf_karte": True})
+    eintrag = planer.eintrag_anlegen(nr, {"titel": "Stollen", "tag": "2026-12-24", "unterpunkte": ["Butter"]})
+    planer.eintrag_aendern(nr, eintrag["id"], {"erledigt": True})
+    vorher, verlauf = planer.stand(nr), planer.verlauf(nr, eintrag["id"])
+    neu = planer.link_ersetzen(nr, wer["Ida"])
+    nachher = planer.stand(nr)
+    assert neu != event["schluessel"] and nachher["event"]["schluessel"] == neu
+    assert planer.event_zu_schluessel(neu) == nr
+    with fehler("unbekannt"):
+        planer.event_zu_schluessel(event["schluessel"])
+    assert nachher["stand"] > vorher["stand"]
+    assert nachher["event"] == {**vorher["event"], "schluessel": neu}
+    for teil in ("personen", "arten", "felder", "eintraege"):
+        assert nachher[teil] == vorher[teil], teil
+    assert planer.verlauf(nr, eintrag["id"]) == verlauf
