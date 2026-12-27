@@ -370,6 +370,7 @@ const BILD = {
   filter: '<path d="M4 6.500h16M7 12h10M10 17.500h4"/>',
   kalender: '<rect x="3.500" y="5" width="17" height="15" rx="3"/><path d="M3.500 10h17M8 3v4M16 3v4"/>',
   claude: '<path d="M4 6.500A2.500 2.500 0 016.500 4h11A2.500 2.500 0 0120 6.500v7a2.500 2.500 0 01-2.500 2.500H11l-4.500 4v-4A2.500 2.500 0 014 13.500z"/>',
+  wasneu: '<path d="M11 4l1.900 5.100L18 11l-5.100 1.900L11 18l-1.900-5.100L4 11l5.100-1.900zM18.500 15.500v5M16 18h5"/>',
   erinnerungen: '<path d="M6 16V11a6 6 0 0112 0v5l1.500 2h-15zM10 20.500h4"/>',
   installieren: '<rect x="6.500" y="3" width="11" height="18" rx="2.500"/><path d="M12 8v6M9.500 11.500L12 14l2.500-2.500"/>',
   personen: '<circle cx="9" cy="9" r="3"/><circle cx="16.500" cy="10" r="2.300"/><path d="M3.500 19c.500-3 2.700-4.500 5.500-4.500s5 1.500 5.500 4.500M15.500 14.600c2.500 0 4.300 1.300 5 3.900"/>',
@@ -940,7 +941,7 @@ function einstellungen() {
     : anleger ? t('events.loeschen.nur', { name: anleger.name }) : t('events.loeschen.nur.betreiber');
   oeffnen(t('einstellungen'), `<div class="menu">${punkt('wer', ich.name, t('wer.wechseln'))}${punkt('kalender', t('kalender'), t('kalender.klein'))}${
     punkt('claude', t('claude'), t('claude.klein'))}${punkt('erinnerungen', t('erinnerungen'), t('erinnerungen.klein'))}${
-    punkt('sprache', t('sprache'), t('sprache.' + ich.sprache))}<div class="lb trenner">${te('event')}</div>${linkZeile()}${
+    punkt('sprache', t('sprache'), t('sprache.' + ich.sprache))}${punkt('wasneu', t('wasneu'), t('wasneu.klein'))}<div class="lb trenner">${te('event')}</div>${linkZeile()}${
     punkt('titel', t('events.titel'), t('events.titel.klein', { titel: plan.event.titel, zeitraum: zeitraumText() }))}${
     punkt('personen', t('personen'), kurzliste(plan.personen.map(p => p.name)))}${punkt('arten', t('arten'), kurzliste(plan.arten.map(a => a.bezeichnung)))}${
     punkt('felder', t('felder'), kurzliste(plan.felder.map(f => f.bezeichnung)))}${punkt('loeschen', t('events.loeschen'), loeschenKlein, 'rot')}<div class="lb trenner">${te('events.meine')}</div>${
@@ -1115,6 +1116,22 @@ function sprachwahl() {
     // Nach dem Speichern lädt die App Plan und Texte neu; der Dialog erscheint dann in der neuen Sprache.
     k.onchange = () => aendern('PATCH', '/personen/' + st.ich, { sprache: k.value }).catch(() => {}).then(() => { if (offen?.art === 'sprache') sprachwahl(); });
   });
+}
+
+/** „Was ist neu“ (Issue #70): alle Notizen der laufenden Version, neueste zuerst, nach Tag gruppiert. */
+function wasNeu() {
+  offen = { art: 'wasneu' };
+  oeffnen(t('wasneu'), `<div class="wasneu" id="wasneu"></div>${zurueck()}`);
+  let tag = '';
+  for (const n of notizenAus(T)) {
+    if (n.datum && n.datum !== tag) {
+      tag = n.datum;
+      const jahr = tag.slice(0, 4) === heute().slice(0, 4) ? {} : { year: 'numeric' };
+      $('#wasneu').append(el('h3', teil(tag, { day: 'numeric', month: 'long', ...jahr }), 'lb trenner'));
+    }
+    $('#wasneu').append(el('p', n.satz), punktListe(n.punkte));
+  }
+  notizMerken(hoechsteNotiz(T)); // wer die Liste gelesen hat, braucht den Hinweis „Aktualisiert“ nicht mehr
 }
 
 // ---- Verwaltung: Personen, Arten, Zusatzfelder des Events (jede Änderung gilt sofort) --------------------------
@@ -1343,7 +1360,7 @@ function geradeAngelegt() {
   } catch { return false; }
 }
 
-const SEITEN = { wer: () => wer(), kalender, claude, erinnerungen: () => erinnerungen(), installieren, sprache: sprachwahl, personen: () => personen(), arten: () => arten(), felder: () => felder(),
+const SEITEN = { wer: () => wer(), kalender, claude, erinnerungen: () => erinnerungen(), installieren, sprache: sprachwahl, wasneu: wasNeu, personen: () => personen(), arten: () => arten(), felder: () => felder(),
   titel: eventTitel, loeschen: eventLoeschen, wechseln: eventWechseln, neu: eventNeu };
 
 /** „Wer bist du?“: beim ersten Öffnen Pflicht, später über die Einstellungen zum Wechseln. */
@@ -1500,6 +1517,16 @@ const versionVon = w => helferFragen(w, 'version');
 // Änderungsnotizen (Issue #24): `app.notiz.<n>.satz` und `.punkt.<k>` im Textkatalog. Der Hinweis zeigt die Notizen,
 // die die wartende Version mehr hat als die laufende (von < n ≤ bis), neueste zuerst.
 const hoechsteNotiz = katalog => Math.max(0, ...Object.keys(katalog).map(s => +(/^app\.notiz\.(\d+)\.satz$/.exec(s)?.[1] ?? 0)));
+/** Die Notizen eines Katalogs mit einer Nummer über `von`, neueste zuerst. */
+function notizenAus(katalog, von = 0) {
+  const notizen = [];
+  for (let n = hoechsteNotiz(katalog); n > von; n--) {
+    const feld = f => katalog[`app.notiz.${n}.${f}`], satz = feld('satz'), punkte = [];
+    for (let k = 1; feld('punkt.' + k); k++) punkte.push(feld('punkt.' + k));
+    if (satz) notizen.push({ n, datum: feld('datum'), satz, punkte });
+  }
+  return notizen;
+}
 /** Liest die neuen Notizen aus dem Vorrat der wartenden Version (der laufende Helfer lieferte die alten Texte).
  *  Jeder Fehler ergibt eine leere Liste; ein Helfer vor #24 nennt seine Kennung nicht und landet ebenfalls dort.
  *  Nennt er sie erst nach der Zeitgrenze, wird sie gemerkt, und Hinweis und Einstellungen lesen neu (Issue #35). */
@@ -1510,13 +1537,7 @@ async function notizenDerWartenden(w, fuer) {
     const vorrat = 'paula-' + kennung;
     if (!await caches.has(vorrat)) return []; // nicht einfach öffnen: das legte einen leeren Vorrat an
     const katalog = await (await (await caches.open(vorrat)).match('/api/texte/' + fuer)).json();
-    const notizen = [];
-    for (let n = hoechsteNotiz(katalog); n > hoechsteNotiz(T); n--) {
-      const satz = katalog[`app.notiz.${n}.satz`], punkte = [];
-      for (let k = 1; katalog[`app.notiz.${n}.punkt.${k}`]; k++) punkte.push(katalog[`app.notiz.${n}.punkt.${k}`]);
-      if (satz) notizen.push({ satz, punkte });
-    }
-    return notizen;
+    return notizenAus(katalog, hoechsteNotiz(T));
   } catch { return []; }
 }
 /** Die Notizen der wartenden Version in der Sprache der Seite: je Helfer und Sprache einmal gelesen, auch wenn
@@ -1534,6 +1555,29 @@ const punktListe = texte => { const l = document.createElement('ul'); l.append(.
 const satzListe = notizen => punktListe(notizen.slice(0, 4).map(n => n.satz));
 /** Die eine Zeile unter der Überschrift: der Satz der Notiz, die Zusammenfassung mehrerer oder der Standardsatz. */
 const notizenKurz = notizen => notizen.length > 1 ? t('neu.mehrere', { n: notizen.length }) : notizen[0]?.satz ?? t('neu.standard');
+
+// „Aktualisiert“ (Issue #70): War die App zu, während eine Version wartete, startet sie still mit der neuen. Dann sagt
+// derselbe Hinweis einmal, was neu ist. Das Gerät merkt sich dafür die höchste gezeigte Notiz (Vorbild: Kotoba).
+const NOTIZ_MERKER = 'paula.notiz'; // gilt fürs Gerät, nicht je Event
+const KANNTE_PAULA = gemerkteEvents().length > 0; // beim Laden gelesen, bevor dieses Event dazukommt: Erstbesuch oder nicht
+let notizGezeigt = 0; // hält bis zum Neuladen, auch wenn sich der Merker nicht schreiben lässt
+let zeigtAktualisiert = false; // der Hinweis `#neu` meldet gerade die laufende Version, nicht eine wartende
+function notizMerker() {
+  try { return Math.max(notizGezeigt, parseInt(localStorage.getItem(NOTIZ_MERKER), 10) || 0); } catch { return notizGezeigt; }
+}
+function notizMerken(n) {
+  notizGezeigt = Math.max(n, notizMerker());
+  try { localStorage.setItem(NOTIZ_MERKER, notizGezeigt); } catch { /* privater Modus */ }
+}
+/** Die Notizen der laufenden Version, die auf diesem Gerät noch niemand gesehen hat. Ein neues Gerät hat nichts
+ *  verpasst; ein bekanntes ohne Merker (Stand vor #70) bekommt nur die neueste. */
+function verpassteNotizen() {
+  const hoechste = hoechsteNotiz(T);
+  if (!notizMerker()) {
+    if (!KANNTE_PAULA) notizMerken(hoechste); else return notizenAus(T, hoechste - 1);
+  }
+  return notizenAus(T, notizMerker());
+}
 
 let neuAuf = false; // die Einzelheiten sind aufgeklappt; gilt, solange der Hinweis sichtbar bleibt
 const mehrKnopf = Object.assign(el('button', '', 'neu-mehr'), { id: 'neuMehrKnopf', type: 'button' });
@@ -1573,19 +1617,35 @@ function tippZeigen() {
 }
 function neuVerbergen() {
   $('#neu').hidden = true;
-  neuAuf = false;
+  neuAuf = zeigtAktualisiert = false;
   tippZeigen();
 }
 async function neueVersionZeigen() {
   const w = wartet();
-  if (!w || !plan || !sprache || eingabeOffen()) return neuVerbergen(); // ohne geladene Texte gäbe es keine Notizen zu lesen
+  if (!plan || !sprache || eingabeOffen()) return neuVerbergen(); // ohne geladene Texte gäbe es keine Notizen zu lesen
+  if (!w) return aktualisiertZeigen();
   const version = w.version ??= await versionVon(w);
   const notizen = await notizenVon(w);
   if (notizen !== w.notizen) return; // überholt (Sprache gewechselt oder späte Kennung): der neuere Aufruf zeichnet
   if (wartet() !== w || eingabeOffen() || spaeter === (version || '-')) return neuVerbergen();
-  if (!notizen.length) neuAuf = false;
+  hinweisZeichnen(version ? t('neu.da', { version }) : t('neu.da_ohne'), notizen, false);
+}
+/** Meldet einmal die laufende Version, wenn sie ohne Hinweis übernommen hat. Eine wartende Version geht vor, deshalb
+ *  erst, wenn feststeht, ob eine wartet (`helferFest`). */
+async function aktualisiertZeigen() {
+  if (!helferFest || !st.ich || !verpassteNotizen().length) return neuVerbergen();
+  const c = navigator.serviceWorker?.controller, version = c ? c.version ??= await versionVon(c) : '';
+  if (wartet()) return neueVersionZeigen();
+  const notizen = verpassteNotizen(); // nach dem Warten neu gelesen: Sprache und Merker können gewechselt haben
+  if (eingabeOffen() || !notizen.length) return neuVerbergen();
+  hinweisZeichnen(version ? t('aktualisiert', { version }) : t('aktualisiert.ohne'), notizen, true);
+}
+/** Füllt `#neu` und blendet ihn ein: `aktualisiert` meldet die laufende Version („OK“), sonst die wartende. */
+function hinweisZeichnen(titel, notizen, aktualisiert) {
+  if (!notizen.length || zeigtAktualisiert !== aktualisiert) neuAuf = false;
+  zeigtAktualisiert = aktualisiert;
   const mehrere = notizen.length > 1, kurz = $('#neuKurz'), mehr = $('#neuMehr');
-  $('#neuTitel').textContent = version ? t('neu.da', { version }) : t('neu.da_ohne');
+  $('#neuTitel').textContent = titel;
   $('#neuSatz').textContent = notizenKurz(notizen);
   // Zugeklappt (nur bei mehreren): höchstens vier Sätze und der Rest als Zahl. Aufgeklappt: je Notiz ihre Punkte, bei
   // mehreren unter ihrem Satz in fett.
@@ -1598,7 +1658,8 @@ async function neueVersionZeigen() {
   mehrKnopf.textContent = t(neuAuf ? 'neu.weniger' : 'neu.mehr');
   mehrKnopf.setAttribute('aria-expanded', neuAuf);
   $('#neuSpaeter').textContent = t('neu.spaeter');
-  $('#neuLaden').textContent = t('neu.laden');
+  $('#neuSpaeter').hidden = aktualisiert;
+  $('#neuLaden').textContent = t(aktualisiert ? 'aktualisiert.ok' : 'neu.laden');
   $('#neu').hidden = false;
   tippZeigen();
 }
@@ -1659,6 +1720,7 @@ function uebernehmen() {
   gewollt = true;
   const w = wartet();
   if (!w) return location.reload();
+  if (w.notizen?.length) notizMerken(w.notizen[0].n); // gelesen vor dem Tipp: danach nicht noch einmal „Aktualisiert“
   w.postMessage({ typ: 'uebernehmen' });
   setTimeout(() => location.reload(), 4000); // falls der Wechsel ausbleibt, lädt die Seite trotzdem neu
 }
@@ -1690,7 +1752,11 @@ function helferAnmelden() {
     setInterval(nachsehen, 30 * 60e3);
   }).catch(() => { helferFest = true; neueVersionZeigen(); });
 }
-$('#neuLaden').onclick = uebernehmen;
+$('#neuLaden').onclick = () => {
+  if (!zeigtAktualisiert) return uebernehmen();
+  notizMerken(hoechsteNotiz(T));
+  neuVerbergen();
+};
 $('#tippVerstanden').onclick = $('#tippSpaeter').onclick = () => { tippMerken(); tippZeigen(); };
 $('#tippInstallieren').onclick = async () => {
   const e = einbau;

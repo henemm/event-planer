@@ -696,11 +696,11 @@ async def test_einstellungen_menue_und_zurueck(buehne, groesse):
     await expect(seite.locator("#meBtn")).to_have_attribute("aria-label", "Einstellungen")
     await seite.click("#meBtn")
     await expect(seite.locator("#dlg .menu b")).to_have_text(
-        ["Ida", "Kalender abonnieren", "Mit Claude verbinden", "Erinnerungen", "Sprache", "Link für alle", "Titel und Zeitraum", "Personen",
+        ["Ida", "Kalender abonnieren", "Mit Claude verbinden", "Erinnerungen", "Sprache", "Was ist neu", "Link für alle", "Titel und Zeitraum", "Personen",
          "Arten", "Zusatzfelder", "Event löschen", "Event wechseln", "Neues Event", "App installieren"])
     await expect(seite.locator("#dlg .menu small")).to_have_text([
         "Namen wechseln", "Das Event in der eigenen Kalender-App sehen", "Den Planer im Gespräch bedienen",
-        "Hinweise auf dem Handy", "Deutsch", buehne["adresse"], "Weihnachtstage · Mi 23. bis So 27. Dezember", "Ida, Karl, Tom, Lea",
+        "Hinweise auf dem Handy", "Deutsch", "Neuerungen der letzten Versionen", buehne["adresse"], "Weihnachtstage · Mi 23. bis So 27. Dezember", "Ida, Karl, Tom, Lea",
         "Programm, Essen, Einkauf, Aufgabe", "Kosten, Wer bringt mit", "Das kann nur der Admin", "Weihnachtstage", "Ein eigenes Event anlegen", "Dieses Event auf den Startbildschirm legen"])
     await expect(seite.locator("#dlg .menu .trenner")).to_have_text(["Dieses Event", "Meine Events"])
     await seite.locator("#dlg .menu button", has_text="Erinnerungen").click()
@@ -831,10 +831,10 @@ async def test_sprache_wechseln_gilt_fuer_die_person(buehne):
     assert buehne["planer"].person_lesen(buehne["nr"], buehne["personen"]["Ida"])["sprache"] == "de"
     await seite.locator("#dlg .foot button").click()
     await expect(seite.locator("#dlg .menu b")).to_have_text(
-        ["Lea", "Subscribe to calendar", "Connect to Claude", "Reminders", "Language", "Link for everyone", "Title and period", "People", "Types",
+        ["Lea", "Subscribe to calendar", "Connect to Claude", "Reminders", "Language", "What's new", "Link for everyone", "Title and period", "People", "Types",
          "Extra fields", "Delete event", "Switch event", "New event", "Install app"])
     await expect(seite.locator("#dlg .menu small").nth(4)).to_have_text("English")
-    await expect(seite.locator("#dlg .menu small").nth(10)).to_have_text("Only the admin can do this")
+    await expect(seite.locator("#dlg .menu small").nth(11)).to_have_text("Only the admin can do this")
     assert not seite.fehler
 
 
@@ -871,7 +871,7 @@ async def test_personen_umbenennen_hinzufuegen_entfernen(buehne, groesse):
     await kein_seitliches_rollen(seite)
     assert "style=" not in await seite.inner_html("#dlg")
     await seite.locator("#dlg button", has_text="Zurück").click()
-    await expect(seite.locator("#dlg .menu small").nth(7)).to_have_text("Ida, Karla, Lea, Greta")
+    await expect(seite.locator("#dlg .menu small").nth(8)).to_have_text("Ida, Karla, Lea, Greta")
     assert not [f for f in seite.fehler if "400" not in f]
 
 
@@ -1075,7 +1075,7 @@ async def test_titel_und_zeitraum_aendert_nur_wer_angelegt_hat(buehne):
     await seite.fill("#ev-b", "2027-07-04")
     await seite.fill("#ev-m", "ida@beispiel.example")
     await seite.locator("#dlg button", has_text="Speichern").click()
-    await expect(seite.locator("#dlg .menu small").nth(6)).to_have_text("Gartenfest · Fr 2. bis So 4. Juli")
+    await expect(seite.locator("#dlg .menu small").nth(7)).to_have_text("Gartenfest · Fr 2. bis So 4. Juli")
     await expect(seite.locator(".ev h1")).to_have_text("Gartenfest")
     assert planer.event_lesen(neu["id"])["letzter_tag"] == "2027-07-04" and planer.event_lesen(neu["id"])["hat_email"]
     await seite.locator("#dlg .menu button", has_text="Titel und Zeitraum").click()
@@ -3002,6 +3002,7 @@ async def versionen(request, aiohttp_server, planer, tmp_path, monkeypatch, helf
             for n, je_sprache in (notizen or {}).items():
                 for sprache, (satz, punkte) in je_sprache.items():
                     monkeypatch.setitem(texte.KATALOGE[sprache], f"app.notiz.{n}.satz", satz)
+                    monkeypatch.setitem(texte.KATALOGE[sprache], f"app.notiz.{n}.datum", "2026-12-28")
                     for k, punkt in enumerate(punkte, 1):
                         monkeypatch.setitem(texte.KATALOGE[sprache], f"app.notiz.{n}.punkt.{k}", punkt)
             kopie = tmp_path / wort
@@ -4243,7 +4244,7 @@ def nur_bis_notiz_11(monkeypatch):
             if schluessel.startswith("app.notiz.12."):
                 zwoelf.setdefault(sprache, {})[schluessel.removeprefix("app.notiz.12.")] = katalog[schluessel]
             monkeypatch.delitem(katalog, schluessel)
-    return {sprache: (n["satz"], [n[k] for k in sorted(n) if k != "satz"]) for sprache, n in zwoelf.items()}
+    return {sprache: (n["satz"], [n[k] for k in sorted(n) if k.startswith("punkt.")]) for sprache, n in zwoelf.items()}
 
 
 @pytest.mark.parametrize("sprache", ["de", "en"])
@@ -6437,3 +6438,164 @@ async def test_symbol_knopf_folgt_einem_anderen_geraet(buehne):
     planer.symbol_setzen(nr, {"emoji": ""})
     await expect(seite.locator("#ev-em " + HAKEN)).to_have_count(1, timeout=NACHZIEHEN_MS)
     assert await seite.input_value("#ev-t") == "Sommerfest"
+
+
+# ---- „Aktualisiert“ nach stillem Wechsel und Liste „Was ist neu“ (Issue #70) ----------------------------------------
+
+async def still_wechseln(seite):
+    """Schließt die App, während eine Version wartet, und öffnet sie neu: Der Browser übernimmt die neue ohne Hinweis."""
+    kontext, adresse = seite.context, seite.url
+    await seite.close()
+    for _ in range(10):  # der Wechsel geschieht kurz nach dem Schließen, je Browser verschieden schnell
+        await asyncio.sleep(1)
+        neu = await kontext.new_page()
+        neu.fehler = []
+        neu.on("pageerror", lambda f, liste=neu.fehler: liste.append(str(f)))
+        await neu.goto(adresse)
+        await expect(neu.locator("#titel")).to_have_text("Weihnachtstage")
+        await helfer_bereit(neu)
+        if not await neu.evaluate(FRAGE_HELFER, "wartet"):
+            return neu
+        await neu.close()
+    raise AssertionError("die neue Version hat nach dem Schließen nicht übernommen")
+
+
+async def still_ausliefern(seite, ausliefern, wort, notizen=None):
+    ausliefern(wort, notizen=notizen)
+    await seite.evaluate(NACHSEHEN)
+    await warte_bis_wartet(seite)
+    return await still_wechseln(seite)
+
+
+MERKER_LESEN = "localStorage.getItem('paula.notiz')"
+
+
+async def test_stiller_wechsel_zeigt_einmal_aktualisiert(versionen):
+    # Der nachgestellte Fehler: Die App wird geschlossen, während eine Version wartet, und startet still mit der neuen.
+    seite, ausliefern = versionen
+    h = hoechste_notiz()
+    await expect(seite.locator("#neu")).to_be_hidden()
+    assert await seite.evaluate(MERKER_LESEN) == str(h)  # Erstbesuch: nichts verpasst, nur gemerkt
+    notizen = probe_notizen(h, 1)
+    satz, punkte = notizen[h + 1]["de"]
+    seite = await still_ausliefern(seite, ausliefern, "Lamm-Lampe", notizen)
+    hinweis = seite.locator("#neu")
+    await expect(hinweis).to_be_visible(timeout=15000)
+    await expect(seite.locator("#neuTitel")).to_have_text("Aktualisiert: Lamm-Lampe")
+    await expect(seite.locator("#neuSatz")).to_have_text(satz)
+    await expect(seite.locator("#neuSpaeter")).to_be_hidden()
+    await expect(seite.locator("#neuLaden")).to_have_text("OK")
+    await expect(seite.locator("#tipp")).to_be_hidden()
+    await seite.locator("#neuMehrKnopf").click()
+    await expect(seite.locator("#neuMehr li")).to_have_text(list(punkte))
+    # Ein offener Dialog hält ihn zurück, danach ist er wieder da; ohne „OK“ kommt er auch nach dem Neuladen wieder.
+    await seite.locator("#pager .card").first.click()
+    await expect(hinweis).to_be_hidden()
+    await seite.keyboard.press("Escape")
+    await expect(hinweis).to_be_visible()
+    await seite.reload()
+    await expect(hinweis).to_be_visible(timeout=15000)
+    geladen = await seite.evaluate("performance.timeOrigin")
+    await seite.locator("#neuLaden").click()
+    await expect(hinweis).to_be_hidden()
+    assert await seite.evaluate("performance.timeOrigin") == geladen, "„OK“ hat die Seite neu geladen"
+    await seite.reload()
+    await helfer_bereit(seite)
+    await asyncio.sleep(1.5)
+    await expect(hinweis).to_be_hidden()
+    assert seite.fehler == []
+
+
+async def test_mehrere_verpasste_versionen_werden_zusammengefasst(versionen):
+    seite, ausliefern = versionen
+    fuenf = probe_notizen(hoechste_notiz(), 5)
+    seite = await still_ausliefern(seite, ausliefern, "Lamm-Lampe", fuenf)
+    await expect(seite.locator("#neuTitel")).to_have_text("Aktualisiert: Lamm-Lampe", timeout=15000)
+    await expect(seite.locator("#neuSatz")).to_have_text("5 Aktualisierungen auf einmal:")
+    await expect(seite.locator("#neuKurz li")).to_have_text(saetze(fuenf)[:4])
+
+
+async def test_nach_aktualisieren_kommt_kein_zweiter_hinweis(versionen):
+    seite, ausliefern = versionen
+    h = hoechste_notiz()
+    await version_wartet(seite, ausliefern, "Lamm-Lampe", probe_notizen(h, 1))
+    async with seite.expect_navigation():
+        await seite.locator("#neuLaden").click()
+    await neue_version_laeuft(seite, "Lamm-Lampe")
+    assert await seite.evaluate(MERKER_LESEN) == str(h + 1)
+    await asyncio.sleep(1.5)
+    await expect(seite.locator("#neu")).to_be_hidden()
+
+
+async def test_bekanntes_geraet_ohne_merker_bekommt_nur_die_neueste_notiz(versionen):
+    # Ein Gerät von vor #70: Es kennt Events, hat aber keinen Merker.
+    from paula import texte
+    seite, _ = versionen
+    await seite.evaluate("localStorage.removeItem('paula.notiz')")
+    await seite.reload()
+    await expect(seite.locator("#neu")).to_be_visible(timeout=15000)
+    await expect(seite.locator("#neuSatz")).to_have_text(texte.KATALOGE["de"][f"app.notiz.{hoechste_notiz()}.satz"])
+    await expect(seite.locator("#neuKurz")).to_be_hidden()
+
+
+async def test_wartende_version_geht_vor_aktualisiert(versionen):
+    seite, ausliefern = versionen
+    await seite.evaluate("localStorage.removeItem('paula.notiz')")
+    ausliefern("Lamm-Lampe", notizen=probe_notizen(hoechste_notiz(), 1))
+    await seite.evaluate(NACHSEHEN)
+    await warte_bis_wartet(seite)
+    await seite.reload()
+    await expect(seite.locator("#neuTitel")).to_have_text("Neue Version verfügbar: Lamm-Lampe", timeout=15000)
+    await expect(seite.locator("#neuSpaeter")).to_be_visible()
+    await expect(seite.locator("#neuLaden")).to_have_text("Aktualisieren")
+
+
+@pytest.mark.parametrize("groesse", [HANDY, DESKTOP])
+@pytest.mark.parametrize("dunkel", [False, True])
+async def test_liste_was_ist_neu(buehne, groesse, dunkel):
+    from paula import texte
+    de = texte.KATALOGE["de"]
+    seite = await buehne["oeffnen"](groesse, dunkel=dunkel)
+    await seite.click("#meBtn")
+    await seite.locator("#dlg .menu button", has_text="Was ist neu").click()
+    await expect(seite.locator("#dlg h2")).to_have_text("Was ist neu")
+    h = hoechste_notiz()
+    await expect(seite.locator("#wasneu p")).to_have_text([de[f"app.notiz.{n}.satz"] for n in range(h, 0, -1)])
+    assert await seite.locator("#wasneu li").count() == sum(1 for s in de if re.match(r"app\.notiz\.\d+\.punkt\.", s))
+    ueberschriften = await seite.locator("#wasneu h3").all_text_contents()
+    assert ueberschriften[-4:] == ["9. Dezember", "8. Dezember", "7. Dezember", "6. Dezember"], ueberschriften
+    assert len(ueberschriften) == len({de[f"app.notiz.{n}.datum"] for n in range(1, h + 1)})
+    await kein_seitliches_rollen(seite)
+    assert "style=" not in await seite.inner_html("#dlg")
+    await seite.locator("#dlg button", has_text="Zurück").click()
+    await expect(seite.locator("#dlg h2")).to_have_text("Einstellungen")
+    assert not seite.fehler
+
+
+async def test_liste_gelesen_erledigt_den_hinweis_aktualisiert(versionen):
+    seite, _ = versionen
+    await seite.evaluate("localStorage.removeItem('paula.notiz')")
+    await seite.reload()
+    await expect(seite.locator("#neu")).to_be_visible(timeout=15000)
+    await seite.click("#meBtn")
+    await seite.locator('#dlg [data-seite="wasneu"]').click()
+    await expect(seite.locator("#wasneu p").first).to_be_visible()
+    await seite.click("#dlg .x")
+    await asyncio.sleep(.5)
+    await expect(seite.locator("#neu")).to_be_hidden()
+
+
+async def test_aktualisiert_und_liste_auf_englisch(versionen, planer):
+    from paula import texte
+    seite, _ = versionen
+    nr = planer.event_zu_schluessel(seite.url.rstrip("/").rsplit("/", 1)[1])
+    planer.person_aendern(nr, next(p["id"] for p in planer.personen(nr) if p["name"] == "Ida"), {"sprache": "en"})
+    await seite.evaluate("localStorage.removeItem('paula.notiz')")
+    await seite.reload()
+    await expect(seite.locator("#neuTitel")).to_have_text(re.compile("^Updated: "), timeout=15000)
+    await expect(seite.locator("#neuLaden")).to_have_text("OK")
+    await seite.click("#meBtn")
+    await seite.locator('#dlg [data-seite="wasneu"]').click()
+    await expect(seite.locator("#dlg h2")).to_have_text("What's new")
+    await expect(seite.locator("#wasneu h3").last).to_have_text("December 6")
+    await expect(seite.locator("#wasneu p").first).to_have_text(texte.KATALOGE["en"][f"app.notiz.{hoechste_notiz()}.satz"])
