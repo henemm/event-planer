@@ -1,0 +1,7 @@
+# Vorgaben von gitleaks, dazu eng gefasste Ausnahmen für Werte, die belegt öffentlich sind.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Öffentliches Beispiel-Geheimnis (auth_secret) aus RFC 8291, Anhang A, in den Tests für Mitteilungen, kein Geheimnis (#75)"
+regexes = ['''^BTBZMqHH6r4Tts7J_aSIgg$''']
