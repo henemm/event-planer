@@ -1,6 +1,6 @@
 # Adversary Dialog — link-ersetzen
 Spec: docs/specs/feature/link-ersetzen.md
-Datum: 2026-12-27 22:13
+Datum: 2026-12-27 22:28
 
 ## Checkliste
 - [x] **AC-1:** Given ein Event mit Einträgen, Personen, Arten, Zusatzfeldern und Verlauf / When die anlegende Person den Link ersetzt / Then sind Plan, Personen und Verlauf inhaltlich unverändert, nur der Schlüssel ist neu und der Stand ist gestiegen. Test: `tests/test_speicher.py::test_link_ersetzen_behaelt_alle_inhalte`. — Beleg: AC-1 belegt
@@ -22,74 +22,52 @@ Datum: 2026-12-27 22:13
 ## Dialog
 
 ### Runde 1
-**Adversary:** Je Kriterium ein Beweis; Zugangswege am Dienst selbst nachgestellt.
-**Implementierer:** Gezielte Tests (-k link_ersetzen/ersetzt/alte_adresse/zum_link/Notiz): 21 passed, 0 failed, 0 skipped (inkl. WebKit). Eigene Sonde: 26 Routen mit altem Schlüssel alle 404; Seite, Manifest, Symbol, Maske, ?seit alt 404 / neu 200; alte Kalender- und Verbindungsadressen 404; entfernte Person erreicht das Event über ihre alte Adresse nicht; keine verwaisten Verbindungen, foreign_key_check leer. POST ohne Person, mit Person eines anderen Events, entfernter Person oder Unsinn: 400 wer_fehlt; Karl: 403. Textkataloge gleich der Spec-Tabelle, gleiche Schlüsselmengen.
+**Adversary:** Sind F001 und F002 wirklich behoben? Nachstellungen aus der ersten Prüfung wiederholen.
+**Implementierer:** Commit 64fbe21. Sonde haken_waehrend: Eintrag beim Dienst erledigt (vorher nicht). Sonde tab_haken: Eintrag erledigt, zweiter Tab steht auf dem neuen Link. Gezielte Tests (Link ersetzen, Haken, ohne Netz, Abhaken, Notiz): 72 passed, 0 failed, 0 skipped.
 
-Confirmation: AC-1 belegt: tests/test_speicher.py::test_link_ersetzen_behaelt_alle_inhalte grün, Sonde "inhalt gleich True", Stand +1. CONFIRMED
+F001 behoben: die Haken werden erst beim Umzug gelesen, während des Wechsels geht nichts an die alte Adresse.
+Code reference: paula/web/app.js:55
+Code reference: paula/web/app.js:162
+F002 behoben: Haken folgen paula.umzug zum neuen Schlüssel, 404 bei ungültigem Link verwirft nichts.
+Code reference: paula/web/app.js:126
+Code reference: paula/web/app.js:171
+F003 ist bewusst nicht gebaut: Sonde tab_abfrage zeigt es unverändert (LOW, neu Laden leitet weiter, erster Tab läuft korrekt).
+Code reference: paula/web/app.js:286
+
+### Runde 2
+**Adversary:** Nebenwirkungen der Behebung: bleibt ein gelöschter Eintrag weiter ohne Haken, gehen Haken nach einem gescheiterten Ersetzen raus, gibt es Schleifen oder Fehler?
+**Implementierer:** Eigene Sonden im Browser: Eintrag gelöscht (Haken entfällt, kein Neuladen); PATCH scheitert vor dem Ersetzen (Haken zieht um, kommt an); Ersetzen scheitert und dabei abgehakt (Haken kommt über den alten Link an, Seite bleibt); doppeltes Antippen unverändert richtig; keine Seitenfehler. Geht die Antwort verloren, obwohl der Dienst ersetzt hat, ist auch der Haken weg: fällt unter die bekannte Grenze der Spec (Gerät kennt den neuen Link nicht). Dienst, Speicher und Texte sind im Commit unverändert.
+
+Confirmation: AC-1 belegt: test_link_ersetzen_behaelt_alle_inhalte, Speicher unverändert seit der ersten Prüfung. CONFIRMED
 Code reference: paula/speicher.py:346
-Confirmation: AC-2 belegt: test_alter_link_404_neuer_link_oeffnet grün (Manifest start_url und Konnektor-Link neu), Sonde alle alten Routen 404. CONFIRMED
+Confirmation: AC-2 belegt: test_alter_link_404_neuer_link_oeffnet grün; Sonde der ersten Prüfung (26 Routen) gilt, Dienst unverändert. CONFIRMED
 Code reference: paula/dienst.py:445
-Confirmation: AC-3 belegt: test_link_ersetzen_nur_mit_der_berechtigung_wie_beim_loeschen grün, Sonde 403/400, Schlüssel unverändert. CONFIRMED
+Confirmation: AC-3 belegt: test_link_ersetzen_nur_mit_der_berechtigung_wie_beim_loeschen grün. CONFIRMED
 Code reference: paula/speicher.py:353
-Confirmation: AC-4 belegt: test_link_ersetzen_erneuert_alle_kalenderadressen grün (alt 404, neu gleiche Termine, Wahl bleibt). CONFIRMED
+Confirmation: AC-4 belegt: test_link_ersetzen_erneuert_alle_kalenderadressen grün. CONFIRMED
 Code reference: paula/speicher.py:346
-Confirmation: AC-5 belegt: test_link_ersetzen_loest_betroffene_verbindungen_auf grün (auch fremde Events an der Verbindung, Unbeteiligte unberührt). CONFIRMED
+Confirmation: AC-5 belegt: test_link_ersetzen_loest_betroffene_verbindungen_auf grün. CONFIRMED
 Code reference: paula/speicher.py:353
-Confirmation: AC-6 belegt: test_link_ersetzen_meldet_geraete_ab und test_link_ersetzen_meldet_das_eigene_geraet_wieder_an grün. CONFIRMED
+Confirmation: AC-6 belegt: Tests zum Abmelden und Wiederanmelden des Geräts grün. CONFIRMED
 Code reference: paula/speicher.py:366
 Confirmation: AC-7 belegt: test_link_zuschicken_nach_dem_ersetzen grün. CONFIRMED
 Code reference: paula/speicher.py:346
-Confirmation: AC-8 belegt: test_admin_sieht_nach_dem_ersetzen_den_neuen_link grün (alter Schlüssel nirgends in der Antwort). CONFIRMED
+Confirmation: AC-8 belegt: test_admin_sieht_nach_dem_ersetzen_den_neuen_link grün. CONFIRMED
 Code reference: paula/dienst.py:632
-Confirmation: AC-13 belegt: test_texte_zum_link_ersetzen_in_beiden_katalogen und test_jede_app_version_hat_eine_notiz grün, Diff ohne sichtbaren Text im Code. CONFIRMED
+Confirmation: AC-9 belegt: test_link_ersetzen_fragt_vorher_nach grün. CONFIRMED
+Code reference: paula/web/app.js:1336
+Confirmation: AC-10 belegt: test_link_ersetzen_geraet_der_anlegenden_person_laeuft_weiter grün, neue Tests zum Haken während der Anfrage und im zweiten Tab grün. CONFIRMED
+Code reference: paula/web/app.js:54
+Confirmation: AC-11 belegt: test_alte_adresse_leitet_auf_diesem_geraet_weiter grün. CONFIRMED
+Code reference: paula/web/app.js:126
+Confirmation: AC-12 belegt: test_fremdes_geraet_wird_bei_ersetztem_link_geleert grün, keine Schleife. CONFIRMED
+Code reference: paula/web/app.js:286
+Confirmation: AC-13 belegt: Textkatalog-Test und Notiz-Test grün (Stand 17 neu eingetragen). CONFIRMED
 Code reference: paula/texte_de.py:307
 Code reference: paula/texte_en.py:306
-AC-14 ist nachgelagert: erst nach der Auslieferung prüfbar, hier nur vermerkt.
-
-### Runde 2
-**Adversary:** Angriff auf den Gerätespeicher-Umzug im echten Browser (Chromium, 390 px): langsame Antwort, Abhaken während des Wechsels, zweiter Tab, Abfrage während des Wechsels, doppeltes Ersetzen, Neuladen bei 404.
-**Implementierer:** Gezielte Browser-Tests grün; eigene Sonden mit erfundenem Event "Sommerfest".
-
-Confirmation: AC-9 belegt: test_link_ersetzen_fragt_vorher_nach grün (Abbrechen ändert nichts, Fokus, rot, E-Mail-Absatz nur mit Adresse, Knopf nur für Anleger). CONFIRMED
-Code reference: paula/web/app.js:1324
-Confirmation: AC-10 belegt: test_link_ersetzen_geraet_der_anlegenden_person_laeuft_weiter grün in Chromium und WebKit; Sonde "normal": neue Adresse, Fenster, events einmal neu, keine Seitenfehler; Screenshot docs/artifacts/link-ersetzen/adversary-screenshot.png. CONFIRMED
-Code reference: paula/web/app.js:54
-Confirmation: AC-11 belegt: test_alte_adresse_leitet_auf_diesem_geraet_weiter grün (zweimaliges Ersetzen, kein Abruf der alten API). CONFIRMED
-Code reference: paula/web/app.js:1864
-Confirmation: AC-12 belegt: test_fremdes_geraet_wird_bei_ersetztem_link_geleert grün (keine Schleife, Daten gelöscht); Code: Neuladen nur mit geladenem Plan, nach dem Neuladen ist plan leer. CONFIRMED
-Code reference: paula/web/app.js:275
-Confirmation: AC-15 belegt: test_link_ersetzen_scheitert_und_aendert_nichts grün (kein Netz und Ablehnung). CONFIRMED
-Code reference: paula/web/app.js:1335
-
-Finding:
-  ID: F001
-  Severity: MEDIUM
-  Category: edge_case
-  Code reference: paula/web/app.js:1339
-  Description: Die vorgemerkten Haken werden vor dem POST als Momentaufnahme gelesen; nachtragen() läuft während des Wechsels weiter. Wer das Fenster während der Anfrage schließt und abhakt, verliert den Haken: PATCH auf den alten Link gibt 404 und gilt als "Eintrag gibt es nicht mehr" (app.js:161), bei Sendefehler fällt er aus der Momentaufnahme und eventVergessen löscht paula.offen.alt.
-  Spec requirement: Umzug von paula.offen.alt unmittelbar nach der Antwort; verloren gehen nur Haken anderer.
-  Conflict: Sonde haken_waehrend (Antwort 4 s verzögert): Seite zeigt den Haken, danach ist der Eintrag beim Dienst nicht erledigt und nichts mehr vorgemerkt, ohne Meldung.
-  Remediation: in nachtragen/vorgemerktesSenden bei wechselt nichts senden und vorgemerkt() erst in geraetUmziehen (vor eventVergessen) lesen.
-Finding:
-  ID: F002
-  Severity: LOW
-  Category: edge_case
-  Code reference: paula/web/app.js:161
-  Description: Zweiter offener Tab desselben Geräts: Haken nach dem Ersetzen und vor der nächsten Abfrage geht verloren (404 wird als gelöschter Eintrag gewertet), obwohl paula.umzug.alt schon bekannt ist.
-  Spec requirement: Bekannte Grenzen nennen nur Geräte anderer.
-  Conflict: Sonde tab_haken: Eintrag nicht erledigt, Tab steht danach auf dem neuen Link.
-  Remediation: bei 404 mit vorhandenem paula.umzug.alt den Haken auf den neuen Schlüssel umziehen.
-Finding:
-  ID: F003
-  Severity: LOW
-  Category: edge_case
-  Code reference: paula/web/app.js:275
-  Description: Fragt ein zweiter Tab desselben Geräts ab, während die Antwort auf das Ersetzen noch unterwegs ist, räumt er auf und zeigt "Das gibt es nicht (mehr)."; ein erneutes Laden leitet weiter, der erste Tab läuft korrekt.
-  Spec requirement: Das Gerät der anlegenden Person läuft weiter.
-  Conflict: Sonde tab_abfrage (Antwort 12 s verzögert).
-  Remediation: Absicht zum Ersetzen im Gerätespeicher vermerken, oder als Grenze in die Spec.
-
-Ohne Befund: zweites Antippen während einer langsamen Anfrage (2 POSTs, Endzustand richtig).
+AC-14 ist nachgelagert: erst nach der Auslieferung prüfbar.
+Confirmation: AC-15 belegt: test_link_ersetzen_scheitert_und_aendert_nichts grün; Sonde abgelehnt_offline_haken. CONFIRMED
+Code reference: paula/web/app.js:1358
 
 ## Herkunft der Vorbedingungen
 
@@ -100,7 +78,7 @@ kein Sprachprofil konfiguriert (`precondition_origins.default_lang`)
 ## Verdict
 **VERIFIED**
 
-AC-1 bis AC-13 und AC-15 belegt, AC-14 nachgelagert. 21 gezielte Tests bestanden, 0 fehlgeschlagen, 0 übersprungen; die ganze Testreihe läuft separat. Nicht blockierend: F001 (MEDIUM, Haken während des laufenden Wechsels geht verloren), F002 und F003 (LOW, zweiter Tab). F001 sollte vor der Auslieferung behoben werden.
+F001 und F002 behoben, keine neuen Befunde durch die Behebung. F003 (LOW) bleibt bewusst offen. 72 gezielte Tests bestanden, 0 fehlgeschlagen, 0 übersprungen; die ganze Testreihe läuft separat.
 
 ## Geprüfte Dateien
 
@@ -108,7 +86,7 @@ AC-1 bis AC-13 und AC-15 belegt, AC-14 nachgelagert. 21 gezielte Tests bestanden
 - sha256:d3d8e16238bc325b4e5502685e42cb812a6ce5a16443c27b5bb035b7658eaffb  paula/speicher.py
 - sha256:cdafc97964986b4683740d5cd99fed1c791aac2394ee0c6e03fb7979ea6b4e39  paula/texte_de.py
 - sha256:c320928bab7a7658f1d49fc1592acd760ca5b168dae86744ba59add671668c13  paula/texte_en.py
-- sha256:7f43820e2c4e9c572226d7f4c2221d117f7211530d95c1acbfc64b3d8fee97fd  paula/web/app.js
+- sha256:aa9f1224604ede6af59199d5a50888c287a9f12245ef7000eba5b72639bf6cdc  paula/web/app.js
 
 ## Prüfbasis
 
@@ -117,9 +95,9 @@ AC-1 bis AC-13 und AC-15 belegt, AC-14 nachgelagert. 21 gezielte Tests bestanden
 - blob:fb0e5a00c0be102d8a4dacb48daf0773f5fb5d34  paula/speicher.py
 - blob:c0deebaa4a9d40ed85c01f7626bcdbfe60d62a6f  paula/texte_de.py
 - blob:d1a1c5b08ea287e565b1aea1c3a11aab7b6b8f76  paula/texte_en.py
-- blob:f0c481345adf76096c3902822396ed082008d12a  paula/web/app.js
+- blob:dc60aa34160ecd626dce1d957c7b1a4f81747d64  paula/web/app.js
 - fp:ff97429d8de03459b2145cba252051e3eaab8720e82d3fad092359c34e1f926a  paula/dienst.py
 - fp:5439f532f6d11d9a80d9b228c46788e45411b360bcea8bdfb85bac3717ad8828  paula/speicher.py
 - fp:19816ed5b255458d1c7e5ac987ffdd83db44114be3b9a838ef12faaae8dceb11  paula/texte_de.py
 - fp:af29f53a36b89532a8f55c183e1dadd7fac2c751d2fa41f066f2878a32268811  paula/texte_en.py
-- fp:5d262642f496f7823190434a59f24a0841b53c18efb88e7cdbeb0c1483b940e8  paula/web/app.js
+- fp:15a573e9fd914726e09e71813dd458161067d4d355cadbc41042e31f70e00394  paula/web/app.js
