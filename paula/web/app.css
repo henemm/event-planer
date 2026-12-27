@@ -426,6 +426,12 @@ details.verlauf[open] .pfeil{transform:rotate(90deg)}
 .neu .btn{padding:8px 14px;min-height:44px}
 @media (max-width:639px){ .neu{bottom:calc(88px + env(safe-area-inset-bottom,0px) - var(--hoehe-fehlt,0px))} }
 
+/* Liste „Was ist neu“ in den Einstellungen (Issue #70) */
+.wasneu h3{margin:12px 0 0}
+.wasneu h3:first-child{margin-top:0;border-top:0;padding-top:0}
+.wasneu p{margin:8px 6px 2px;font-weight:600}
+.wasneu ul{margin:0 6px 12px;padding-left:1.2em;color:var(--muted);font-size:.9rem}
+
 /* Einstellungen: Statuszeile und Knopf unter der Versionszeile (Issue #25) */
 .version-block{text-align:center}
 .version-block .hint{font-size:.8125rem;margin:4px 0 8px;min-height:1.2em}

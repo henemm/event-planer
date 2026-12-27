@@ -711,11 +711,13 @@ def test_notizen_in_beiden_katalogen_lueckenlos_und_einzeilig():
         for schluessel, wert in katalog.items():
             if not schluessel.startswith("app.notiz"):
                 continue
-            teil = re.fullmatch(r"app\.notiz\.([1-9]\d*)\.(?:(satz)|punkt\.([1-9]\d*))", schluessel)
-            assert teil, f"{sprache}: {schluessel} hat nicht die Form app.notiz.<n>.satz oder app.notiz.<n>.punkt.<k>"
+            teil = re.fullmatch(r"app\.notiz\.([1-9]\d*)\.(?:(satz)|punkt\.([1-9]\d*)|datum)", schluessel)
+            assert teil, f"{sprache}: {schluessel} hat nicht die Form app.notiz.<n>.satz, .datum oder .punkt.<k>"
             notiz = notizen.setdefault(int(teil.group(1)), {"satz": None, "punkte": {}})
             if teil.group(2):
                 notiz["satz"] = wert
+            elif teil.group(3) is None:  # das Datum prüft test_jede_notiz_hat_ein_datum
+                continue
             else:
                 notiz["punkte"][int(teil.group(3))] = wert
             assert isinstance(wert, str) and wert.strip() and wert == wert.strip(), (sprache, schluessel)
@@ -734,6 +736,22 @@ def test_notizen_in_beiden_katalogen_lueckenlos_und_einzeilig():
         assert "app.notiz.1.satz" in texte.fuer_app(sprache), sprache
 
 
+def test_jede_notiz_hat_ein_datum():
+    # Issue #70: Die Liste „Was ist neu“ ordnet nach Datum. Jede Notiz hat ein echtes Datum (JJJJ-MM-TT), in beiden
+    # Sprachen dasselbe, und die Daten steigen mit der Nummer (gleiche Tage sind erlaubt).
+    from datetime import date
+    de, en = texte.KATALOGE["de"], texte.KATALOGE["en"]
+    nummern = sorted(int(m.group(1)) for m in (re.fullmatch(r"app\.notiz\.(\d+)\.satz", s) for s in de) if m)
+    tage = []
+    for n in nummern:
+        schluessel = f"app.notiz.{n}.datum"
+        assert schluessel in de, f"Notiz {n} hat kein Datum: {schluessel} fehlt in den Katalogen"
+        assert de[schluessel] == en.get(schluessel), schluessel
+        assert date.fromisoformat(de[schluessel]).isoformat() == de[schluessel], schluessel
+        tage.append(de[schluessel])
+    assert tage and tage == sorted(tage)
+
+
 def test_wortlaut_der_aenderungsnotizen():
     # AC-02: GIVEN beide Kataloge / WHEN die Texte gelesen werden / THEN haben die fünf neuen Schlüssel und die Notiz 1
     # den freigegebenen Wortlaut, `app.neu.rest` nennt die Beschriftung von `app.neu.mehr`, die mitbenutzten
@@ -742,7 +760,7 @@ def test_wortlaut_der_aenderungsnotizen():
     for schluessel, (deutsch, englisch) in {**TEXTE_AENDERUNGSNOTIZEN, **ERSTE_NOTIZ, **TEXTE_NEUE_VERSION}.items():
         assert de.get(schluessel) == deutsch, schluessel
         assert en.get(schluessel) == englisch, schluessel
-    assert sorted(s for s in de if s.startswith("app.notiz.1.")) == sorted(ERSTE_NOTIZ)
+    assert sorted(s for s in de if s.startswith("app.notiz.1.") and not s.endswith(".datum")) == sorted(ERSTE_NOTIZ)
     assert sorted(s for s in de if s.startswith("app.neu.")) == sorted(
         s for s in {**TEXTE_AENDERUNGSNOTIZEN, **TEXTE_NEUE_VERSION} if s.startswith("app.neu."))
     # Der Verweis in „und N weitere“ nennt den Knopf so, wie er beschriftet ist.
@@ -850,7 +868,7 @@ def test_wortlaut_der_notiz_zum_installieren_hinweis():
         for wortlaut in (deutsch, englisch):
             assert "{" not in wortlaut and "}" not in wortlaut and "\n" not in wortlaut, schluessel
     for katalog in (de, en):
-        assert sorted(s for s in katalog if s.startswith("app.notiz.2.")) == sorted(ZWEITE_NOTIZ)
+        assert sorted(s for s in katalog if s.startswith("app.notiz.2.") and not s.endswith(".datum")) == sorted(ZWEITE_NOTIZ)
         nummern = sorted({int(m.group(1)) for m in (re.match(r"app\.notiz\.(\d+)\.", s) for s in katalog) if m})
         assert nummern[:2] == [1, 2] and nummern == list(range(1, len(nummern) + 1)), nummern
     for schluessel in ERSTE_NOTIZ:  # Notiz 1 bleibt, wie sie ausgeliefert wurde
@@ -888,7 +906,7 @@ def test_wortlaut_der_notiz_zum_dauerhaften_speicher():
         for wortlaut in (deutsch, englisch):
             assert "{" not in wortlaut and "}" not in wortlaut and "\n" not in wortlaut, schluessel
     for katalog in (de, en):
-        assert sorted(s for s in katalog if s.startswith("app.notiz.3.")) == sorted(DRITTE_NOTIZ)
+        assert sorted(s for s in katalog if s.startswith("app.notiz.3.") and not s.endswith(".datum")) == sorted(DRITTE_NOTIZ)
         nummern = sorted({int(m.group(1)) for m in (re.match(r"app\.notiz\.(\d+)\.", s) for s in katalog) if m})
         assert nummern[:3] == [1, 2, 3] and nummern == list(range(1, len(nummern) + 1)), nummern
     for schluessel, wortlaut in {**ERSTE_NOTIZ, **ZWEITE_NOTIZ}.items():  # bleiben, wie sie ausgeliefert wurden
@@ -935,7 +953,7 @@ def test_wortlaut_der_notiz_zur_app_auf_dem_iphone():
         for wortlaut in (deutsch, englisch):
             assert "{" not in wortlaut and "}" not in wortlaut and "\n" not in wortlaut, schluessel
     for katalog in (de, en):
-        assert sorted(s for s in katalog if s.startswith("app.notiz.5.")) == sorted(FUENFTE_NOTIZ)
+        assert sorted(s for s in katalog if s.startswith("app.notiz.5.") and not s.endswith(".datum")) == sorted(FUENFTE_NOTIZ)
         nummern = sorted({int(m.group(1)) for m in (re.match(r"app\.notiz\.(\d+)\.", s) for s in katalog) if m})
         assert nummern[:5] == [1, 2, 3, 4, 5] and nummern == list(range(1, len(nummern) + 1)), nummern
     for schluessel, wortlaut in {**ERSTE_NOTIZ, **ZWEITE_NOTIZ, **DRITTE_NOTIZ}.items():  # bleiben, wie ausgeliefert
@@ -1046,7 +1064,7 @@ def test_wortlaut_der_seite_neu_und_der_notiz_6():
         for wortlaut in wortlaute:
             assert "{" not in wortlaut and "}" not in wortlaut and "\n" not in wortlaut, schluessel
     for katalog in (de, en):
-        assert sorted(s for s in katalog if s.startswith("app.notiz.6.")) == sorted(SECHSTE_NOTIZ)
+        assert sorted(s for s in katalog if s.startswith("app.notiz.6.") and not s.endswith(".datum")) == sorted(SECHSTE_NOTIZ)
         assert sorted(s for s in katalog if s.startswith("app.neu_event.")) == sorted(s for s in NEU_EVENT_TEXTE if s.startswith("app."))
         nummern = sorted({int(m.group(1)) for m in (re.match(r"app\.notiz\.(\d+)\.", s) for s in katalog) if m})
         assert nummern[:6] == [1, 2, 3, 4, 5, 6], nummern  # spätere Notizen (ab 7, Issue #40) dürfen folgen
@@ -1163,7 +1181,7 @@ def test_wortlaut_der_notiz_zur_infoseite():
         for wortlaut in (deutsch, englisch):
             assert "{" not in wortlaut and "}" not in wortlaut and "\n" not in wortlaut, schluessel
     for katalog in (de, en):
-        assert sorted(s for s in katalog if s.startswith("app.notiz.7.")) == sorted(SIEBTE_NOTIZ)
+        assert sorted(s for s in katalog if s.startswith("app.notiz.7.") and not s.endswith(".datum")) == sorted(SIEBTE_NOTIZ)
         nummern = sorted({int(m.group(1)) for m in (re.match(r"app\.notiz\.(\d+)\.", s) for s in katalog) if m})
         assert nummern[:7] == [1, 2, 3, 4, 5, 6, 7] and nummern == list(range(1, len(nummern) + 1)), nummern
     for schluessel, wortlaut in {**ERSTE_NOTIZ, **ZWEITE_NOTIZ, **DRITTE_NOTIZ, **FUENFTE_NOTIZ, **SECHSTE_NOTIZ}.items():
@@ -1340,7 +1358,7 @@ def test_wortlaut_der_notiz_zum_namen_auf_dem_startbildschirm():
         for text in wortlaut:
             assert "{" not in text and "}" not in text and "\n" not in text, schluessel
     for sprache, katalog in (("de", de), ("en", en)):
-        assert sorted(s for s in katalog if s.startswith("app.notiz.12.")) == sorted(ZWOELFTE_NOTIZ)
+        assert sorted(s for s in katalog if s.startswith("app.notiz.12.") and not s.endswith(".datum")) == sorted(ZWOELFTE_NOTIZ)
         nummern = sorted({int(m.group(1)) for m in (re.match(r"app\.notiz\.(\d+)\.", s) for s in katalog) if m})
         assert nummern[:12] == list(range(1, 13)) and nummern == list(range(1, len(nummern) + 1)), nummern
         assert "app.notiz.12.satz" in texte.fuer_app(sprache), sprache
