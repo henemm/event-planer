@@ -6635,6 +6635,7 @@ async def geraetedaten(seite):
 
 
 async def test_link_ersetzen_fragt_vorher_nach(buehne, sommerfest):
+    from paula import texte
     neu, als = sommerfest
     planer = buehne["planer"]
     karl = await als("Karl")

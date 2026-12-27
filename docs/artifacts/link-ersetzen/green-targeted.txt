@@ -1,0 +1,17 @@
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-9.2.0, pluggy-1.7.0
+rootdir: /home/hem/event-planer/.claude/worktrees/issue-84-link-ersetzen
+configfile: pytest.ini
+plugins: asyncio-1.5.0, aiohttp-1.1.1
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 615 items / 595 deselected / 20 selected
+
+tests/test_speicher.py .                                                 [  5%]
+tests/test_dienst.py ....                                                [ 25%]
+tests/test_konnektor.py .                                                [ 30%]
+tests/test_kalender.py .                                                 [ 35%]
+tests/test_erinnern.py .                                                 [ 40%]
+tests/test_auslieferung.py ..                                            [ 50%]
+tests/test_oberflaeche.py ..........                                     [100%]
+
+===================== 20 passed, 595 deselected in 30.60s ======================

@@ -20,9 +20,9 @@ const MERK = 'paula.' + SCHLUESSEL;
 function gemerkt() {
   try { return JSON.parse(localStorage.getItem(MERK)) || {}; } catch { return {}; }
 }
-function merken() {
+function merken(k = MERK) {
   try {
-    localStorage.setItem(MERK, JSON.stringify({
+    localStorage.setItem(k, JSON.stringify({
       ich: st.ich, nurMeine: st.nurMeine, ohneErledigtes: st.ohneErledigtes, ohneVergangene: st.ohneVergangene }));
   } catch { /* Ohne Speicher fragt die App beim nächsten Öffnen erneut. */ }
 }
@@ -48,6 +48,26 @@ function eventVergessen() {
     if (localStorage.getItem(MERK_ZULETZT) === SCHLUESSEL) localStorage.removeItem(MERK_ZULETZT);
   } catch { /* nichts zu vergessen */ }
 }
+
+/** Der Link ist ersetzt: Was dieses Gerät zum Event weiß, zieht auf den neuen Schlüssel um, samt vorgemerkter Haken.
+ *  Wer die alte Adresse hier wieder öffnet (etwa die installierte App), landet über `paula.umzug.<alt>` beim neuen Link. */
+function geraetUmziehen(neu, haken, hatteEmail) {
+  eventsMerken(gemerkteEvents().map(x => (x.s === SCHLUESSEL ? { ...x, s: neu } : x)));
+  try { if (localStorage.getItem(MERK_ZULETZT) === SCHLUESSEL) localStorage.setItem(MERK_ZULETZT, neu); } catch { /* siehe unten */ }
+  eventVergessen();
+  merken('paula.' + neu);
+  try {
+    if (Object.keys(haken).length) localStorage.setItem('paula.offen.' + neu, JSON.stringify(haken));
+    localStorage.setItem(UMZUG + SCHLUESSEL, neu);
+    localStorage.setItem('paula.plan.' + neu, JSON.stringify({ ...plan, event: { ...plan.event, schluessel: neu } }));
+  } catch { /* Ohne Speicher fragt der neue Link „Wer bist du?“. */ }
+  try {
+    sessionStorage.setItem('paula.ersetzt', neu);
+    if (hatteEmail) sessionStorage.setItem('paula.ersetzt.email', '1');
+  } catch { /* dann ohne das Fenster „Der Link ist ersetzt“ */ }
+}
+const UMZUG = 'paula.umzug.';
+const umgezogen = (() => { try { return localStorage.getItem(UMZUG + SCHLUESSEL); } catch { return null; } })();
 
 // Die installierte App bleibt im Event ihrer Adresse; das zuletzt geöffnete braucht die Infoseite („Zu deinen Events“).
 const MERK_ZULETZT = 'paula.zuletzt';
@@ -126,27 +146,24 @@ function netzZeigen(ohne = ohneNetz) {
   z.lastElementChild.textContent = t('netz.ohne');
   z.hidden = !ohne;
 }
-let traegtNach = false;
-async function nachtragen() {
-  if (traegtNach) return;
-  traegtNach = true;
-  try {
-    for (;;) {
-      const [k, wert] = Object.entries(vorgemerkt())[0] || [];
-      if (!k) break;
-      const [nr, punkt] = k.slice(1).split('.');
-      try {
-        await api('PATCH', '/eintraege/' + nr + (k[0] === 'u' ? '/unterpunkte/' + punkt : ''), { erledigt: wert }, true);
-      } catch (f) {
-        if (!f.status || f.status >= 500) return; // kein Netz oder Dienst gestört: später noch einmal
-        // Den Eintrag gibt es nicht mehr: Der Haken entfällt.
-      }
-      if (vorgemerkt()[k] === wert) vormerken(k);
+let traegtNach = null; // der laufende Durchgang: Wer dazukommt, wartet auf ihn
+function nachtragen() {
+  return traegtNach ??= vorgemerktesSenden().finally(() => { traegtNach = null; });
+}
+async function vorgemerktesSenden() {
+  for (;;) {
+    const [k, wert] = Object.entries(vorgemerkt())[0] || [];
+    if (!k) break;
+    const [nr, punkt] = k.slice(1).split('.');
+    try {
+      await api('PATCH', '/eintraege/' + nr + (k[0] === 'u' ? '/unterpunkte/' + punkt : ''), { erledigt: wert }, true);
+    } catch (f) {
+      if (!f.status || f.status >= 500) return; // kein Netz oder Dienst gestört: später noch einmal
+      // Den Eintrag gibt es nicht mehr: Der Haken entfällt.
     }
-    await laden({ still: true }).catch(() => {});
-  } finally {
-    traegtNach = false;
+    if (vorgemerkt()[k] === wert) vormerken(k);
   }
+  await laden({ still: true }).catch(() => {});
 }
 
 const alt = gemerkt();
@@ -166,6 +183,7 @@ let ersteZeichnung = true;
 let gedrueckt = false; // ein Finger oder die Maustaste liegt gerade auf dem Plan
 const abgehakt = new Map(); // eben abgehakt, noch in der Bedenkzeit: Eintrag -> Zeitpunkt des Tipps
 let klappt = false; // abgehakte Karten klappen gerade zu
+let wechselt = false; // die Seite geht gleich zu einer anderen Adresse oder lädt neu: keine Abfragen, nichts mehr merken
 let mindestStand = 0; // Stand nach der letzten eigenen Änderung; ältere Antworten des Dienstes gelten nicht mehr
 
 // ---- Texte und Formate ---------------------------------------------------------------------------------------
@@ -249,8 +267,15 @@ async function api(methode, pfad = '', daten, still = false) {
 
 /** Plan holen; mit bekanntem Stand fragt die App nur, ob es Neues gibt (`?seit=`). */
 async function laden({ ganz = false, still = false } = {}) {
-  const neu = await api('GET', plan && !ganz ? '?seit=' + plan.stand : '', undefined, still);
-  if (!neu) return false;
+  let neu;
+  try {
+    neu = await api('GET', plan && !ganz ? '?seit=' + plan.stand : '', undefined, still);
+  } catch (f) {
+    // Der Link gilt nicht mehr (ersetzt oder Event gelöscht): einmal neu laden; der Start räumt auf und zeigt die Meldung.
+    if (f.status === 404 && plan && !wechselt) { wechselt = true; location.reload(); }
+    throw f;
+  }
+  if (!neu || wechselt) return false;
   // Eine Antwort, die vor der letzten eigenen Änderung losgeschickt wurde, würde sie kurz zurücknehmen.
   if (plan && neu.stand < Math.max(mindestStand, plan.stand)) return false;
   plan = neu;
@@ -1284,14 +1309,61 @@ function eventTitel() {
   const email = te('events.email.hinweis') + (e.hat_email ? ` ${te('events.email.da')} <button type="button" class="link" id="evOhne">${te('events.email.weg')}</button>` : '');
   oeffnen(t('events.titel'), `<form id="evF" class="db-form">${eventFelder(e.titel, e.erster_tag, e.letzter_tag, email, symbolKnopf())}
     <div class="foot"><button class="btn">${te('speichern')}</button><button class="btn quiet" type="button" data-menue>${te('zurueck')}</button></div></form>
-   ${linkFeld()}`);
+   ${linkFeld()}<button class="btn quiet" type="button" id="linkErsetzen">${te('events.ersetzen')}</button><p class="knopf-fehler" id="ersetzenFehler" role="alert" hidden></p>`);
   symbolBedienen();
   linkBedienen();
+  $('#linkErsetzen').onclick = ersetzenFragen;
   $('#evF').onsubmit = async ev => {
     ev.preventDefault();
     await aendern('PATCH', '', eventEingabe()).then(() => { if (offen?.art === 'titel') einstellungen(); }).catch(() => {});
   };
   if (e.hat_email) $('#evOhne').onclick = () => aendern('PATCH', '', { email: '' }).then(() => { if (offen?.art === 'titel') eventTitel(); }).catch(() => {});
+}
+
+/** Rückfrage vor dem Ersetzen des Links; der Fokus liegt auf „Abbrechen“, weil es sich nicht zurücknehmen lässt. */
+function ersetzenFragen() {
+  if (frage.open) return;
+  $('#ersetzenFehler').hidden = true;
+  const absaetze = ['text', 'folgen', ...(plan.event.hat_email ? ['email'] : [])];
+  frage.innerHTML = `<div class="dh"><h2 id="frageTitel">${te('events.ersetzen.frage')}</h2></div><div class="db">${absaetze.map(a => `<p class="hint">${te('events.ersetzen.' + a)}</p>`).join('')}
+   <div class="stapel"><button class="btn rot" type="button" id="frageErsetzen">${te('events.ersetzen')}</button><button class="btn quiet" type="button" id="frageAbbrechen">${te('abbrechen')}</button></div></div>`;
+  $('#frageErsetzen').onclick = () => { frage.close(); linkErsetzen(); };
+  $('#frageAbbrechen').onclick = () => frage.close();
+  frage.showModal();
+  $('#frageAbbrechen').focus();
+}
+async function linkErsetzen() {
+  const knopf = $('#linkErsetzen'), fehler = $('#ersetzenFehler');
+  knopf.disabled = true;
+  await nachtragen(); // vorgemerkte Haken noch über den alten Link
+  const haken = vorgemerkt(), hatteEmail = plan.event.hat_email;
+  wechselt = true; // sonst hielte die eigene Abfrage den alten Link für ungültig und räumte das Gerät leer
+  try {
+    const { schluessel } = await api('POST', '/link', undefined, true);
+    if (!schluessel) throw new Error('antwort');
+    geraetUmziehen(schluessel, haken, hatteEmail);
+    location.replace(eventLink(schluessel));
+  } catch (f) {
+    wechselt = false;
+    knopf.disabled = false;
+    const text = f.status ? f.meldung || t('fehler.netz') : t('netz.nur_haken');
+    if (!dlg.open || !fehler.isConnected) { melden(text); return; } // die Ansicht ist inzwischen verlassen
+    fehler.textContent = text;
+    fehler.hidden = false;
+    fehler.scrollIntoView({ block: 'nearest' });
+  }
+}
+/** Direkt nach dem Ersetzen: der neue Link zum Weitergeben. */
+function ersetztZeigen() {
+  let hatteEmail;
+  try {
+    if (sessionStorage.getItem('paula.ersetzt') !== SCHLUESSEL) return;
+    hatteEmail = sessionStorage.getItem('paula.ersetzt.email');
+    for (const k of ['paula.ersetzt', 'paula.ersetzt.email']) sessionStorage.removeItem(k);
+  } catch { return; }
+  offen = { art: 'ersetzt' };
+  oeffnen(t('events.ersetzt'), `<p class="hint">${te('events.ersetzt.hinweis')}</p>${linkFeld()}${hatteEmail ? `<p class="hint">${te('events.ersetzt.email')}</p>` : ''}<p class="hint">${te('events.ersetzt.neu_einrichten')}</p>`);
+  linkBedienen();
 }
 
 /** Seite „Event löschen“: erklärt, was verschwindet; löschen kann nur, wer das Event angelegt hat. */
@@ -1310,7 +1382,8 @@ function eventLoeschen() {
   knopf.onclick = async () => {
     // Erst der zweite Tipp löscht: Mit dem Event verschwinden alle Einträge, für alle.
     if (!knopf.dataset.sicher) { knopf.dataset.sicher = '1'; knopf.textContent = t('events.loeschen.sicher'); return; }
-    try { await api('DELETE', ''); } catch { return; }
+    wechselt = true; // die laufende Abfrage lädt nicht dazwischen neu
+    try { await api('DELETE', ''); } catch { wechselt = false; return; }
     eventVergessen();
     const anderes = gemerkteEvents()[0];
     if (anderes) location.href = eventLink(anderes.s); else location.reload();
@@ -1770,7 +1843,7 @@ dlg.addEventListener('close', () => neueVersionZeigen());
 document.addEventListener('input', e => { if (e.target.closest?.('.quick')) neueVersionZeigen(); });
 
 const frisch = () => {
-  if (!plan || document.hidden) return;
+  if (!plan || document.hidden || wechselt) return;
   if (Object.keys(vorgemerkt()).length) nachtragen(); else laden({ still: true }).catch(() => {});
 };
 setInterval(frisch, ABFRAGE_MS);
@@ -1782,12 +1855,14 @@ addEventListener('focus', frisch);
 document.fonts?.addEventListener('loadingdone', () => { if (plan) titelMessen(); });
 
 const gestartet = () => {
-  if (!st.ich) wer(); else if (geradeAngelegt()) eventAngelegt();
+  if (!st.ich) wer(); else if (geradeAngelegt()) eventAngelegt(); else ersetztZeigen();
   if (Object.keys(vorgemerkt()).length) nachtragen();
   geraetAbgleichen().catch(() => {});
   neueVersionZeigen();
 };
-laden({ ganz: true, still: true }).then(gestartet).catch(async f => {
+// Hat dieses Gerät den Link ersetzt, geht es ohne Abruf der alten Adresse zum neuen.
+if (umgezogen) location.replace(eventLink(umgezogen));
+(umgezogen ? new Promise(() => {}) : laden({ ganz: true, still: true })).then(gestartet).catch(async f => {
   if (f.status === 404) eventVergessen(); // das Event gibt es nicht mehr: auch nicht mehr unter „Event wechseln“
   const vorrat = !f.status && gemerkterPlan();
   if (vorrat) { // kein Netz: der zuletzt geladene Plan vom Gerät

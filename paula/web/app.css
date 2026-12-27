@@ -339,7 +339,7 @@ html.als-app,html.als-app body{overscroll-behavior-y:none}
 .blatt-karte h2{font:700 1.125rem/1.25 var(--f-display);margin:6px 0 0}
 .blatt-karte p{margin:0}
 .blatt-zeile{display:flex;align-items:center;gap:10px}
-.blatt-fehler{color:var(--warn);font-size:0.875rem;margin:0}
+.blatt-fehler,.knopf-fehler{color:var(--warn);font-size:0.875rem;margin:0}
 .stapel{display:flex;flex-direction:column;gap:12px}
 .betreiber-form{background:var(--bg);border-radius:16px;padding:12px 14px}
 .betreiber-form[open]>summary{margin-bottom:12px}
