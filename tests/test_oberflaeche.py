@@ -32,9 +32,12 @@ ERLAUBNIS = """(() => { let stand = '%s';
 
 
 @pytest.fixture
-async def browser():
+async def browser(request):
     async with async_playwright() as p:
-        b = await p.chromium.launch(executable_path=os.environ.get("PAULA_CHROMIUM") or None)
+        if getattr(request, "param", "chromium") == "webkit":  # einzelne Tests laufen zusätzlich in WebKit
+            b = await p.webkit.launch()
+        else:
+            b = await p.chromium.launch(executable_path=os.environ.get("PAULA_CHROMIUM") or None)
         yield b
         await b.close()
 
@@ -6599,3 +6602,191 @@ async def test_aktualisiert_und_liste_auf_englisch(versionen, planer):
     await expect(seite.locator("#dlg h2")).to_have_text("What's new")
     await expect(seite.locator("#wasneu h3").last).to_have_text("December 6")
     await expect(seite.locator("#wasneu p").first).to_have_text(texte.KATALOGE["en"][f"app.notiz.{hoechste_notiz()}.satz"])
+
+
+# ---- Link ersetzen (Issue #84) -----------------------------------------------------------------------------------
+
+MAIL_HINWEIS = "Deine hinterlegte E-Mail-Adresse wird entfernt."
+MAIL_DANACH = "Deine E-Mail-Adresse ist entfernt."
+
+
+def ersetzen_knopf(wo):
+    return wo.get_by_role("button", name="Link ersetzen", exact=True)
+
+
+async def bis_zur_rueckfrage(seite):
+    await menue(seite, "Titel und Zeitraum")
+    await ersetzen_knopf(seite.locator("#dlg")).click()
+    await expect(seite.locator("#frage h2")).to_have_text("Link ersetzen?")
+
+
+async def link_ersetzen(seite, alt):
+    """Ersetzt über die Oberfläche und gibt den neuen Schlüssel zurück."""
+    await bis_zur_rueckfrage(seite)
+    await ersetzen_knopf(seite.locator("#frage")).click()
+    await expect(seite.locator("#dlg h2")).to_have_text("Der Link ist ersetzt", timeout=NACHZIEHEN_MS)
+    neu = seite.url.rsplit("/", 1)[1]
+    assert neu != alt
+    return neu
+
+
+async def geraetedaten(seite):
+    return await seite.evaluate("Object.fromEntries(Object.entries(localStorage))")
+
+
+async def test_link_ersetzen_fragt_vorher_nach(buehne, sommerfest):
+    neu, als = sommerfest
+    planer = buehne["planer"]
+    karl = await als("Karl")
+    await menue(karl, "Titel und Zeitraum")
+    await expect(karl.locator("#link")).to_be_visible()
+    await expect(ersetzen_knopf(karl.locator("#dlg"))).to_have_count(0)
+    ida = await als("Ida")
+    await bis_zur_rueckfrage(ida)
+    frage = ida.locator("#frage")
+    for schluessel in ("app.events.ersetzen.text", "app.events.ersetzen.folgen"):
+        await expect(frage).to_contain_text(texte.KATALOGE["de"][schluessel])
+    await expect(frage).not_to_contain_text(MAIL_HINWEIS)
+    rot = await ida.evaluate("(() => { const p = document.createElement('i'); p.className = 'loeschen'; document.body.append(p); const f = getComputedStyle(p).color; p.remove(); return f; })()")
+    assert await ersetzen_knopf(frage).evaluate("b => getComputedStyle(b).backgroundColor") == rot
+    await expect(frage.get_by_role("button", name="Abbrechen")).to_be_focused()
+    await frage.get_by_role("button", name="Abbrechen").click()
+    await expect(frage).to_be_hidden()
+    assert planer.event_lesen(neu["id"])["schluessel"] == neu["schluessel"] and ida.url.endswith(neu["schluessel"])
+    planer.event_aendern_durch(neu["id"], neu["ich"], {"email": "ida@beispiel.example"})
+    await ida.reload()
+    await bis_zur_rueckfrage(ida)
+    await expect(ida.locator("#frage")).to_contain_text(MAIL_HINWEIS)
+
+
+@pytest.mark.parametrize("mit_email", [False, True], ids=["ohne_email", "mit_email"])
+@pytest.mark.parametrize("browser", ["chromium", "webkit"], indirect=True)
+async def test_link_ersetzen_geraet_der_anlegenden_person_laeuft_weiter(buehne, sommerfest, mit_email):
+    neu, als = sommerfest
+    planer, alt = buehne["planer"], neu["schluessel"]
+    if mit_email:
+        planer.event_aendern_durch(neu["id"], neu["ich"], {"email": "ida@beispiel.example"})
+    eintrag_nr = planer.eintraege(neu["id"])[0]["id"]
+    seite = await als("Ida")
+    await bis_zur_rueckfrage(seite)
+    await seite.evaluate("([s, n]) => localStorage.setItem('paula.offen.' + s, JSON.stringify({ ['e' + n]: true }))", [alt, eintrag_nr])
+    await ersetzen_knopf(seite.locator("#frage")).click()
+    dialog = seite.locator("#dlg")
+    await expect(dialog.locator("h2")).to_have_text("Der Link ist ersetzt", timeout=NACHZIEHEN_MS)
+    s = planer.event_lesen(neu["id"])["schluessel"]
+    assert s != alt and seite.url.endswith("/e/" + s)
+    await expect(dialog.locator("#link")).to_have_text(re.compile("/e/" + re.escape(s) + "$"))
+    await expect(dialog.get_by_role("button", name="Link kopieren")).to_be_visible()
+    await expect(dialog.get_by_text(MAIL_DANACH)).to_have_count(1 if mit_email else 0)
+    await warte_bis(lambda: planer.eintrag_lesen(neu["id"], eintrag_nr)["erledigt"], 10)
+    daten = await geraetedaten(seite)
+    assert [e["s"] for e in json.loads(daten["paula.events"])] == [s]
+    assert daten["paula.zuletzt"] == s and daten["paula.umzug." + alt] == s and "paula." + s in daten
+    assert not {"paula." + alt, "paula.plan." + alt, "paula.offen." + alt} & set(daten)
+    await seite.reload()
+    await expect(seite.locator("#titel")).to_have_text("Sommerfest")
+    await expect(dialog).to_be_hidden()
+
+
+async def test_alte_adresse_leitet_auf_diesem_geraet_weiter(buehne, sommerfest):
+    neu, als = sommerfest
+    basis = buehne["adresse"].rsplit("/", 1)[0] + "/"
+    erster = neu["schluessel"]
+    seite = await als("Ida")
+    zweiter = await link_ersetzen(seite, erster)
+    await seite.reload()
+    await expect(seite.locator("#titel")).to_have_text("Sommerfest")
+
+    async def alte_oeffnen(alt, ziel):
+        abrufe = []
+        seite.on("request", lambda r: abrufe.append(r.url))
+        await seite.goto(basis + alt)
+        await expect(seite).to_have_url(basis + ziel, timeout=NACHZIEHEN_MS)
+        await expect(seite.locator("#titel")).to_have_text("Sommerfest")
+        assert not [u for u in abrufe if "/api/e/" + alt in u], abrufe
+
+    await alte_oeffnen(erster, zweiter)
+    dritter = await link_ersetzen(seite, zweiter)
+    await seite.reload()
+    await expect(seite.locator("#titel")).to_have_text("Sommerfest")
+    await alte_oeffnen(erster, dritter)
+
+
+async def test_fremdes_geraet_wird_bei_ersetztem_link_geleert(buehne, sommerfest):
+    neu, als = sommerfest
+    planer, alt = buehne["planer"], neu["schluessel"]
+    karl = await als("Karl")
+    await expect(karl.locator("#titel")).to_have_text("Sommerfest")
+    planer.link_ersetzen(neu["id"], neu["ich"])
+    hinweis = karl.locator("#hinweis")
+
+    async def geleert():
+        await expect(hinweis).to_have_text("Das gibt es nicht (mehr).", timeout=NACHZIEHEN_MS)
+        await expect(karl.locator("#app")).to_be_hidden()
+        daten = await geraetedaten(karl)
+        assert json.loads(daten["paula.events"]) == [], daten
+        assert not {"paula." + alt, "paula.plan." + alt, "paula.offen." + alt, "paula.zuletzt"} & set(daten), daten
+
+    await geleert()
+    geladen = []
+    karl.on("framenavigated", lambda f: geladen.append(f.url))
+    await karl.wait_for_timeout(6000)
+    assert geladen == []  # keine Schleife
+    await karl.reload()
+    await geleert()
+
+
+@pytest.mark.parametrize("grund", ["kein_netz", "abgelehnt"])
+async def test_link_ersetzen_scheitert_und_aendert_nichts(buehne, sommerfest, grund):
+    neu, als = sommerfest
+    planer, alt = buehne["planer"], neu["schluessel"]
+    seite = await als("Ida")
+    await bis_zur_rueckfrage(seite)
+    vorher = await geraetedaten(seite)
+    if grund == "kein_netz":
+        await seite.context.set_offline(True)
+        meldung = "Ohne Netz geht nur Abhaken."
+    else:
+        meldung = "Erfundene Ablehnung."
+        await seite.route("**/api/e/*/link", lambda r: r.fulfill(status=403, json={"fehler": "nur_anleger", "meldung": meldung}))
+    await ersetzen_knopf(seite.locator("#frage")).click()
+    text = seite.locator("#dlg").get_by_text(meldung)
+    await expect(text).to_be_visible()
+    knopf = await ersetzen_knopf(seite.locator("#dlg")).bounding_box()
+    unter = await text.bounding_box()
+    assert 0 <= unter["y"] - (knopf["y"] + knopf["height"]) < 40  # direkt am Knopf
+    assert seite.url.endswith(alt) and planer.event_lesen(neu["id"])["schluessel"] == alt
+    daten = await geraetedaten(seite)
+    assert set(daten) == set(vorher) and daten["paula.events"] == vorher["paula.events"]
+    await seite.context.set_offline(False)
+    planer.eintrag_anlegen(neu["id"], {"titel": "Lampions", "tag": "2027-07-02"})
+    await seite.wait_for_function("s => (localStorage.getItem('paula.plan.' + s) || '').includes('Lampions')", arg=alt,
+                                  timeout=NACHZIEHEN_MS)
+    await expect(text).to_be_visible()  # bleibt stehen
+
+
+async def test_link_ersetzen_meldet_das_eigene_geraet_wieder_an(aiohttp_server, planer, browser):
+    from paula import push
+
+    daten = beispiel.anlegen(planer)
+    nr, ida = daten["nr"] if "nr" in daten else daten["event"]["id"], daten["personen"]["Ida"]
+    planer.event_aendern(nr, {"anleger": ida})
+    einstellungen = Einstellungen(daten=":memory:", push_schluessel=push.schluessel_erzeugen(), push_kontakt="mailto:paula@example.org")
+    server = await aiohttp_server(app_bauen(einstellungen, planer))
+    kontext = await browser.new_context(viewport={"width": 390, "height": 844}, locale="de-DE", timezone_id="Europe/Berlin")
+    await kontext.add_init_script(ERLAUBNIS % "granted")
+    alt = daten["event"]["schluessel"]
+    abo = {"endpoint": "https://fcm.googleapis.com/fcm/send/erfunden-geraet",
+           "keys": {"p256dh": push.oeffentlich(push.schluessel_erzeugen()), "auth": push.b64(bytes(16))}}
+    await kontext.add_init_script("""(() => {
+      const abo = %s;
+      if (!localStorage.getItem('paula.umzug.%s') && !localStorage.getItem('paula.%s')) localStorage.setItem('paula.%s', '{"ich": %d}');
+      const echt = { endpoint: abo.endpoint, toJSON: () => abo, unsubscribe: async () => true };
+      PushManager.prototype.getSubscription = async () => echt;
+    })()""" % (json.dumps(abo), alt, alt, alt, ida))
+    seite = await kontext.new_page()
+    await seite.goto(f"http://{server.host}:{server.port}/e/{alt}")
+    await warte_bis(lambda: len(planer.geraete()) == 1, 15)
+    await link_ersetzen(seite, alt)
+    await warte_bis(lambda: [(g["person"], g["endpunkt"]) for g in planer.geraete()] == [(ida, abo["endpoint"])], 15)
+    await kontext.close()

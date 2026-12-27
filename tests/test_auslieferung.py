@@ -1417,3 +1417,59 @@ def test_werkzeug_event_aendern_nennt_das_symbol():
     assert texte.KATALOGE["en"]["konnektor.werkzeug.mein_event_aendern.text"] == (
         "Changes the title or period of an event, the stored email address or the event symbol. Anyone in the event can"
         " change the symbol; title, period and email only the person who created the event.")
+
+
+# ---- Link ersetzen (Issue #84) -----------------------------------------------------------------------------------
+
+async def test_link_zuschicken_nach_dem_ersetzen(dienst, fest, postfach):
+    planer = fest[0]
+    nr, ich, alt = (dienst.eigenes[k] for k in ("id", "ich", "schluessel"))
+    neu = planer.link_ersetzen(nr, ich)
+    assert not planer.event_lesen(nr)["hat_email"]
+    await abschicken(dienst, "ida@beispiel.example")
+    assert mails(postfach) == []
+    planer.event_aendern_durch(nr, ich, {"email": "ida.neu@beispiel.example"})
+    await abschicken(dienst, "ida.neu@beispiel.example")
+    text = json.dumps(mails(postfach))
+    assert "https://paula.example/e/" + neu in text and alt not in text
+
+
+LINK_ERSETZEN_TEXTE = {
+    "app.events.ersetzen": ("Link ersetzen", "Replace link"),
+    "app.events.ersetzen.frage": ("Link ersetzen?", "Replace the link?"),
+    "app.events.ersetzen.text": (
+        "Der alte Link öffnet danach nichts mehr. Gib den neuen an alle weiter, die weiter mitplanen sollen. Alle Einträge bleiben.",
+        "The old link will no longer open anything. Send the new one to everyone who should keep planning. All entries stay."),
+    "app.events.ersetzen.folgen": (
+        "Alle richten Kalender-Abo und Verbindung zu Claude neu ein, auch du. Eine solche Verbindung gilt dann auch für andere "
+        "Events nicht mehr. Wer Paula plant neu auf den Startbildschirm legt, schaltet auch die Mitteilungen neu ein. Haken, die "
+        "andere noch nicht übertragen haben, gehen verloren.",
+        "Everyone has to set up the calendar subscription and the Claude connection again, including you. Such a connection then "
+        "stops working for other events too. Anyone who adds Paula plant to the home screen again also has to turn notifications "
+        "on again. Ticks that others have not yet synced are lost."),
+    "app.events.ersetzen.email": (
+        "Deine hinterlegte E-Mail-Adresse wird entfernt. Trage sie danach neu ein, wenn du dir den Link später schicken lassen willst.",
+        "Your stored email address will be removed. Enter it again afterwards if you want to have the link sent to you later."),
+    "app.events.ersetzt": ("Der Link ist ersetzt", "The link has been replaced"),
+    "app.events.ersetzt.hinweis": (
+        "Gib diesen neuen Link an alle weiter, die mitplanen sollen. Der alte öffnet nichts mehr.",
+        "Send this new link to everyone who should keep planning. The old one no longer opens anything."),
+    "app.events.ersetzt.email": (
+        "Deine E-Mail-Adresse ist entfernt. Trage sie unter „Titel und Zeitraum“ neu ein.",
+        "Your email address has been removed. Enter it again under “Title and period”."),
+    "app.events.ersetzt.neu_einrichten": (
+        "Kalender-Abo und Verbindung zu Claude richtest du in den Einstellungen neu ein.",
+        "Set up the calendar subscription and the Claude connection again in the settings."),
+    "app.notiz.17.satz": ("Du kannst den Link deines Events jetzt ersetzen.", "You can now replace the link of your event."),
+    "app.notiz.17.punkt.1": (
+        "Wer das Event angelegt hat, findet „Link ersetzen“ unter „Titel und Zeitraum“. Der alte Link öffnet danach nichts mehr.",
+        "If you created the event, you find “Replace link” under “Title and period”. The old link then no longer opens anything."),
+}
+
+
+def test_texte_zum_link_ersetzen_in_beiden_katalogen():
+    assert set(texte.KATALOGE["de"]) == set(texte.KATALOGE["en"])
+    for schluessel, (de, en) in LINK_ERSETZEN_TEXTE.items():
+        assert texte.KATALOGE["de"].get(schluessel) == de, schluessel
+        assert texte.KATALOGE["en"].get(schluessel) == en, schluessel
+    assert texte.KATALOGE["de"].get("app.notiz.17.datum")

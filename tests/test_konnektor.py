@@ -875,3 +875,34 @@ async def test_symbol_ueber_den_konnektor_setzen_und_lesen(dienst, ida, betreibe
     assert texte.text("de", "fehler.emoji") in await betreiber.ruf("event_aendern", fehler=True, event=neu["id"], emoji="🎄🌻")
     await betreiber.ruf("event_aendern", event=neu["id"], emoji="")
     assert "Symbol:" not in await ida.ruf("meine_events")
+
+
+# ---- Link ersetzen (Issue #84) -----------------------------------------------------------------------------------
+
+async def test_link_ersetzen_loest_betroffene_verbindungen_auf(dienst, planer, fest):
+    nr, wer = fest["nr"], fest["personen"]
+    planer.event_aendern(nr, {"anleger": wer["Ida"]})
+    feier = {"erster_tag": "2027-07-02", "letzter_tag": "2027-07-03"}
+    garten = planer.event_anlegen_durch(nr, wer["Ida"], {"titel": "Gartenfest", **feier})  # hängt an Idas Verbindung
+    oma = planer.event_anlegen({"titel": "Omas Geburtstag", "personen": ["Greta"], **feier})
+    [greta] = [p["id"] for p in planer.personen(oma["id"])]
+    planer.event_aufnehmen(nr, wer["Karl"], planer.adressen(oma["id"], greta)["verbindung"])  # Greta hängt an Karl
+    fremd = planer.event_anlegen({"titel": "Fremdes Fest", "personen": ["Mia"], **feier})
+    [mia] = [p["id"] for p in planer.personen(fremd["id"])]
+    leute = [(nr, p) for p in wer.values()] + [(garten["id"], garten["ich"]), (oma["id"], greta)]
+    alt = {planer.adressen(*p)["verbindung"] for p in leute}
+    mia_vorher = planer.adressen(fremd["id"], mia)
+
+    async def ping(schluessel):
+        return (await dienst.post("/mcp/" + schluessel, json={"jsonrpc": "2.0", "id": 1, "method": "ping"})).status
+
+    planer.link_ersetzen(nr, wer["Ida"])
+    for schluessel in alt:
+        assert await ping(schluessel) == 404
+    neu = [planer.adressen(*p)["verbindung"] for p in leute]
+    assert len(set(neu)) == len(leute) and not set(neu) & alt  # jede Person eine eigene neue
+    for schluessel in neu:
+        assert await ping(schluessel) == 200
+    assert planer.adressen(fremd["id"], mia) == mia_vorher
+    belegt = planer.db.execute("SELECT COUNT(DISTINCT verbindung_id) FROM personen").fetchone()[0]
+    assert planer.db.execute("SELECT COUNT(*) FROM verbindungen").fetchone()[0] == belegt
