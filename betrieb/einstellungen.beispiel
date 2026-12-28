@@ -40,3 +40,8 @@ PAULA_TELEGRAM_THEMA=
 # Überwachung der Sicherung: Adresse (https://…), die nach jeder gelungenen Sicherung einmal aufgerufen wird, etwa ein
 # Heartbeat des Überwachungsdienstes. Scheitert die Sicherung, bleibt der Aufruf aus. Leer: keine Meldung.
 PAULA_SICHERUNG_MELDEN=
+
+# Datenschutzseite der Instanz, je Sprache eine Adresse (nur https://…). Die App zeigt dann den Link „Datenschutz“
+# in den Einstellungen, auf /neu und auf /link. Leer: kein Link.
+PAULA_DATENSCHUTZ_DE=
+PAULA_DATENSCHUTZ_EN=

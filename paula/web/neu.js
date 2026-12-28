@@ -1,6 +1,6 @@
 // Eigenes Event ohne Admin (/neu): Jede Person legt hier ohne den Admin ein Event an und ist danach dessen Anleger.
 // Nach dem Anlegen merkt das Gerät die Person wie eventNeu() in app.js; die App zeigt dann einmal „‹Titel› ist angelegt“.
-import { $, api, t, te, texteLaden, sprache } from './seite.js';
+import { $, api, t, te, texteLaden, sprache, datenschutzLink } from './seite.js';
 
 function formular() {
   $('#inhalt').innerHTML = `
@@ -48,3 +48,4 @@ function formular() {
 await texteLaden();
 $('#name').textContent = t('name');
 formular();
+datenschutzLink();

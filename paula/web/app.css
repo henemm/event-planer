@@ -248,8 +248,10 @@ dialog:has(#f){top:var(--oben,0px);bottom:var(--tastatur,0px);max-height:calc((1
 .btn.quiet{background:var(--col);color:var(--ink)}
 .hint{font-size:0.8438rem;color:var(--muted);margin:0}
 .menu{display:flex;flex-direction:column}
-.menu button{display:flex;align-items:center;gap:14px;text-align:left;border:0;background:none;padding:12px 6px;border-radius:14px}
-.menu button:hover{background:var(--bg)}
+.menu a,.menu button{display:flex;align-items:center;gap:14px;text-align:left;border:0;background:none;padding:12px 6px;border-radius:14px}
+.menu a{color:inherit;text-decoration:none}
+.menu a:hover,.menu button:hover{background:var(--bg)}
+.datenschutz{display:block;text-align:center;margin:16px 0;font-size:0.8438rem;color:var(--muted)}
 .menu .ic{width:22px;height:22px;color:var(--accent)}
 .menu b{display:block;font-weight:600}.menu small{color:var(--muted);font-size:0.8125rem}
 /* Link zum Event mit Kopier-Symbol: der Link steht in einer Zeile und lässt sich antippen und von Hand kopieren */

@@ -21,6 +21,8 @@ class Einstellungen:
     smtp_passwort: str = ""  # PAULA_SMTP_PASSWORT
     absender: str = ""  # PAULA_ABSENDER: Absenderadresse der Mails (Vorgabe: PAULA_SMTP_BENUTZER)
     antwort_an: str = ""  # PAULA_ANTWORT_AN: wohin Antworten auf die Mails gehen (Reply-To); ohne Angabe an den Absender
+    datenschutz_de: str = ""  # PAULA_DATENSCHUTZ_DE: Adresse (https://…) der Datenschutzseite, deutsch; leer: kein Link „Datenschutz“
+    datenschutz_en: str = ""  # PAULA_DATENSCHUTZ_EN: dasselbe auf Englisch
     sicherung_melden: str = ""  # PAULA_SICHERUNG_MELDEN: Adresse (https://…), die nach jeder gelungenen Sicherung aufgerufen wird
     mail_datei: str = ""  # PAULA_MAIL_DATEI: nur zum Ausprobieren; statt zu senden je Mail eine JSON-Zeile in diese Datei
     # Telegram-Meldung bei neuem Event über /neu; ohne Token und Ziel wird nichts gemeldet.
@@ -36,6 +38,12 @@ class Einstellungen:
     @property
     def telegram_bereit(self) -> bool:
         return bool(self.telegram_token and self.telegram_ziel)
+
+
+def _https(wert: str) -> str:
+    """Nur eine https-Adresse taugt als Link; alles andere gilt als nicht eingetragen."""
+    wert = wert.strip()
+    return wert if wert.startswith("https://") and " " not in wert else ""
 
 
 def laden(umgebung=None) -> Einstellungen:
@@ -55,6 +63,8 @@ def laden(umgebung=None) -> Einstellungen:
         smtp_passwort=u.get("PAULA_SMTP_PASSWORT", ""),
         absender=u.get("PAULA_ABSENDER", "") or u.get("PAULA_SMTP_BENUTZER", ""),
         antwort_an=u.get("PAULA_ANTWORT_AN", ""),
+        datenschutz_de=_https(u.get("PAULA_DATENSCHUTZ_DE", "")),
+        datenschutz_en=_https(u.get("PAULA_DATENSCHUTZ_EN", "")),
         sicherung_melden=u.get("PAULA_SICHERUNG_MELDEN", ""),
         mail_datei=u.get("PAULA_MAIL_DATEI", ""),
         telegram_token=u.get("PAULA_TELEGRAM_TOKEN", ""),

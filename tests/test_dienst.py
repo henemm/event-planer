@@ -1054,3 +1054,20 @@ async def test_admin_sieht_nach_dem_ersetzen_den_neuen_link(fest):
     [event] = [e for e in (await antwort.json())["events"] if e["id"] == nr]
     assert event["link"] == "https://paula.example/e/" + neu and alt not in await antwort.text()
     assert (await dienst.get("/api/e/" + event["link"].rsplit("/", 1)[1])).status == 200
+
+
+async def test_datenschutz_adressen_je_sprache(dienst, aiohttp_client, planer):
+    assert await (await dienst.get("/api/datenschutz")).json() == {"de": None, "en": None}  # Instanz ohne Seite: kein Link
+    mit = await aiohttp_client(app_bauen(Einstellungen(
+        daten=":memory:", datenschutz_de="https://beispiel.example/datenschutz", datenschutz_en="https://beispiel.example/privacy"), planer))
+    antwort = await mit.get("/api/datenschutz")
+    assert await antwort.json() == {"de": "https://beispiel.example/datenschutz", "en": "https://beispiel.example/privacy"}
+    assert antwort.headers["Cache-Control"] == "no-cache"
+
+
+def test_datenschutz_nur_https_aus_der_umgebung():
+    from paula.einstellungen import laden
+
+    e = laden({"PAULA_DATENSCHUTZ_DE": " https://beispiel.example/d ", "PAULA_DATENSCHUTZ_EN": "javascript:alert(1)"})
+    assert (e.datenschutz_de, e.datenschutz_en) == ("https://beispiel.example/d", "")
+    assert laden({}).datenschutz_de == ""

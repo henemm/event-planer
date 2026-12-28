@@ -443,6 +443,7 @@ const BILD = {
   claude: '<path d="M4 6.500A2.500 2.500 0 016.500 4h11A2.500 2.500 0 0120 6.500v7a2.500 2.500 0 01-2.500 2.500H11l-4.500 4v-4A2.500 2.500 0 014 13.500z"/>',
   wasneu: '<path d="M11 4l1.900 5.100L18 11l-5.100 1.900L11 18l-1.900-5.100L4 11l5.100-1.900zM18.500 15.500v5M16 18h5"/>',
   erinnerungen: '<path d="M6 16V11a6 6 0 0112 0v5l1.500 2h-15zM10 20.500h4"/>',
+  datenschutz: '<path d="M12 3l7 3v5.500c0 4.500-3 8-7 9.500-4-1.500-7-5-7-9.500V6z"/><path d="M9 12l2.200 2.200L15 10.500"/>',
   installieren: '<rect x="6.500" y="3" width="11" height="18" rx="2.500"/><path d="M12 8v6M9.500 11.500L12 14l2.500-2.500"/>',
   personen: '<circle cx="9" cy="9" r="3"/><circle cx="16.500" cy="10" r="2.300"/><path d="M3.500 19c.500-3 2.700-4.500 5.500-4.500s5 1.500 5.500 4.500M15.500 14.600c2.500 0 4.300 1.300 5 3.900"/>',
   arten: '<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/>',
@@ -1016,13 +1017,22 @@ function einstellungen() {
     punkt('titel', t('events.titel'), t('events.titel.klein', { titel: plan.event.titel, zeitraum: zeitraumText() }))}${
     punkt('personen', t('personen'), kurzliste(plan.personen.map(p => p.name)))}${punkt('arten', t('arten'), kurzliste(plan.arten.map(a => a.bezeichnung)))}${
     punkt('felder', t('felder'), kurzliste(plan.felder.map(f => f.bezeichnung)))}${punkt('loeschen', t('events.loeschen'), loeschenKlein, 'rot')}<div class="lb trenner">${te('events.meine')}</div>${
-    punkt('wechseln', t('events.wechseln'), kurzliste(gemerkteEvents().map(e => e.titel)))}${punkt('neu', t('events.neu'), t('events.neu.klein'))}${alsApp ? '' : punkt('installieren', t('installieren'), t('installieren.klein'))}</div><p class="hint version" id="version"></p>`);
+    punkt('wechseln', t('events.wechseln'), kurzliste(gemerkteEvents().map(e => e.titel)))}${punkt('neu', t('events.neu'), t('events.neu.klein'))}${alsApp ? '' : punkt('installieren', t('installieren'), t('installieren.klein'))}<span id="datenschutz"></span></div><p class="hint version" id="version"></p>`);
   linkZeileBedienen();
   versionBlock();
+  datenschutzPunkt();
   // Stand der Software, damit sichtbar ist, ob die neueste Version läuft.
   anfrage('/api/gesundheit', { cache: 'no-store' }).then(([, g]) => {
     if (g.version && offen?.art === 'einstellungen' && $('#version')) $('#version').textContent = t('version', { version: g.version });
   }).catch(() => {});
+}
+
+/** „Datenschutz“ ganz unten im Menü, als Link auf die Seite der Instanz in der Sprache der App; ohne eingetragene Adresse kein Punkt. */
+async function datenschutzPunkt() {
+  const adressen = await anfrage('/api/datenschutz', { cache: 'no-cache' }).then(([a, d]) => (a.ok ? d : null)).catch(() => null);
+  const ziel = adressen?.[sprache], platz = $('#datenschutz');
+  if (!ziel || !platz || offen?.art !== 'einstellungen') return;
+  platz.outerHTML = `<a href="${esc(ziel)}" target="_blank" rel="noopener">${svg(BILD.datenschutz)}<span><b>${te('datenschutz')}</b><small>${te('datenschutz.klein')}</small></span></a>`;
 }
 
 /** Persönliche Adressen für Kalender und Konnektor; sie ändern sich nicht, also je Person nur einmal holen. */

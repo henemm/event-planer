@@ -247,6 +247,12 @@ async def push_schluessel(anfrage: web.Request) -> web.Response:
     return web.json_response({"schluessel": push.oeffentlich(geheim) if geheim else None}, headers={"Cache-Control": "no-cache"})
 
 
+async def datenschutz(anfrage: web.Request) -> web.Response:
+    """Adressen der Datenschutzseite je Sprache; `null`, wo die Instanz keine eingetragen hat (dann zeigt die App keinen Link)."""
+    e = anfrage.app[EINSTELLUNGEN]
+    return web.json_response({"de": e.datenschutz_de or None, "en": e.datenschutz_en or None}, headers={"Cache-Control": "no-cache"})
+
+
 async def app_datei(anfrage: web.Request) -> web.StreamResponse:
     """Skript, Gestaltung, Symbol und Schriften der App. Der Browser prüft sie bei jedem Aufruf gegen (ETag)."""
     wurzel = WEB.resolve()
@@ -616,6 +622,7 @@ def app_bauen(einstellungen: Einstellungen, planer: Planer | None = None) -> web
     r.add_get("/admin", betreiber_seite)
     r.add_get("/api/texte/{sprache}", app_texte)
     r.add_get("/api/push", push_schluessel)
+    r.add_get("/api/datenschutz", datenschutz)
     r.add_get("/sw.js", app_helfer)
     r.add_get("/e/{schluessel}", app_seite)
     r.add_get("/app/{pfad:.+}", app_datei)

@@ -1,0 +1,12 @@
+{
+  "fassung": 2,
+  "merkmale": ["lesen-ohne-netz", "schreiben-ohne-netz", "mitteilungen", "claude", "mehrere-nutzer"],
+  "ausnahmen": [
+    {
+      "kennung": "PWA-22",
+      "grund": "Henning hat am 28.12.2026 entschieden: kein Knopf „Daten herunterladen“. Die Daten werden auf Nachfrage von Hand zusammengestellt.",
+      "seit": "2026-12-28",
+      "beleg": "event-planer#80"
+    }
+  ]
+}

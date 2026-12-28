@@ -1,6 +1,6 @@
 // „Link erneut schicken“: Wer ein Event angelegt und eine E-Mail-Adresse hinterlegt hat, bekommt die Links per Mail.
 // Die Antwort des Dienstes ist immer dieselbe; die Seite verrät deshalb nie, ob die Adresse bekannt ist.
-import { $, api, t, te, texteLaden, sprache } from './seite.js';
+import { $, api, t, te, texteLaden, sprache, datenschutzLink } from './seite.js';
 
 function formular(wert = '') {
   $('#inhalt').innerHTML = `
@@ -41,3 +41,4 @@ function fertig(email) {
 await texteLaden();
 $('#name').textContent = t('name');
 formular();
+datenschutzLink();

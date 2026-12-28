@@ -7265,3 +7265,50 @@ async def test_zu_alter_vorrat_wird_nicht_mehr_gezeigt(buehne):
     await expect(seite.locator("#hinweis")).to_have_text(START_OHNE_NETZ)
     await expect(seite.locator("#pager .card")).to_have_count(0)
     assert await seite.evaluate(f"localStorage.getItem({ORT_VORRAT})") is None
+
+
+DATENSCHUTZ = {"datenschutz_de": "https://beispiel.example/datenschutz", "datenschutz_en": "https://beispiel.example/privacy"}
+
+
+async def test_datenschutz_link_in_einstellungen_neu_und_link(aiohttp_server, planer, browser):
+    """Mit eingetragener Adresse: Link „Datenschutz“ in den Einstellungen (ganz unten), auf /neu und /link, in der Sprache der Seite."""
+    daten = beispiel.anlegen(planer)
+    server = await aiohttp_server(app_bauen(Einstellungen(daten=":memory:", **DATENSCHUTZ), planer))
+    ursprung = f"http://{server.host}:{server.port}"
+    schluessel = daten["event"]["schluessel"]
+
+    async def seite_oeffnen(pfad, sprache):
+        kontext = await browser.new_context(viewport={"width": 390, "height": 844}, locale=sprache)
+        await kontext.add_init_script(f"localStorage.setItem('paula.{schluessel}', '{{\"ich\": {daten['personen']['Ida']}}}')")
+        seite = await kontext.new_page()
+        seite.fehler = []
+        seite.on("pageerror", lambda f: seite.fehler.append(str(f)))
+        await seite.goto(ursprung + pfad)
+        return seite
+
+    seite = await seite_oeffnen(f"/e/{schluessel}", "de-DE")
+    await seite.click("#meBtn")
+    punkt = seite.locator("#dlg .menu a", has_text="Datenschutz")
+    await expect(punkt).to_have_attribute("href", DATENSCHUTZ["datenschutz_de"])
+    await expect(punkt).to_have_attribute("target", "_blank")
+    await expect(punkt).to_have_attribute("rel", "noopener")
+    assert await seite.locator("#dlg .menu > *:last-child").evaluate("el => el.matches('a')")  # ganz unten im Menü
+    assert not seite.fehler
+    for pfad in ("/neu", "/link"):
+        for sprache, text, adresse in (("de-DE", "Datenschutz", "datenschutz_de"), ("en-GB", "Privacy", "datenschutz_en")):
+            offen = await seite_oeffnen(pfad, sprache)
+            link = offen.locator("a.datenschutz")
+            await expect(link).to_have_text(text)
+            await expect(link).to_have_attribute("href", DATENSCHUTZ[adresse])
+            assert not offen.fehler
+
+
+async def test_ohne_datenschutz_adresse_gibt_es_keinen_link(buehne, ohne_event):
+    seite = await buehne["oeffnen"](HANDY)
+    await seite.click("#meBtn")
+    await expect(seite.locator("#dlg .menu b", has_text="Ida")).to_be_visible()
+    await expect(seite.locator("#dlg .menu a")).to_have_count(0)
+    for pfad in ("/neu", "/link"):
+        offen = await ohne_event["oeffnen"](pfad)
+        await expect(offen.locator("#name")).not_to_be_empty()
+        await expect(offen.locator("a.datenschutz")).to_have_count(0)
