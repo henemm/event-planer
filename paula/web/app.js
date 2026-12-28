@@ -10,6 +10,11 @@ const DAUERN = [30, 60, 90, 120, 180, 240];
 const SPRACHEN = ['de', 'en'];
 const ABFRAGE_MS = 4000;
 
+// Fehler und Hänger melden sich von selbst beim eigenen Dienst, ohne Inhalte (PWA-25, spur.js). Lädt die Spur nicht,
+// läuft die App ohne sie weiter.
+let spur = null;
+import('/app/spur.js').then(m => { spur = m; m.start({ ort: () => st.ansicht + (offen ? ':' + offen.art : '') }); }).catch(() => {});
+
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const zwei = n => String(n).padStart(2, '0');
@@ -276,13 +281,16 @@ function melden(text) {
 const GRENZE_MS = 10000;
 async function anfrage(pfad, optionen = {}, lesen = a => a.json(), grenze = GRENZE_MS) {
   const abbruch = new AbortController();
+  const ende = spur?.angefangen(pfad); // die Spur des Geräts (PWA-25): Dauer und Ausgang, nie der Inhalt
   let uhr;
   const ablauf = new Promise((_, nein) => {
     uhr = setTimeout(() => { nein(new Error('Zeitgrenze ' + pfad)); abbruch.abort(); }, grenze);
   });
   try {
-    return await Promise.race([fetch(pfad, { ...optionen, signal: abbruch.signal }).then(async a => [a, await lesen(a)]), ablauf]);
-  } finally { clearTimeout(uhr); }
+    const erg = await Promise.race([fetch(pfad, { ...optionen, signal: abbruch.signal }).then(async a => [a, await lesen(a)]), ablauf]);
+    ende?.(erg[0].status);
+    return erg;
+  } catch (f) { ende?.(f); throw f; } finally { clearTimeout(uhr); }
 }
 
 async function api(methode, pfad = '', daten, still = false) {

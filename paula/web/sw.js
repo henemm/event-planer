@@ -16,7 +16,7 @@ const VERSION = '__VERSION__'; // Versionswort, z. B. „Lamm-Lampe“; zeigt di
 const PRAEFIX = 'paula-';
 const VORRAT = PRAEFIX + KENNUNG;
 const GERUEST = '/app/index.html'; // die Seite ist für jedes Event dieselbe
-const DATEIEN = [GERUEST, '/app/app.js', '/app/app.css', '/app/symbol.svg', '/app/symbol-192.png',
+const DATEIEN = [GERUEST, '/app/app.js', '/app/spur.js', '/app/app.css', '/app/symbol.svg', '/app/symbol-192.png',
   '/app/schriften/bricolage-grotesque-latin-wght-normal.woff2', '/app/schriften/bricolage-grotesque-latin-ext-wght-normal.woff2',
   '/app/schriften/figtree-latin-wght-normal.woff2', '/app/schriften/figtree-latin-ext-wght-normal.woff2',
   '/api/texte/de', '/api/texte/en'];
