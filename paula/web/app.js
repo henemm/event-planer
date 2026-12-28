@@ -113,7 +113,8 @@ if (navigator.standalone === true && /iPhone|iPod/.test(navigator.userAgent)) {
 // Der zuletzt geladene Plan liegt auf dem Gerät. Haken (Einträge und Unterpunkte) merkt sich die App zuerst und
 // trägt sie dann beim Dienst nach; gelingt das nicht, bleiben sie vorgemerkt, bis das Netz zurück ist.
 const MERK_PLAN = 'paula.plan.' + SCHLUESSEL, MERK_OFFEN = 'paula.offen.' + SCHLUESSEL;
-let ohneNetz = false;
+// Verbindung (Issue #74): 'da', 'ohne' (kein Netz, Zeitgrenze) oder 'gestoert' (der Dienst antwortet mit Status ≥ 500).
+let netz = 'da';
 // Die abgelegte App bittet den Browser einmal je Start, ihre Daten nicht zu verdrängen; Antwort und Fehler sind egal.
 // Im Browser-Tab nicht: Firefox fragt dort mit einem Dialog nach.
 try { if (alsApp) navigator.storage?.persist?.()?.catch?.(() => {}); } catch { /* der Browser will nicht: wie bisher */ }
@@ -147,11 +148,11 @@ function ueberlagern() {
     else { const u = e.unterpunkte.find(x => x.id === punkt); if (u) u.erledigt = wert; }
   }
 }
-function netzZeigen(ohne = ohneNetz) {
-  ohneNetz = ohne;
+function netzZeigen(zustand = netz) {
+  netz = zustand;
   const z = $('#netz');
-  z.lastElementChild.textContent = t('netz.ohne');
-  z.hidden = !ohne;
+  z.lastElementChild.textContent = t(netz === 'gestoert' ? 'netz.gestoert' : 'netz.ohne');
+  z.hidden = netz === 'da';
 }
 let traegtNach = null; // der laufende Durchgang: Wer dazukommt, wartet auf ihn
 function nachtragen() {
@@ -276,14 +277,16 @@ async function api(methode, pfad = '', daten, still = false) {
     [antwort, inhalt] = await anfrage(API + pfad, { method: methode, headers: kopf, cache: 'no-store', body: daten === undefined ? undefined : JSON.stringify(daten) },
       a => (a.status === 304 ? null : a.json().catch(() => ({}))));
   } catch (f) {
-    netzZeigen(true);
+    netzZeigen('ohne');
     if (!still) melden(t(plan ? 'netz.nur_haken' : 'fehler.netz'));
     throw f;
   }
-  if (ohneNetz) netzZeigen(false);
+  // Wieder da erst nach einer echten Antwort des Dienstes, und nur, wenn das Gerät nicht selbst „offline“ meldet.
+  if (antwort.status >= 500) netzZeigen('gestoert');
+  else if (netz !== 'da' && navigator.onLine !== false) netzZeigen('da');
   if (antwort.status === 304) return null;
   if (!antwort.ok) {
-    if (!still) melden(inhalt.meldung || t('fehler.netz'));
+    if (!still) melden(inhalt.meldung || t(antwort.status >= 500 ? 'fehler.gestoert' : 'fehler.netz'));
     throw Object.assign(new Error(inhalt.fehler || 'fehler'), { status: antwort.status, meldung: inhalt.meldung });
   }
   if (methode !== 'GET' && Number.isInteger(inhalt.stand)) mindestStand = Math.max(mindestStand, inhalt.stand);
@@ -1138,7 +1141,7 @@ async function erinnerungen(zustand) {
       const neu = knopf.id === 'pushEin' ? await pushEin() : (await pushAus(), 'aus');
       if (offen?.art === 'erinnerungen') erinnerungen(neu);
     } catch {
-      melden(t(ohneNetz ? 'netz.nur_haken' : 'erinnerungen.fehler'));
+      melden(t(netz === 'ohne' ? 'netz.nur_haken' : 'erinnerungen.fehler'));
       knopf.disabled = false;
     }
   };
@@ -1868,7 +1871,9 @@ $('#neuSpaeter').onclick = async () => { spaeter = (await versionVon(wartet()).c
 dlg.addEventListener('close', () => neueVersionZeigen());
 document.addEventListener('input', e => { if (e.target.closest?.('.quick')) neueVersionZeigen(); });
 
+let nochmalStarten = false; // der Start ohne Plan ist gescheitert: im Takt der Abfrage noch einmal (Issue #74)
 const frisch = () => {
+  if (!plan && nochmalStarten && !document.hidden && !wechselt) return starten();
   if (!plan || document.hidden || wechselt) return;
   if (Object.keys(vorgemerkt()).length) nachtragen(); else laden({ still: true }).catch(() => {});
 };
@@ -1886,24 +1891,30 @@ const gestartet = () => {
   geraetAbgleichen().catch(() => {});
   neueVersionZeigen();
 };
+const starten = () => { nochmalStarten = false; return laden({ ganz: true, still: true }).then(gestartet).catch(gescheitert); };
 // Hat dieses Gerät den Link ersetzt, geht es ohne Abruf der alten Adresse zum neuen.
-if (umgezogen) location.replace(eventLink(umgezogen));
-(umgezogen ? new Promise(() => {}) : laden({ ganz: true, still: true })).then(gestartet).catch(async f => {
+if (umgezogen) location.replace(eventLink(umgezogen)); else starten();
+async function gescheitert(f) {
   if (f.status === 404) eventVergessen(); // das Event gibt es nicht mehr: auch nicht mehr unter „Event wechseln“
-  const vorrat = !f.status && gemerkterPlan();
-  if (vorrat) { // kein Netz: der zuletzt geladene Plan vom Gerät
+  const vorrat = (!f.status || f.status >= 500) && gemerkterPlan();
+  if (vorrat) { // kein Netz oder Dienst gestört: der zuletzt geladene Plan vom Gerät
     plan = vorrat;
     ueberlagern();
     if (st.ich && !ichPerson()) st.ich = null;
     await texteLaden(ichPerson()?.sprache || plan.event.sprache).catch(() => {});
     zeichnen();
-    netzZeigen(true);
+    netzZeigen(f.status ? 'gestoert' : 'ohne');
     if (!st.ich) wer();
     neueVersionZeigen();
     return;
   }
-  // Unbekannter Link oder kein Netz: Die Meldung des Dienstes (in der Sprache des Geräts) steht statt des Plans da.
-  const h = $('#hinweis');
-  h.textContent = f.meldung || '';
-  h.hidden = !f.meldung;
-});
+  // Statt des Plans steht ein Satz da: die Meldung des Dienstes (in der Sprache des Geräts), sonst kein Netz bzw.
+  // gestört aus dem Vorrat der Texte; fehlen auch sie, bleibt der feste Ersatzsatz des Gerüsts. Bei kein Netz und
+  // Störung fragt die App im Takt selbst nach.
+  const h = $('#hinweis'), vorbei = f.status && f.status < 500;
+  if (f.meldung || vorbei) { h.textContent = f.meldung || ''; h.hidden = !f.meldung; return; }
+  if (!sprache) await texteLaden(/^en\b/i.test(navigator.language) ? 'en' : 'de').catch(() => {});
+  h.textContent = t(f.status ? 'start.gestoert' : 'start.ohne_netz') || h.textContent;
+  h.hidden = false;
+  nochmalStarten = true;
+}
