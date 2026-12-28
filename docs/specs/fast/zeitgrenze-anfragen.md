@@ -49,3 +49,13 @@ Anfrage oder das Lesen ihres Inhalts beliebig lange hängen: die App wartet dann
 ## Definition of Done
 
 - Tests grün, eingespielt, Doku nachgezogen, Issue #73 geschlossen.
+
+## Klarstellungen
+
+- **Notiz 18 (Tech Lead, 28.12.2026, nach Befund F001/F002 der Prüfung):** Das Projekt verlangt je neuem Stand der App
+  eine Änderungsnotiz (`tests/test_dienst.py::test_jede_app_version_hat_eine_notiz`), auch für unsichtbare
+  Änderungen (Vorbild: Notiz 3, Issue #28). „Kein sichtbarer Text“ oben gilt daher nur für die App selbst; die Notiz
+  ist die einzige Ausnahme. Wortlaut:
+  - `app.notiz.18.datum`: „2026-12-28“
+  - `app.notiz.18.satz`: „Bei schwachem Netz wartet Paula nicht mehr endlos.“ / „On a weak connection, Paula no longer waits forever.“
+  - `app.notiz.18.punkt.1`: „Kommt nach 10 Sekunden keine Antwort, zeigt sie „Ohne Netz“; Haken trägt sie später nach.“ / „If there is no answer within 10 seconds, she shows “Offline”; ticks are sent later.“

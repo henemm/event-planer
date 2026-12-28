@@ -6866,8 +6866,9 @@ async def test_link_ersetzen_haken_im_zweiten_tab_zieht_mit_um(buehne, sommerfes
 # ---- Zeitgrenze für jede Anfrage (Issue #73, PWA-06) ---------------------------------------------------------------
 # Die Uhr der Seite wird vorgespult (`clock.fast_forward`), damit kein Test echte 10 s wartet.
 SCHNELL = re.compile(r"/api/e/[^/]+/eintraege/schnell$")
+EVENT_API = re.compile(r"/api/e/[^/?]+([/?].*)?$")  # jede Anfrage an die Schnittstelle des Events, nicht Texte und Dateien
 HAENGENDER_INHALT = """(() => { const echt = window.fetch;
-  window.fetch = (adresse, optionen = {}) => String(adresse).endsWith('/eintraege/schnell')
+  window.fetch = (adresse, optionen = {}) => String(adresse).includes('/api/e/')
     ? Promise.resolve(new Response(new ReadableStream({ start(k) { k.enqueue(new TextEncoder().encode('{')); } }),
         { status: 200, headers: { 'Content-Type': 'application/json' } }))
     : echt(adresse, optionen); })()"""
@@ -6885,7 +6886,9 @@ async def test_zeitgrenze_dienst_antwortet_nicht(buehne):
     seite = await buehne["oeffnen"](DESKTOP)
     await expect(spalte(seite, buehne["heute"]).locator(".card").first).to_be_visible()
     angefragt = []
-    await seite.route(SCHNELL, lambda weg: angefragt.append(weg))  # nie beantwortet
+    # „Gar nicht antworten“: Keine Anfrage an das Event kommt mehr durch, auch nicht das Nachladen danach; sonst nähme
+    # der erste gelungene Abruf die Zeile „Ohne Netz“ gleich wieder weg.
+    await seite.route(EVENT_API, lambda weg: angefragt.append(weg) if SCHNELL.search(weg.request.url) else None)
     await schnell_eintragen(seite, buehne, "15:00 Kaffee")
     await warte_bis(lambda: angefragt)
     await seite.wait_for_timeout(200)
@@ -6901,7 +6904,7 @@ async def test_zeitgrenze_inhalt_der_antwort_haengt(buehne):
     # THEN endet die Anfrage ebenso nach rund 10 s mit derselben Meldung.
     seite = await buehne["oeffnen"](DESKTOP)
     await expect(spalte(seite, buehne["heute"]).locator(".card").first).to_be_visible()
-    await seite.evaluate(HAENGENDER_INHALT)
+    await seite.evaluate(HAENGENDER_INHALT)  # jede Antwort des Events hängt, auch die des Nachladens (siehe AC-1)
     await schnell_eintragen(seite, buehne, "15:00 Kaffee")
     await seite.wait_for_timeout(300)
     await expect(seite.locator("#meldung")).to_be_hidden()
