@@ -118,12 +118,26 @@ let netz = 'da';
 // Die abgelegte App bittet den Browser einmal je Start, ihre Daten nicht zu verdrängen; Antwort und Fehler sind egal.
 // Im Browser-Tab nicht: Firefox fragt dort mit einem Dialog nach.
 try { if (alsApp) navigator.storage?.persist?.()?.catch?.(() => {}); } catch { /* der Browser will nicht: wie bisher */ }
-function planMerken() {
-  try { localStorage.setItem(MERK_PLAN, JSON.stringify(plan)); } catch { /* voller Speicher: dann ohne Vorrat */ }
+// Der Vorrat trägt seinen Abrufzeitpunkt und wird in einem Zug ersetzt (ganz oder gar nicht); älter als 30 Tage gilt er nicht mehr.
+const VORRAT_ALTER_MS = 30 * 86400000, STAND_SCHREIBEN_MS = 60000;
+let planZeit = null, planGeschrieben = 0; // Abrufzeitpunkt des gezeigten Plans (null: unbekannt) und letztes Schreiben
+function planMerken(zeit = new Date()) {
+  planZeit = zeit;
+  planGeschrieben = Date.now();
+  try { localStorage.setItem(MERK_PLAN, JSON.stringify({ v: 2, abgerufen: zeit.toISOString(), plan })); } catch { /* voller Speicher: dann ohne Vorrat */ }
 }
 function gemerkterPlan() {
-  try { const p = JSON.parse(localStorage.getItem(MERK_PLAN)); return p && p.event && Array.isArray(p.eintraege) ? p : null; } catch { return null; }
+  try {
+    const roh = JSON.parse(localStorage.getItem(MERK_PLAN)), huelle = !!roh && roh.v === 2, p = huelle ? roh.plan : roh;
+    if (!(p && p.event && Array.isArray(p.eintraege))) return null;
+    const zeit = huelle ? new Date(roh.abgerufen) : null;
+    if (zeit && !(Date.now() - zeit < VORRAT_ALTER_MS)) { localStorage.removeItem(MERK_PLAN); return null; }
+    planZeit = zeit; // ohne Hülle (alter Stand): unbekannt
+    return p;
+  } catch { return null; }
 }
+/** „So., 27.12., 14:05“ in Ortszeit und Sprache der App. */
+const standText = zeit => new Intl.DateTimeFormat(sprache, { weekday: 'short', day: 'numeric', month: 'numeric', hour: 'numeric', minute: '2-digit' }).format(zeit);
 /** Wo die Haken liegen: Hat ein anderer Tab dieses Geräts den Link schon ersetzt, gehören sie zum neuen Schlüssel. */
 function offenOrt() {
   let s = SCHLUESSEL;
@@ -153,6 +167,9 @@ function netzZeigen(zustand = netz) {
   const z = $('#netz');
   z.lastElementChild.textContent = t(netz === 'gestoert' ? 'netz.gestoert' : 'netz.ohne');
   z.hidden = netz === 'da';
+  const stand = $('#stand'); // Daten vom Gerät tragen ihren Stand (PWA-16)
+  stand.hidden = netz === 'da' || !planZeit;
+  if (!stand.hidden) stand.textContent = t('stand', { wann: standText(planZeit) });
 }
 let traegtNach = null; // der laufende Durchgang: Wer dazukommt, wartet auf ihn
 function nachtragen() {
@@ -303,6 +320,7 @@ async function laden({ ganz = false, still = false } = {}) {
     if (f.status === 404 && plan && !wechselt) { wechselt = true; location.reload(); }
     throw f;
   }
+  if (!neu && plan && !wechselt && Date.now() - planGeschrieben > STAND_SCHREIBEN_MS) planMerken(); // nichts Neues: der Plan ist trotzdem aktuell
   if (!neu || wechselt) return false;
   // Eine Antwort, die vor der letzten eigenen Änderung losgeschickt wurde, würde sie kurz zurücknehmen.
   if (plan && neu.stand < Math.max(mindestStand, plan.stand)) return false;

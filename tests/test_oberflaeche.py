@@ -3042,7 +3042,7 @@ async def test_neue_version_wird_angekuendigt_und_erst_auf_tipp_uebernommen(vers
     ausliefern("Lamm-Lampe")
     await seite.evaluate(NACHSEHEN)
     await expect(hinweis).to_be_visible(timeout=15000)
-    await expect(hinweis).to_contain_text("Neue Version verfügbar: Lamm-Lampe")
+    await expect(hinweis).to_contain_text("Neue Version verfügbar: „Lamm-Lampe“")
     await expect(hinweis.locator("button")).to_have_text(["Später", "Aktualisieren"])
     assert await seite.evaluate(FRAGE_HELFER, "wartet") == "Lamm-Lampe"
     # Ohne Tipp bleibt die alte Version, auch nach dem Neuladen der Seite; der Hinweis kommt wieder.
@@ -3333,7 +3333,7 @@ async def test_pruefen_ohne_fund_fragt_zweimal_und_meldet_aktuell(versionen, hel
 
 async def test_pruefen_findet_neue_version_mit_einer_anfrage(versionen, helfer_dienst):
     # AC-05, Test 4 (Friedas Fall 4): GIVEN die neue Version „Lamm-Lampe“ ist ausgeliefert / WHEN Ida tippt / THEN
-    # erscheinen „Neue Version verfügbar: Lamm-Lampe“ und „Aktualisieren“ nach nur einer Anfrage; während des Ladens
+    # erscheinen „Neue Version verfügbar: „Lamm-Lampe““ und „Aktualisieren“ nach nur einer Anfrage; während des Ladens
     # stand „Neue Version wird geladen …“ bei gesperrtem Knopf.
     seite, ausliefern = versionen
     status, knopf = await versionsblock(seite)
@@ -3345,7 +3345,7 @@ async def test_pruefen_findet_neue_version_mit_einer_anfrage(versionen, helfer_d
     await expect(seite.locator("#version")).to_have_text(re.compile(r"^Version \S"))
     await seite.evaluate(MITSCHREIBEN)
     await knopf.click()
-    await expect(status).to_have_text(V_DA + "Lamm-Lampe", timeout=15000)
+    await expect(status).to_have_text(V_DA + "„Lamm-Lampe“", timeout=15000)
     await expect(knopf).to_have_text(V_LADEN)
     await expect(knopf).to_be_enabled()
     await seite.wait_for_timeout(500)
@@ -3360,7 +3360,7 @@ async def test_pruefen_findet_neue_version_mit_einer_anfrage(versionen, helfer_d
     # Der Hinweis auf dem Plan bleibt bei offenem Dialog verborgen und kommt nach dem Schließen (vorhandene Regel).
     await expect(seite.locator("#neu")).to_be_hidden()
     await seite.keyboard.press("Escape")
-    await expect(seite.locator("#neu")).to_contain_text(V_DA + "Lamm-Lampe")
+    await expect(seite.locator("#neu")).to_contain_text(V_DA + "„Lamm-Lampe“")
 
 
 async def test_zusammengelegte_pruefung_findet_die_neue_version(versionen, helfer_dienst):
@@ -3378,7 +3378,7 @@ async def test_zusammengelegte_pruefung_findet_die_neue_version(versionen, helfe
     helfer_dienst.verzoegerung = 0
     await knopf.click()
     await expect(knopf).to_have_text(V_LADEN, timeout=30000)
-    await expect(status).to_have_text(V_DA + "Lamm-Lampe")
+    await expect(status).to_have_text(V_DA + "„Lamm-Lampe“")
     assert await seite.evaluate(FRAGE_HELFER, "wartet") == "Lamm-Lampe"
     async with seite.expect_navigation():
         await knopf.click()
@@ -3389,7 +3389,7 @@ async def test_zusammengelegte_pruefung_findet_die_neue_version(versionen, helfe
 async def test_pruefen_wartet_auf_das_laden_der_neuen_version(versionen, helfer_dienst):
     # AC-07: GIVEN das Laden der neuen Version dauert länger als die Anfrage (eine Datei des Vorrats kommt erst nach
     # 5 Sekunden) / WHEN Ida tippt / THEN bleibt „Neue Version wird geladen …“ mit gesperrtem Knopf stehen, bis der
-    # Helfer fertig ist, und endet in „Neue Version verfügbar: Lamm-Leiter“. Die Wartezeit der Seite bleibt, wie sie ist.
+    # Helfer fertig ist, und endet in „Neue Version verfügbar: „Lamm-Leiter““. Die Wartezeit der Seite bleibt, wie sie ist.
     seite, ausliefern = versionen
     status, knopf = await versionsblock(seite)
     await expect(knopf).to_have_text(V_PRUEFEN)
@@ -3403,7 +3403,7 @@ async def test_pruefen_wartet_auf_das_laden_der_neuen_version(versionen, helfer_
     assert await seite.evaluate(HELFER_STAND) == {"laedt": True, "wartet": False}
     await expect(status).to_have_text(V_LAEDT, timeout=500)
     await expect(knopf).to_be_disabled(timeout=500)
-    await expect(status).to_have_text(V_DA + "Lamm-Leiter", timeout=20000)
+    await expect(status).to_have_text(V_DA + "„Lamm-Leiter“", timeout=20000)
     assert asyncio.get_running_loop().time() - beginn >= 5
     await expect(knopf).to_have_text(V_LADEN)
     await expect(knopf).to_be_enabled()
@@ -3475,7 +3475,7 @@ async def test_pruefen_bei_gescheitertem_laden_meldet_nicht_aktuell(versionen, h
     # Kommt die Version danach vollständig an, findet sie derselbe Knopf.
     ausliefern("Lamm-Leiter")
     await knopf.click()
-    await expect(status).to_have_text(V_DA + "Lamm-Leiter", timeout=15000)
+    await expect(status).to_have_text(V_DA + "„Lamm-Leiter“", timeout=15000)
 
 
 # Kürzt nur die Wartezeit der Prüfung (90 Sekunden) auf 2 Sekunden; alle anderen Wecker der Seite bleiben, wie sie sind.
@@ -3505,7 +3505,7 @@ async def test_pruefen_nach_ablauf_der_wartezeit_meldet_nicht_aktuell(versionen,
     assert await seite.evaluate(HELFER_STAND) == {"laedt": True, "wartet": False}
     await expect(status).to_have_text(V_FEHLER)
     await expect(knopf).to_have_text(V_PRUEFEN)
-    await expect(status).to_have_text(V_DA + "Lamm-Lampe", timeout=20000)
+    await expect(status).to_have_text(V_DA + "„Lamm-Lampe“", timeout=20000)
     await expect(knopf).to_have_text(V_LADEN)
     await expect(knopf).to_be_enabled()
     verlauf = await seite.evaluate("window.__verlauf")
@@ -3514,18 +3514,18 @@ async def test_pruefen_nach_ablauf_der_wartezeit_meldet_nicht_aktuell(versionen,
 
 async def test_wartende_version_nach_spaeter_in_den_einstellungen_aktualisieren(versionen, helfer_dienst):
     # AC-10, Test 5: GIVEN „Lamm-Lampe“ wartet, der Hinweis auf dem Plan erschien, und Ida tippte „Später“ / WHEN sie
-    # die Einstellungen öffnet / THEN steht dort sofort „Neue Version verfügbar: Lamm-Lampe“ mit „Aktualisieren“ (ohne
+    # die Einstellungen öffnet / THEN steht dort sofort „Neue Version verfügbar: „Lamm-Lampe““ mit „Aktualisieren“ (ohne
     # Prüfung), und der Tipp lädt die neue Version. AC-13: „Später“ ändert daran nichts.
     seite, ausliefern = versionen
     hinweis = seite.locator("#neu")
     ausliefern("Lamm-Lampe")
     await seite.evaluate(NACHSEHEN)
-    await expect(hinweis).to_contain_text(V_DA + "Lamm-Lampe", timeout=15000)
+    await expect(hinweis).to_contain_text(V_DA + "„Lamm-Lampe“", timeout=15000)
     await seite.locator("#neuSpaeter").click()
     await expect(hinweis).to_be_hidden()
     helfer_dienst.anfragen.clear()
     status, knopf = await versionsblock(seite)
-    await expect(status).to_have_text(V_DA + "Lamm-Lampe", timeout=2000)
+    await expect(status).to_have_text(V_DA + "„Lamm-Lampe“", timeout=2000)
     await expect(knopf).to_have_text(V_LADEN)
     await expect(knopf).to_be_enabled()
     assert helfer_dienst.anfragen == []
@@ -3554,14 +3554,14 @@ async def test_aktualisieren_in_den_einstellungen_sperrt_den_knopf(versionen):
     await warte_bis_wartet(seite)
     status, knopf = await versionsblock(seite)
     await expect(knopf).to_have_text(V_LADEN)
-    await expect(status).to_have_text(V_DA + "Lamm-Lampe")
+    await expect(status).to_have_text(V_DA + "„Lamm-Lampe“")
     await seite.evaluate(UEBERNEHMEN_ZAEHLEN)
     await knopf.evaluate("k => { k.click(); k.click(); }")  # zwei Tipps unmittelbar hintereinander
     await expect(knopf).to_be_disabled(timeout=1000)
     await knopf.click(force=True, timeout=1000)  # und ein dritter auf den gesperrten Knopf
     await seite.wait_for_timeout(300)
     assert await seite.evaluate("window.__uebernehmen") == 1
-    await expect(status).to_have_text(V_DA + "Lamm-Lampe")  # die Statuszeile bleibt
+    await expect(status).to_have_text(V_DA + "„Lamm-Lampe“")  # die Statuszeile bleibt
     await expect(knopf).to_have_text(V_LADEN)
 
 
@@ -3579,7 +3579,7 @@ async def test_aktualisieren_bleibt_nach_erneutem_oeffnen_gesperrt(versionen):
     await seite.keyboard.press("Escape")
     await expect(seite.locator("#dlg")).to_be_hidden()
     status, knopf = await versionsblock(seite)
-    await expect(status).to_have_text(V_DA + "Lamm-Lampe")
+    await expect(status).to_have_text(V_DA + "„Lamm-Lampe“")
     await expect(knopf).to_have_text(V_LADEN)
     await expect(knopf).to_be_disabled(timeout=1000)
     await knopf.evaluate("k => k.click()")
@@ -3589,7 +3589,7 @@ async def test_aktualisieren_bleibt_nach_erneutem_oeffnen_gesperrt(versionen):
 async def test_offene_einstellungen_ziehen_bei_neuer_version_nach(versionen, helfer_dienst):
     # AC-12: GIVEN die Einstellungen sind offen und es wartet nichts / WHEN währenddessen eine neue Version fertig
     # geladen wird (Nachsehen von außen, ohne Tipp auf den Knopf) / THEN wechseln Statuszeile und Knopf von selbst auf
-    # „Neue Version verfügbar: Lamm-Lampe“ und „Aktualisieren“. Bei geschlossenen Einstellungen geschieht nichts.
+    # „Neue Version verfügbar: „Lamm-Lampe““ und „Aktualisieren“. Bei geschlossenen Einstellungen geschieht nichts.
     # (Dass eine laufende eigene Prüfung nicht überschrieben wird, prüft der Test zu AC-05.)
     seite, ausliefern = versionen
     skript = []
@@ -3600,7 +3600,7 @@ async def test_offene_einstellungen_ziehen_bei_neuer_version_nach(versionen, hel
     await knopf.evaluate("k => { k.__probe = true; }")
     ausliefern("Lamm-Lampe")
     await seite.evaluate(NACHSEHEN)
-    await expect(status).to_have_text(V_DA + "Lamm-Lampe", timeout=15000)
+    await expect(status).to_have_text(V_DA + "„Lamm-Lampe“", timeout=15000)
     await expect(knopf).to_have_text(V_LADEN)
     await expect(knopf).to_be_enabled()
     assert await knopf.evaluate("k => k.__probe === true")
@@ -3608,15 +3608,15 @@ async def test_offene_einstellungen_ziehen_bei_neuer_version_nach(versionen, hel
     # Geschlossene Einstellungen: Die nächste Version kommt an, ohne Skriptfehler; der Plan zeigt nur seinen Hinweis.
     await seite.keyboard.press("Escape")
     await expect(seite.locator("#dlg")).to_be_hidden()
-    await expect(seite.locator("#neu")).to_contain_text(V_DA + "Lamm-Lampe")
+    await expect(seite.locator("#neu")).to_contain_text(V_DA + "„Lamm-Lampe“")
     ausliefern("Lamm-Leiter")
     await seite.evaluate(NACHSEHEN)
-    await expect(seite.locator("#neu")).to_contain_text(V_DA + "Lamm-Leiter", timeout=15000)
+    await expect(seite.locator("#neu")).to_contain_text(V_DA + "„Lamm-Leiter“", timeout=15000)
     await expect(seite.locator("#dlg")).to_be_hidden()
     assert skript == []
     # Beim nächsten Öffnen steht der neue Stand da, und der Tipp lädt ihn.
     status, knopf = await versionsblock(seite)
-    await expect(status).to_have_text(V_DA + "Lamm-Leiter", timeout=2000)
+    await expect(status).to_have_text(V_DA + "„Lamm-Leiter“", timeout=2000)
     async with seite.expect_navigation():
         await knopf.click()
     await neue_version_laeuft(seite, "Lamm-Leiter")
@@ -3675,7 +3675,7 @@ async def test_versionsblock_zugaenglich_hell_und_dunkel(versionen, dunkel):
     await pruefen("Aktuell")
     ausliefern("Lamm-Lampe")
     await knopf.click()
-    await expect(status).to_have_text(V_DA + "Lamm-Lampe", timeout=15000)
+    await expect(status).to_have_text(V_DA + "„Lamm-Lampe“", timeout=15000)
     await expect(knopf).to_have_text(V_LADEN)
     await pruefen("Version wartet")
 
@@ -4180,7 +4180,8 @@ async def version_wartet(seite, ausliefern, wort, notizen=None, da="Neue Version
     await seite.evaluate(NACHSEHEN)
     hinweis = seite.locator("#neu")
     await expect(hinweis).to_be_visible(timeout=15000)
-    await expect(hinweis).to_contain_text(da + wort, timeout=15000)
+    auf, zu = ("‘", "’") if da.startswith("New") else ("„", "“")
+    await expect(hinweis).to_contain_text(da + auf + wort + zu, timeout=15000)
     return hinweis
 
 
@@ -4215,7 +4216,7 @@ async def test_hinweis_zeigt_den_satz_der_wartenden_version(versionen):
     notizen = probe_notizen(h, 1)
     (satz, punkte), = (notizen[h + 1]["de"],)
     hinweis = await version_wartet(seite, ausliefern, "Lamm-Lampe", notizen)
-    await expect(seite.locator("#neuTitel")).to_have_text("Neue Version verfügbar: Lamm-Lampe")
+    await expect(seite.locator("#neuTitel")).to_have_text("Neue Version verfügbar: „Lamm-Lampe“")
     await expect(seite.locator("#neuSatz")).to_have_text(satz)
     knopf = seite.locator("#neuMehrKnopf")
     await expect(knopf).to_have_text(N_MEHR)
@@ -4223,7 +4224,7 @@ async def test_hinweis_zeigt_den_satz_der_wartenden_version(versionen):
     await expect(hinweis.locator("button")).to_have_text([N_MEHR, "Später", "Aktualisieren"])
     await expect(seite.locator("#neuMehr")).to_be_hidden()
     lage = await seite.evaluate(LAGE_NEU)
-    assert lage == {"titel": "Neue Version verfügbar: Lamm-Lampe", "satz": satz, "kurz": None, "rest": None,
+    assert lage == {"titel": "Neue Version verfügbar: „Lamm-Lampe“", "satz": satz, "kurz": None, "rest": None,
                     "knopf": [N_MEHR, "false"], "gruppen": None}, lage
     sichtbar = await hinweis.inner_text()
     assert sichtbar.count(satz) == 1 and not [p for p in punkte if p in sichtbar], sichtbar
@@ -4287,7 +4288,7 @@ async def test_mehr_erfahren_klappt_die_punkte_im_hinweis_auf_und_zu(versionen):
     satz, punkte = notizen[h + 1]["de"]
     hinweis = await version_wartet(seite, ausliefern, "Lamm-Lampe", notizen)
     knopf, mehr = seite.locator("#neuMehrKnopf"), seite.locator("#neuMehr")
-    anfang = {"titel": "Neue Version verfügbar: Lamm-Lampe", "satz": satz, "kurz": None, "rest": None,
+    anfang = {"titel": "Neue Version verfügbar: „Lamm-Lampe“", "satz": satz, "kurz": None, "rest": None,
               "knopf": [N_MEHR, "false"], "gruppen": None}
     await expect(knopf).to_have_text(N_MEHR)
     assert await seite.evaluate(LAGE_NEU) == anfang
@@ -4332,7 +4333,7 @@ async def test_mehrere_notizen_werden_zusammengefasst_neueste_zuerst(versionen):
     await expect(seite.locator("#neuSatz")).to_have_text(n_mehrere(3))
     await expect(seite.locator("#neuKurz li")).to_have_text(saetze(notizen))
     lage = await seite.evaluate(LAGE_NEU)
-    assert lage == {"titel": "Neue Version verfügbar: Lamm-Lampe", "satz": n_mehrere(3), "kurz": saetze(notizen), "rest": "",
+    assert lage == {"titel": "Neue Version verfügbar: „Lamm-Lampe“", "satz": n_mehrere(3), "kurz": saetze(notizen), "rest": "",
                     "knopf": [N_MEHR, "false"], "gruppen": None}, lage
     assert "weitere" not in await hinweis.inner_text()
     await knopf.click()
@@ -4387,12 +4388,12 @@ async def test_hinweis_ohne_neue_notiz_oder_mit_altem_helfer_zeigt_den_standards
     h = hoechste_notiz()
 
     async def standard(wort):
-        await expect(seite.locator("#neuTitel")).to_have_text("Neue Version verfügbar: " + wort)
+        await expect(seite.locator("#neuTitel")).to_have_text("Neue Version verfügbar: „" + wort + "“")
         await expect(seite.locator("#neuSatz")).to_have_text(N_STANDARD)
         await expect(seite.locator("#neuMehrKnopf")).to_be_hidden()
         await expect(seite.locator("#neu button")).to_have_text(["Später", "Aktualisieren"])
         lage = await seite.evaluate(LAGE_NEU)
-        assert lage == {"titel": "Neue Version verfügbar: " + wort, "satz": N_STANDARD, "kurz": None, "rest": None,
+        assert lage == {"titel": "Neue Version verfügbar: „" + wort + "“", "satz": N_STANDARD, "kurz": None, "rest": None,
                         "knopf": None, "gruppen": None}, lage
         assert N_MEHR not in await seite.locator("#neu").inner_text()
 
@@ -4427,7 +4428,7 @@ async def test_hinweis_bei_unlesbarem_vorrat_zeigt_den_standardsatz(versionen):
     seite.on("pageerror", lambda f: skript.append(str(f)))
     await seite.reload()
     await expect(hinweis).to_be_visible(timeout=15000)
-    await expect(seite.locator("#neuTitel")).to_have_text("Neue Version verfügbar: Lamm-Lampe")
+    await expect(seite.locator("#neuTitel")).to_have_text("Neue Version verfügbar: „Lamm-Lampe“")
     await expect(seite.locator("#neuSatz")).to_have_text(N_STANDARD)
     await expect(seite.locator("#neuMehrKnopf")).to_be_hidden()
     await expect(hinweis.locator("button")).to_have_text(["Später", "Aktualisieren"])
@@ -4512,7 +4513,7 @@ async def test_aufklappzustand_gehoert_zum_erscheinen_des_hinweises(versionen):
     await expect(hinweis).to_be_hidden()
     await seite.reload()
     await zugeklappt_da()
-    await expect(seite.locator("#neuTitel")).to_have_text("Neue Version verfügbar: Lamm-Lampe")
+    await expect(seite.locator("#neuTitel")).to_have_text("Neue Version verfügbar: „Lamm-Lampe“")
 
 
 async def test_einstellungen_zeigen_den_satz_der_wartenden_version(versionen):
@@ -4527,7 +4528,7 @@ async def test_einstellungen_zeigen_den_satz_der_wartenden_version(versionen):
     leer = "(document.querySelector('#versionSatz')?.textContent ?? '').trim() === ''"
 
     async def wartet(wort, text):
-        await expect(status).to_have_text(V_DA + wort, timeout=15000)
+        await expect(status).to_have_text(V_DA + "„" + wort + "“", timeout=15000)
         await expect(knopf).to_have_text(V_LADEN)
         await expect(satz).to_be_visible()
         await expect(satz).to_contain_text(text)
@@ -4569,7 +4570,7 @@ async def test_einstellungen_zeigen_den_satz_der_wartenden_version(versionen):
     sichtbar = await wartet("Lamm-Laterne", n_mehrere(3))
     await expect(block.locator("li")).to_have_text(saetze(drei))
     assert sichtbar.count(n_mehrere(3)) == 1 and [sichtbar.count(s) for s in saetze(drei)] == [1, 1, 1], sichtbar
-    assert sichtbar.index(V_DA + "Lamm-Laterne") < sichtbar.index(n_mehrere(3)) < sichtbar.index(saetze(drei)[0]), sichtbar
+    assert sichtbar.index(V_DA + "„Lamm-Laterne“") < sichtbar.index(n_mehrere(3)) < sichtbar.index(saetze(drei)[0]), sichtbar
     # Nach „Später“ auf dem Plan steht der Satz weiter in den Einstellungen, derselbe wie im Hinweis.
     await seite.keyboard.press("Escape")
     await expect(seite.locator("#dlg")).to_be_hidden()
@@ -4600,7 +4601,7 @@ async def test_hinweis_zeigt_die_notizen_auf_englisch(versionen, planer):
     knopf, da = seite.locator("#neuMehrKnopf"), "New version available: "
     # Ohne neue Notiz.
     await version_wartet(seite, ausliefern, "Lamm-Lampe", da=da)
-    await expect(seite.locator("#neuTitel")).to_have_text(da + "Lamm-Lampe")
+    await expect(seite.locator("#neuTitel")).to_have_text(da + "‘Lamm-Lampe’")
     await expect(seite.locator("#neuSatz")).to_have_text("Small fixes and improvements.")
     await expect(knopf).to_be_hidden()
     await expect(seite.locator("#neu button")).to_have_text(["Later", "Update"])
@@ -4657,7 +4658,7 @@ async def test_aenderungsnotizen_zugaenglich_hell_und_dunkel(versionen, dunkel):
     await pruefen("zugeklappt", "false")
     # Die Einstellungen mit dem Satz.
     status, _ = await versionsblock(seite)
-    await expect(status).to_have_text(V_DA + "Lamm-Lampe")
+    await expect(status).to_have_text(V_DA + "„Lamm-Lampe“")
     await expect(seite.locator("#versionSatz")).to_have_text(eine[h + 1]["de"][0])
     await expect(seite.locator("#versionSatz")).to_be_visible()
     assert await axe(seite, "color-contrast") == []
@@ -5116,14 +5117,14 @@ async def test_hinweis_und_versions_hinweis_nie_zugleich(versionen):
     ausliefern("Lamm-Lampe")
     await seite.evaluate(NACHSEHEN)
     await expect(neu).to_be_visible(timeout=15000)
-    await expect(neu).to_contain_text("Neue Version verfügbar: Lamm-Lampe")
+    await expect(neu).to_contain_text("Neue Version verfügbar: „Lamm-Lampe“")
     await expect(tipp).to_be_hidden()
     await nie_beide()
     assert await seite.evaluate(MERKER) is None
     # Die Version wartet schon beim Laden: `#neu` steht da, `#tipp` nicht.
     await seite.reload()
     await expect(neu).to_be_visible(timeout=15000)
-    await expect(neu).to_contain_text("Neue Version verfügbar: Lamm-Lampe")
+    await expect(neu).to_contain_text("Neue Version verfügbar: „Lamm-Lampe“")
     await seite.wait_for_timeout(500)
     await expect(neu).to_be_visible()
     await expect(tipp).to_be_hidden()
@@ -5187,7 +5188,7 @@ async def test_hinweis_blitzt_beim_laden_nicht_vor_dem_versions_hinweis_auf(vers
             await seite.context.add_init_script(ANMELDUNG_SPAET)
         await seite.reload()
         await expect(neu).to_be_visible(timeout=15000)
-        await expect(neu).to_contain_text("Neue Version verfügbar: Lamm-Lampe")
+        await expect(neu).to_contain_text("Neue Version verfügbar: „Lamm-Lampe“")
         await seite.wait_for_timeout(500)
         assert await seite.evaluate("navigator.userAgent") == IPHONE_SAFARI
         assert await beobachtet(seite) == {"beide": 0, "gesehen": 0, "erster": None}, f"aufgeblitzt (späte Anmeldung: {spaet})"
@@ -5444,7 +5445,7 @@ async def test_notizen_wechseln_mit_der_sprache_ohne_neuladen(versionen, planer)
     planer.person_aendern(nr, ida, {"sprache": "en"})
     await expect(seite.locator("html")).to_have_attribute("lang", "en", timeout=NACHZIEHEN_MS)
     knopf = seite.locator("#neuMehrKnopf")
-    await expect(seite.locator("#neuTitel")).to_have_text("New version available: Lamm-Lampe")
+    await expect(seite.locator("#neuTitel")).to_have_text("New version available: ‘Lamm-Lampe’")
     await expect(seite.locator("#neuSatz")).to_have_text("3 updates at once:")
     await expect(seite.locator("#neuKurz li")).to_have_text(saetze(drei, "en"))
     await expect(seite.locator("#neu button")).to_have_text(["More info", "Later", "Update"])
@@ -6484,7 +6485,12 @@ async def test_stiller_wechsel_zeigt_einmal_aktualisiert(versionen):
     seite = await still_ausliefern(seite, ausliefern, "Lamm-Lampe", notizen)
     hinweis = seite.locator("#neu")
     await expect(hinweis).to_be_visible(timeout=15000)
-    await expect(seite.locator("#neuTitel")).to_have_text("Aktualisiert: Lamm-Lampe")
+    await expect(seite.locator("#neuTitel")).to_have_text("Aktualisiert: Du benutzt jetzt die Version „Lamm-Lampe“.")
+    # Auch auf einem sehr schmalen Handy wird nichts abgeschnitten (#96).
+    await seite.set_viewport_size({"width": 320, "height": 640})
+    abgeschnitten = await seite.evaluate("""() => { const t = document.querySelector('#neuTitel'), k = document.querySelector('#neu').getBoundingClientRect();
+        return {titel: t.scrollWidth > t.clientWidth + 1, hoch: t.scrollHeight > t.clientHeight + 1, rechts: k.right > innerWidth + 1, links: k.left < -1}; }""")
+    assert abgeschnitten == {"titel": False, "hoch": False, "rechts": False, "links": False}, abgeschnitten
     await expect(seite.locator("#neuSatz")).to_have_text(satz)
     await expect(seite.locator("#neuSpaeter")).to_be_hidden()
     await expect(seite.locator("#neuLaden")).to_have_text("OK")
@@ -6513,7 +6519,7 @@ async def test_mehrere_verpasste_versionen_werden_zusammengefasst(versionen):
     seite, ausliefern = versionen
     fuenf = probe_notizen(hoechste_notiz(), 5)
     seite = await still_ausliefern(seite, ausliefern, "Lamm-Lampe", fuenf)
-    await expect(seite.locator("#neuTitel")).to_have_text("Aktualisiert: Lamm-Lampe", timeout=15000)
+    await expect(seite.locator("#neuTitel")).to_have_text("Aktualisiert: Du benutzt jetzt die Version „Lamm-Lampe“.", timeout=15000)
     await expect(seite.locator("#neuSatz")).to_have_text("5 Aktualisierungen auf einmal:")
     await expect(seite.locator("#neuKurz li")).to_have_text(saetze(fuenf)[:4])
 
@@ -6548,7 +6554,7 @@ async def test_wartende_version_geht_vor_aktualisiert(versionen):
     await seite.evaluate(NACHSEHEN)
     await warte_bis_wartet(seite)
     await seite.reload()
-    await expect(seite.locator("#neuTitel")).to_have_text("Neue Version verfügbar: Lamm-Lampe", timeout=15000)
+    await expect(seite.locator("#neuTitel")).to_have_text("Neue Version verfügbar: „Lamm-Lampe“", timeout=15000)
     await expect(seite.locator("#neuSpaeter")).to_be_visible()
     await expect(seite.locator("#neuLaden")).to_have_text("Aktualisieren")
 
@@ -6595,7 +6601,7 @@ async def test_aktualisiert_und_liste_auf_englisch(versionen, planer):
     planer.person_aendern(nr, next(p["id"] for p in planer.personen(nr) if p["name"] == "Ida"), {"sprache": "en"})
     await seite.evaluate("localStorage.removeItem('paula.notiz')")
     await seite.reload()
-    await expect(seite.locator("#neuTitel")).to_have_text(re.compile("^Updated: "), timeout=15000)
+    await expect(seite.locator("#neuTitel")).to_have_text(re.compile("^Updated: You're now using version ‘"), timeout=15000)
     await expect(seite.locator("#neuLaden")).to_have_text("OK")
     await seite.click("#meBtn")
     await seite.locator('#dlg [data-seite="wasneu"]').click()
@@ -7162,3 +7168,100 @@ async def test_ohne_texte_im_vorrat_steht_ein_fester_ersatzsatz(buehne, browser,
     await expect(seite_text).to_contain_text(ERSATZ_DE, use_inner_text=True)
     await expect(seite_text).to_contain_text(ERSATZ_EN, use_inner_text=True)
     await kontext.close()
+
+
+# ---- „Stand von …“ an gespeicherten Daten (Issue #76, PWA-16) ---------------------------------------------------------
+
+ORT_VORRAT = "'paula.plan.' + location.pathname.split('/')[2]"
+# Vorrat neu schreiben: mit Hülle (v2) und einem Abrufzeitpunkt in Ortszeit des Browsers; ohne Zeit: der Plan allein (alter Stand).
+VORRAT_SETZEN = """([jahr, monat, tag, std, min, tage_zurueck, huelle]) => {
+  const ort = %s, roh = JSON.parse(localStorage.getItem(ort)), plan = roh.plan || roh;
+  let zeit = new Date(jahr, monat - 1, tag, std, min);
+  if (tage_zurueck) zeit = new Date(Date.now() - tage_zurueck * 86400000);
+  localStorage.setItem(ort, JSON.stringify(huelle ? { v: 2, abgerufen: zeit.toISOString(), plan } : plan));
+}""" % ORT_VORRAT
+
+
+async def vorrat_stand_setzen(seite, *, ort=(2026, 12, 27, 14, 5), tage_zurueck=0, huelle=True):
+    await seite.evaluate(VORRAT_SETZEN, [*ort, tage_zurueck, huelle])
+
+
+async def test_vorrat_traegt_den_abrufzeitpunkt_in_einem_eintrag(buehne):
+    # AC-1: GIVEN die App hat den Plan geladen / WHEN der Vorrat gelesen wird / THEN steht in einem einzigen Eintrag
+    # der Plan samt Abrufzeitpunkt (nicht älter als eine Minute).
+    seite = await buehne["oeffnen"](HANDY)
+    await expect(seite.locator("#pager .card", has_text="Kartoffelsalat vorbereiten")).to_be_visible()
+    roh = await seite.evaluate(f"JSON.parse(localStorage.getItem({ORT_VORRAT}))")
+    assert roh["v"] == 2 and roh["plan"]["event"]["titel"] == "Weihnachtstage", roh.keys()
+    alter = await seite.evaluate(f"Date.now() - Date.parse(JSON.parse(localStorage.getItem({ORT_VORRAT})).abgerufen)")
+    assert 0 <= alter < 60_000, alter
+
+
+@pytest.mark.parametrize("grund", ["ohne_netz", "stoerung"])
+async def test_ohne_netz_steht_der_stand_unter_der_zeile(buehne, grund):
+    # AC-2/AC-3/AC-4: GIVEN ein Vorrat mit Stand 27.12. 14:05 / WHEN die App ohne Netz bzw. bei Störung startet
+    # THEN zeigt sie den Plan, die Netz-Zeile und darunter „Stand von So., 27.12., 14:05“; mit dem Netz gehen beide weg.
+    seite = await buehne["oeffnen"](HANDY)
+    karte = seite.locator("#pager .card", has_text="Kartoffelsalat vorbereiten")
+    await expect(karte).to_be_visible()
+    await helfer_bereit(seite)
+    await vorrat_stand_setzen(seite)
+    if grund == "ohne_netz":
+        await seite.context.set_offline(True)
+    else:
+        await seite.route(EVENT_API, stoerung)
+    await seite.reload()
+    await expect(karte).to_be_visible()
+    zeile, stand = seite.locator("#netz"), seite.locator("#stand")
+    await expect(zeile).to_have_text(ZEILE_OHNE_NETZ if grund == "ohne_netz" else ZEILE_GESTOERT)
+    await expect(stand).to_be_visible()
+    await expect(stand).to_have_text("Stand von So., 27.12., 14:05")
+    await seite.evaluate("window.__ohneNeuladen = true")
+    if grund == "ohne_netz":
+        await seite.context.set_offline(False)
+    else:
+        await seite.unroute(EVENT_API)
+    await von_selbst(seite, PLAN_DA_ZEILE_WEG(seite))
+    await expect(stand).to_be_hidden()
+    assert await seite.evaluate("window.__ohneNeuladen === true"), "die Seite wurde neu geladen"
+
+
+async def test_stand_in_englisch(buehne):
+    # AC-3 (Englisch): „As of …“ in der Sprache der App.
+    seite = await buehne["oeffnen"](HANDY)
+    await expect(seite.locator("#pager .card", has_text="Kartoffelsalat vorbereiten")).to_be_visible()
+    await helfer_bereit(seite)
+    await vorrat_stand_setzen(seite)
+    await seite.evaluate(f"(() => {{ const o = {ORT_VORRAT}, r = JSON.parse(localStorage.getItem(o)); r.plan.event.sprache = 'en'; "
+                         "r.plan.personen.forEach(p => { p.sprache = 'en'; }); localStorage.setItem(o, JSON.stringify(r)); })()")
+    await seite.context.set_offline(True)
+    await seite.reload()
+    await expect(seite.locator("#stand")).to_have_text(re.compile(r"^As of \w{3},? 12/27(/\d+)?, 2:05\s?PM$"))
+
+
+async def test_alter_vorrat_ohne_huelle_zeigt_keinen_stand(buehne):
+    # AC-5: GIVEN ein Vorrat ohne Hülle (alter Stand) / WHEN die App ohne Netz startet / THEN Plan, aber keine Stand-Zeile.
+    seite = await buehne["oeffnen"](HANDY)
+    karte = seite.locator("#pager .card", has_text="Kartoffelsalat vorbereiten")
+    await expect(karte).to_be_visible()
+    await helfer_bereit(seite)
+    await vorrat_stand_setzen(seite, huelle=False)
+    await seite.context.set_offline(True)
+    await seite.reload()
+    await expect(karte).to_be_visible()
+    await expect(seite.locator("#netz")).to_be_visible()
+    await expect(seite.locator("#stand")).to_be_hidden()
+
+
+async def test_zu_alter_vorrat_wird_nicht_mehr_gezeigt(buehne):
+    # AC-6: GIVEN ein Vorrat, der 31 Tage alt ist / WHEN die App ohne Netz startet / THEN nicht der Plan, sondern
+    # „Keine Verbindung …“; der Vorrat ist gelöscht.
+    seite = await buehne["oeffnen"](HANDY)
+    await expect(seite.locator("#pager .card", has_text="Kartoffelsalat vorbereiten")).to_be_visible()
+    await helfer_bereit(seite)
+    await vorrat_stand_setzen(seite, tage_zurueck=31)
+    await seite.context.set_offline(True)
+    await seite.reload()
+    await expect(seite.locator("#hinweis")).to_have_text(START_OHNE_NETZ)
+    await expect(seite.locator("#pager .card")).to_have_count(0)
+    assert await seite.evaluate(f"localStorage.getItem({ORT_VORRAT})") is None
