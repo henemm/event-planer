@@ -1,69 +1,235 @@
-.....................................F.................................. [ 10%]
-....................................F................................... [ 20%]
-................FFFFF................................................... [ 30%]
-...............................FF....................................... [ 40%]
-........................................................................ [ 50%]
-........................................................................ [ 60%]
-........................................................................ [ 70%]
-........................................................................ [ 80%]
-........................................................................ [ 90%]
-......................................................................   [100%]
+........................................................................ [  9%]
+....................................F................................... [ 19%]
+.....................FFFF............................................... [ 29%]
+........................................................................ [ 39%]
+.......................FFF.............................................. [ 49%]
+........................................................................ [ 59%]
+........................................................................ [ 69%]
+........................................................................ [ 79%]
+........................................................................ [ 89%]
+........................................................................ [ 99%]
+......                                                                   [100%]
 =================================== FAILURES ===================================
-E   Failed: Belegprogramm endete ohne OEFFNEN: lines>...
-          |     )
-          |     ^
-          |   File "~/.cache/paula/mcp-beleg/lib/python3.14/site-packages/mcp/client/session.py", line 594, in send_request
-          |     raw = await self._request_raw(
-          |           ^^^^^^^^^^^^^^^^^^^^^^^^
-          |         data, type(request).name_param, request_read_timeout_seconds, progress_callback, metadata
-          |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-          |     )
-          |     ^
-          |   File "~/.cache/paula/mcp-beleg/lib/python3.14/site-packages/mcp/client/session.py", line 653, in _request_raw
-          |     raw = await self._run_middleware(method, data.get("params"), opts, write)
-          |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-          |   File "~/.cache/paula/mcp-beleg/lib/python3.14/site-packages/mcp/client/session.py", line 677, in _run_middleware
-          |     return await send_through(self._layers, method, params, lambda final: write(method, final, opts))
-          |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-          |   File "~/.cache/paula/mcp-beleg/lib/python3.14/site-packages/mcp/shared/_middleware.py", line 87, in send_through
-          |     return await write(params) or {}
-          |            ^^^^^^^^^^^^^^^^^^^
-          |   File "~/.cache/paula/mcp-beleg/lib/python3.14/site-packages/mcp/client/session.py", line 651, in write
-          |     return await self._dispatcher.send_raw_request(method, params, {**opts, "headers": headers})
-          |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-          |   File "~/.cache/paula/mcp-beleg/lib/python3.14/site-packages/mcp/shared/jsonrpc_dispatcher.py", line 471, in send_raw_request
-          |     raise outcome.error_type.from_error_data(outcome.error)
-          | mcp.shared.exceptions.MCPError: Not Found
-          +------------------------------------
-tests/test_anmeldung.py:355: Failed: Belegprogramm endete ohne OEFFNEN: lines>...
-E   AssertionError: anmeldung.titel
-    assert None == 'Claude mit Paula verbinden'
-     +  where None = <built-in method get of dict object at 0x10bead840>('anmeldung.titel')
-     +    where <built-in method get of dict object at 0x10bead840> = {'art.programm': 'Programm', 'art.essen': 'Essen', 'art.einkauf': 'Einkauf', 'art.aufgabe': 'Aufgabe', ...}.get
-tests/test_auslieferung.py:1493: AssertionError: anmeldung.titel
-E   aiohttp.client_exceptions.ContentTypeError: 404, message='Attempt to decode JSON with unexpected mimetype: text/plain; charset=utf-8', url='http://127.0.0.1:61056/.well-known/oauth-protected-resource/mcp'
-~/Developer/event-planer/.venv/lib/python3.14/site-packages/aiohttp/client_reqrep.py:965: aiohttp.client_exceptions.ContentTypeError: 404, message='Attempt to decode JSON with unexpected mimetype: text/plain; charset=utf-8', url='http://127.0.0.1:61056/.well-known/oauth-protected-resource/mcp'
-E   AssertionError: assert 404 == 201
-     +  where 404 = <ClientResponse(http://127.0.0.1:61061/register) [404 Not Found]>\n<CIMultiDictProxy('Content-Type': 'text/plain; charset=utf-8', 'Content-Length': '14', 'Date': 'Mon, 28 Dec 2026 08:13:21 GMT', 'Server': 'Python/3.14 aiohttp/3.14.5')>\n.status
-tests/test_dienst.py:1118: AssertionError: assert 404 == 201
+_____________ test_texte_zur_claude_anmeldung_in_beiden_katalogen ______________
+tests/test_auslieferung.py:1518: in test_texte_zur_claude_anmeldung_in_beiden_katalogen
+    assert texte.KATALOGE["de"].get(schluessel) == de, schluessel
+E   AssertionError: app.claude.anmelden.titel
+E   assert None == 'Anmelden statt Adresse'
+E    +  where None = <built-in method get of dict object at 0x10bf97400>('app.claude.anmelden.titel')
+E    +    where <built-in method get of dict object at 0x10bf97400> = {'art.programm': 'Programm', 'art.essen': 'Essen', 'art.einkauf': 'Einkauf', 'art.aufgabe': 'Aufgabe', ...}.get
+__________________________ test_claude_code_und_liste __________________________
+tests/test_dienst.py:1237: in test_claude_code_und_liste
+    leer = await _liste(dienst, event, marta)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_dienst.py:1228: in _liste
+    assert antwort.status == 200, await antwort.text()
 E   AssertionError: 404: Not Found
-tests/anmelden.py:30: AssertionError: 404: Not Found
+E   assert 404 == 200
+E    +  where 404 = <ClientResponse(http://127.0.0.1:55074/api/e/7xjyDNdOIXVFlmAK7KhvKg/personen/1/claude) [404 Not Found]>\n<CIMultiDictPr...rset=utf-8', 'Content-Length': '14', 'Date': 'Mon, 28 Dec 2026 09:17:32 GMT', 'Server': 'Python/3.14 aiohttp/3.14.5')>\n.status
+___________________ test_claude_familie_trennen_wirkt_sofort ___________________
+tests/test_dienst.py:1268: in test_claude_familie_trennen_wirkt_sofort
+    liste = (await _liste(dienst, event, marta))["liste"]
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_dienst.py:1228: in _liste
+    assert antwort.status == 200, await antwort.text()
 E   AssertionError: 404: Not Found
-tests/anmelden.py:30: AssertionError: 404: Not Found
+E   assert 404 == 200
+E    +  where 404 = <ClientResponse(http://127.0.0.1:55076/api/e/RRIb3uN9r2VybwdSFDx46A/personen/1/claude) [404 Not Found]>\n<CIMultiDictPr...rset=utf-8', 'Content-Length': '14', 'Date': 'Mon, 28 Dec 2026 09:17:32 GMT', 'Server': 'Python/3.14 aiohttp/3.14.5')>\n.status
+____________________ test_fremde_verbindung_nicht_trennbar _____________________
+tests/test_dienst.py:1285: in test_fremde_verbindung_nicht_trennbar
+    familie = (await _liste(dienst, event, personen["Jonas"]))["liste"][0]["id"]
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_dienst.py:1228: in _liste
+    assert antwort.status == 200, await antwort.text()
 E   AssertionError: 404: Not Found
-tests/anmelden.py:30: AssertionError: 404: Not Found
-E   AssertionError: 404: Not Found
-tests/anmelden.py:30: AssertionError: 404: Not Found
-E   AssertionError: 404: Not Found
-tests/anmelden.py:30: AssertionError: 404: Not Found
+E   assert 404 == 200
+E    +  where 404 = <ClientResponse(http://127.0.0.1:55078/api/e/TduLBq4S7WHRP8I-IrKcDw/personen/2/claude) [404 Not Found]>\n<CIMultiDictPr...rset=utf-8', 'Content-Length': '14', 'Date': 'Mon, 28 Dec 2026 09:17:32 GMT', 'Server': 'Python/3.14 aiohttp/3.14.5')>\n.status
+_____________ test_adresse_trennen_laesst_kalender_und_anmeldungen _____________
+tests/test_dienst.py:1307: in test_adresse_trennen_laesst_kalender_und_anmeldungen
+    assert (await dienst.delete(_claude(event, marta) + "/adresse")).status == 204
+E   AssertionError: assert 404 == 204
+E    +  where 404 = <ClientResponse(http://127.0.0.1:55080/api/e/O7L1WgwHw_cKJruJ04mXQw/personen/1/claude/adresse) [404 Not Found]>\n<CIMul...rset=utf-8', 'Content-Length': '14', 'Date': 'Mon, 28 Dec 2026 09:17:33 GMT', 'Server': 'Python/3.14 aiohttp/3.14.5')>\n.status
+_____________________ test_claude_code_und_liste[buehne0] ______________________
+tests/test_oberflaeche.py:849: in test_claude_code_und_liste
+    await expect(seite.locator("#dlg")).to_contain_text("Anmelden statt Adresse")
+E   AssertionError: Locator expected to contain text 'Anmelden statt Adresse'
+E   Actual value: Mit Claude verbinden×Mit dieser Adresse kennt Claude den Planer und weiß, dass Ida spricht. In der Claude-App unter Konnektoren einfügen.http://127.0.0.1:55439/mcp/5fJSiHvVeTyd5tUe3oRodctoSsBf9XR4Adresse kopierenClaude ist schon mit einem anderen deiner Events verbunden? Dann musst du nichts neu einrichten. Sag Claude: „Nimm dieses Event auf“ und gib ihm diese Adresse.Zurück 
+E   Call log:
+E     - Expect "to_contain_text" locator("#dlg") with timeout 5000ms
+E     - waiting for locator("#dlg")
+E       - locator resolved to <dialog open="" id="dlg" class="">…</dialog>
+E       - unexpected value "Mit Claude verbinden×Mit dieser Adresse kennt Claude den Planer und weiß, dass Ida spricht. In der Claude-App unter Konnektoren einfügen.Adresse kopierenClaude ist schon mit einem anderen deiner Events verbunden? Dann musst du nichts neu einrichten. Sag Claude: „Nimm dieses Event auf“ und gib ihm diese Adresse.Zurück"
+E       13 × locator resolved to <dialog open="" id="dlg" class="">…</dialog>
+E          - unexpected value "Mit Claude verbinden×Mit dieser Adresse kennt Claude den Planer und weiß, dass Ida spricht. In der Claude-App unter Konnektoren einfügen.http://127.0.0.1:55439/mcp/5fJSiHvVeTyd5tUe3oRodctoSsBf9XR4Adresse kopierenClaude ist schon mit einem anderen deiner Events verbunden? Dann musst du nichts neu einrichten. Sag Claude: „Nimm dieses Event auf“ und gib ihm diese Adresse.Zurück"
+E   
+E   Aria snapshot:
+E   - dialog:
+E     - heading "Mit Claude verbinden" [level=2]
+E     - button "Schließen": ×
+E     - paragraph: Mit dieser Adresse kennt Claude den Planer und weiß, dass Ida spricht. In der Claude-App unter Konnektoren einfügen.
+E     - text: http://127.0.0.1:55439/mcp/5fJSiHvVeTyd5tUe3oRodctoSsBf9XR4
+E     - button "Adresse kopieren"
+E     - paragraph: "Claude ist schon mit einem anderen deiner Events verbunden? Dann musst du nichts neu einrichten. Sag Claude: „Nimm dieses Event auf“ und gib ihm diese Adresse."
+E     - button "Zurück"
+_______________________ test_claude_liste_leer[buehne0] ________________________
+tests/test_oberflaeche.py:878: in test_claude_liste_leer
+    await expect(seite.locator("#claudeListe")).to_contain_text("Noch keine Anmeldung.")
+E   AssertionError: Locator expected to contain text 'Noch keine Anmeldung.'
+E   Actual value: None
+E   Error: element(s) not found 
+E   Call log:
+E     - Expect "to_contain_text" locator("#claudeListe") with timeout 5000ms
+E     - waiting for locator("#claudeListe")
+E   
+E   Aria snapshot:
+E   - banner:
+E     - heading "Weihnachtstage" [level=1]
+E     - paragraph: Mi 23. bis So 27. Dezember · Paula plant
+E     - group "Ansicht":
+E       - button "Zeitraum" [pressed]:
+E         - img
+E         - text: Zeitraum
+E       - button "Tag":
+E         - img
+E         - text: Tag
+E     - button "Zurück": ‹
+E     - button "Heute"
+E     - button "Weiter": ›
+E     - button "Filter"
+E     - button "Einstellungen":
+E       - img "Ida": I
+E   - button "Vergangene Tage zeigen": ‹ 1 vergangener Tag
+E   - text: Möglichst bald ohne festen Tag 3/6
+E   - button "Baum besorgen erledigt" [pressed]
+E   - button "🎄 Baum besorgen"
+E   - button "Getränke bestellen erledigt" [pressed]
+E   - button "🛒 Getränke bestellen"
+E   - button "Gästezimmer herrichten erledigt" [pressed]
+E   - button "📌 Gästezimmer herrichten"
+E   - button "Geschenke einpacken erledigt"
+E   - button "spätestens 24.12. 📌 Geschenke einpacken Ida Lea 3/5":
+E     - text: spätestens 24.12. 📌 Geschenke einpacken
+E     - img "Ida": I
+E     - img "Lea": L
+E     - text: 3/5
+E   - button "Leihstühle zurückbringen erledigt"
+E   - button "spätestens 27.12. 📌 Leihstühle zurückbringen Tom":
+E     - text: spätestens 27.12. 📌 Leihstühle zurückbringen
+E     - img "Tom": T
+E   - button "Tischkarten basteln erledigt"
+E   - button "📌 Tischkarten basteln Lea":
+E     - text: 📌 Tischkarten basteln
+E     - img "Lea": L
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag
+E   - text: 24 Donnerstag Heute 1/6
+E   - 'button "Spätestens heute: 📌 Geschenke einpacken"'
+E   - text: Früh
+E   - button "Frische Brötchen holen erledigt" [pressed]
+E   - button "🛒 Frische Brötchen holen"
+E   - text: Vormittag
+E   - button "Kartoffelsalat vorbereiten erledigt"
+E   - button "🍽️ Kartoffelsalat vorbereiten Ida 2/4":
+E     - text: 🍽️ Kartoffelsalat vorbereiten
+E     - img "Ida": I
+E     - text: 2/4
+E   - text: Nachmittag
+E   - button "Spaziergang am See erledigt"
+E   - button "14:00 · 1,5 Std. 🎉 Spaziergang am See Alle"
+E   - button "Tisch decken erledigt"
+E   - button "📌 Tisch decken Lea":
+E     - text: 📌 Tisch decken
+E     - img "Lea": L
+E   - button "Bescherung erledigt"
+E   - button "17:30 · 1 Std. 🎁 Bescherung Alle"
+E   - text: Abend
+E   - button "Würstchen und Kartoffelsalat erledigt"
+E   - button "19:00 · 1,5 Std. 🍽️ Würstchen und Kartoffelsalat Karl":
+E     - text: 19:00 · 1,5 Std. 🍽️ Würstchen und Kartoffelsalat
+E     - img "Karl": K
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E   - text: 25 Freitag 0/5 Vormittag
+E   - button "Rotkohl und Klöße erledigt"
+E   - button "🍽️ Rotkohl und Klöße Ida":
+E     - text: 🍽️ Rotkohl und Klöße
+E     - img "Ida": I
+E   - button "Gans in den Ofen erledigt"
+E   - button "10:00 · 4 Std. 🍽️ Gans in den Ofen Karl 1/3":
+E     - text: 10:00 · 4 Std. 🍽️ Gans in den Ofen
+E     - img "Karl": K
+E     - text: 1/3
+E   - text: Nachmittag
+E   - button "Festessen erledigt"
+E   - button "14:00 · 2 Std. 🎉 Festessen Alle"
+E   - text: Abend
+E   - button "Spieleabend erledigt"
+E   - button "🎲 Spieleabend Alle"
+E   - text: Irgendwann
+E   - button "Abwasch erledigt"
+E   - button "📌 Abwasch Tom Lea":
+E     - text: 📌 Abwasch
+E     - img "Tom": T
+E     - img "Lea": L
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E   - text: 26 Samstag 0/3 Vormittag
+E   - button "Brunch erledigt"
+E   - button "10:30 · 2 Std. 🍽️ Brunch Lea Kosten 25 €":
+E     - text: 10:30 · 2 Std. 🍽️ Brunch
+E     - img "Lea": L
+E     - text: Kosten 25 €
+E   - text: Nachmittag
+E   - button "Besuch bei Tante Greta erledigt"
+E   - button "15:00 · 3 Std. 🎉 Besuch bei Tante Greta Alle"
+E   - text: Abend
+E   - button "Reste-Essen erledigt"
+E   - button "🍽️ Reste-Essen"
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E   - text: 27 Sonntag 0/3
+E   - 'button "Spätestens an diesem Tag: 📌 Leihstühle zurückbringen"'
+E   - text: Vormittag
+E   - button "Aufräumen erledigt"
+E   - button "📌 Aufräumen Alle 0/4"
+E   - text: Nachmittag
+E   - button "Lea zum Bahnhof bringen erledigt"
+E   - button "15:00 · 1 Std. 🎉 Lea zum Bahnhof bringen Karl Lea":
+E     - text: 15:00 · 1 Std. 🎉 Lea zum Bahnhof bringen
+E     - img "Karl": K
+E     - img "Lea": L
+E   - text: Irgendwann
+E   - button "Leergut wegbringen erledigt"
+E   - button "🛒 Leergut wegbringen Tom":
+E     - text: 🛒 Leergut wegbringen
+E     - img "Tom": T
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E   - dialog:
+E     - heading "Mit Claude verbinden" [level=2]
+E     - button "Schließen": ×
+E     - paragraph: Mit dieser Adresse kennt Claude den Planer und weiß, dass Ida spricht. In der Claude-App unter Konnektoren einfügen.
+E     - text: http://127.0.0.1:55448/mcp/MyAKOMs1bKcF-NGQOqQJmhHNimgR_XvQ
+E     - button "Adresse kopieren"
+E     - paragraph: "Claude ist schon mit einem anderen deiner Events verbunden? Dann musst du nichts neu einrichten. Sag Claude: „Nimm dieses Event auf“ und gib ihm diese Adresse."
+E     - button "Zurück"
+_______ test_claude_trennen_fragt_vorher_nach_und_wirkt_sofort[buehne0] ________
+tests/test_oberflaeche.py:895: in test_claude_trennen_fragt_vorher_nach_und_wirkt_sofort
+    await expect(karte).to_have_count(1)
+E   AssertionError: Locator expected to have count '1'
+E   Actual value: 0 
+E   Call log:
+E     - Expect "to_have_count" locator("#claudeListe .karte").filter(has_text="Claude Desktop") with timeout 5000ms
+E     - waiting for locator("#claudeListe .karte").filter(has_text="Claude Desktop")
+E       14 × locator resolved to 0 elements
+E          - unexpected value "0"
 =========================== short test summary info ============================
-FAILED tests/test_anmeldung.py::test_belegprogramm_mit_mcp_sdk - Failed: Bele...
 FAILED tests/test_auslieferung.py::test_texte_zur_claude_anmeldung_in_beiden_katalogen
-FAILED tests/test_dienst.py::test_schalter_aus_neue_pfade_404 - aiohttp.clien...
-FAILED tests/test_dienst.py::test_register_nur_erlaubte_ruecksprunge - Assert...
-FAILED tests/test_dienst.py::test_authorize_und_token_mit_pkce - AssertionErr...
-FAILED tests/test_dienst.py::test_authorize_bremse_zeigt_wartehinweis - Asser...
-FAILED tests/test_dienst.py::test_resource_parameter - AssertionError: 404: N...
-FAILED tests/test_konnektor.py::test_bearer_zugang - AssertionError: 404: Not...
-FAILED tests/test_konnektor.py::test_adresse_laeuft_weiter - AssertionError: ...
-9 failed, 709 passed in 571.60s (0:09:31)
+FAILED tests/test_dienst.py::test_claude_code_und_liste - AssertionError: 404...
+FAILED tests/test_dienst.py::test_claude_familie_trennen_wirkt_sofort - Asser...
+FAILED tests/test_dienst.py::test_fremde_verbindung_nicht_trennbar - Assertio...
+FAILED tests/test_dienst.py::test_adresse_trennen_laesst_kalender_und_anmeldungen
+FAILED tests/test_oberflaeche.py::test_claude_code_und_liste[buehne0] - Asser...
+FAILED tests/test_oberflaeche.py::test_claude_liste_leer[buehne0] - Assertion...
+FAILED tests/test_oberflaeche.py::test_claude_trennen_fragt_vorher_nach_und_wirkt_sofort[buehne0]
+8 failed, 718 passed in 615.73s (0:10:15)
