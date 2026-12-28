@@ -13,12 +13,13 @@ import html
 import json
 import logging
 import subprocess
+import time
 from pathlib import Path
 
 import aiohttp
 from aiohttp import web
 
-from . import erinnern, kalender, konnektor, mail, melden, push, texte, versionswort
+from . import erinnern, geraetelog, kalender, konnektor, mail, melden, push, texte, versionswort
 from .einstellungen import Einstellungen
 from .regeln import Fehler
 from .speicher import Planer
@@ -36,6 +37,7 @@ _DATEI_ARTEN = {".js": "text/javascript", ".css": "text/css", ".svg": "image/svg
                 ".png": "image/png", ".html": "text/html", ".webp": "image/webp"}
 # Symbole der installierten App (erzeugt aus symbol.svg, siehe docs/umsetzung.md).
 _SYMBOLE = (("symbol-192.png", "192x192", "any"), ("symbol-512.png", "512x512", "any"), ("symbol-maske-512.png", "512x512", "maskable"))
+AUFRAEUMEN_ALLE_S = 6 * 60 * 60  # so oft löscht der Dienst Altes aus dem Protokoll der Geräte (geraetelog.py)
 ERINNERN_ALLE_S = 60  # so oft schaut der Dienst nach fälligen Erinnerungen
 # Der Link eines Events ist geheim: nichts von fremden Servern laden, die Adresse nicht weitersagen.
 _SEITE_KOEPFE = {
@@ -245,6 +247,48 @@ async def push_schluessel(anfrage: web.Request) -> web.Response:
     """Öffentlicher Schlüssel für Mitteilungen; `null`, solange die Instanz keine Erinnerungen verschickt."""
     geheim = anfrage.app[EINSTELLUNGEN].push_schluessel
     return web.json_response({"schluessel": push.oeffentlich(geheim) if geheim else None}, headers={"Cache-Control": "no-cache"})
+
+
+async def geraetelog_annehmen(anfrage: web.Request) -> web.Response:
+    """Fehler und Hänger vom Gerät, ohne Inhalte (PWA-25). Ohne Anmeldung, fest begrenzt; nie ein Fehler für das Gerät."""
+    bremsen = anfrage.app[BREMSEN]
+    try:
+        roh = await anfrage.read()  # ganz, auch wenn er in mehreren Stücken kommt; darüber hinaus hält `client_max_size`
+    except web.HTTPRequestEntityTooLarge:
+        return web.Response(status=413)
+    if len(roh) > geraetelog.KOERPER_MAX:
+        return web.Response(status=413)
+    try:
+        geprueft = geraetelog.pruefen(json.loads(roh))
+    except (ValueError, RecursionError):
+        geprueft = None
+    if not geprueft:
+        return web.Response(status=400)
+    geraet, zeilen = geprueft
+    if not (bremsen["log_geraet"].erlaubt(geraet) and bremsen["log_gesamt"].erlaubt()):
+        return web.Response(status=429)
+    try:
+        geraetelog.annehmen(anfrage.app[PLANER].db, geraet, zeilen, int(time.time() * 1000))
+    except Exception:  # eine Störung des Protokolls bleibt im Dienst-Log; das Gerät merkt nichts davon
+        logging.getLogger("paula.geraetelog").exception("Protokoll der Geräte gestört")
+        return web.Response(status=204)
+    return web.json_response({"ok": True})
+
+
+async def _aufraeumen(app: web.Application):
+    """Löscht regelmäßig, was die Frist des Protokolls der Geräte überschritten hat (auch ohne neue Meldungen)."""
+    async def schleife():
+        while True:
+            try:
+                geraetelog.aufraeumen(app[PLANER].db, int(time.time() * 1000))
+            except Exception:
+                logging.getLogger("paula.geraetelog").exception("Aufräumen des Protokolls gescheitert")
+            await asyncio.sleep(AUFRAEUMEN_ALLE_S)
+
+    aufgabe = asyncio.create_task(schleife())
+    yield
+    aufgabe.cancel()
+    await asyncio.gather(aufgabe, return_exceptions=True)
 
 
 async def datenschutz(anfrage: web.Request) -> web.Response:
@@ -604,12 +648,15 @@ def app_bauen(einstellungen: Einstellungen, planer: Planer | None = None) -> web
     app[BREMSEN] = {"adresse": mail.Bremse(*mail.JE_ADRESSE), "herkunft": mail.Bremse(*mail.JE_HERKUNFT),
                     "gesamt": mail.Bremse(*mail.GESAMT), "unterwegs": set(),
                     # Offene Seite „/neu“: 3 neue Events je Stunde je Herkunft, 30 je 24 Stunden insgesamt.
-                    "neu_herkunft": mail.Bremse(3, 60 * 60), "neu_gesamt": mail.Bremse(30, 24 * 60 * 60)}
+                    "neu_herkunft": mail.Bremse(3, 60 * 60), "neu_gesamt": mail.Bremse(30, 24 * 60 * 60),
+                    "log_geraet": mail.Bremse(geraetelog.ANFRAGEN_JE_STUNDE, 3600),
+                    "log_gesamt": mail.Bremse(geraetelog.ANFRAGEN_GESAMT_JE_STUNDE, 3600)}
 
     async def schliessen(app):
         app[PLANER].schliessen()
 
     app.on_cleanup.append(schliessen)
+    app.cleanup_ctx.append(_aufraeumen)
     if einstellungen.push_schluessel:
         app.cleanup_ctx.append(_erinnerungen)
     r = app.router
@@ -623,6 +670,7 @@ def app_bauen(einstellungen: Einstellungen, planer: Planer | None = None) -> web
     r.add_get("/api/texte/{sprache}", app_texte)
     r.add_get("/api/push", push_schluessel)
     r.add_get("/api/datenschutz", datenschutz)
+    r.add_post("/api/geraetelog", geraetelog_annehmen)
     r.add_get("/sw.js", app_helfer)
     r.add_get("/e/{schluessel}", app_seite)
     r.add_get("/app/{pfad:.+}", app_datei)

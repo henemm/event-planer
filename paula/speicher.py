@@ -137,6 +137,13 @@ SCHEMA = (
     CREATE INDEX oauth_token_verbindung ON oauth_token(verbindung_id);
     CREATE INDEX oauth_token_familie ON oauth_token(familie);
     """,
+    # Stufe 9 (Fehler und Hänger vom Gerät, #81): technische Ereignisse ohne Inhalte, 60 Tage ab Empfang (geraetelog.py).
+    """
+    CREATE TABLE geraetelog (
+        geraet TEXT NOT NULL, seq INTEGER NOT NULL, am INTEGER NOT NULL, art TEXT NOT NULL, daten TEXT,
+        empfangen INTEGER NOT NULL, PRIMARY KEY (geraet, seq));
+    CREATE INDEX geraetelog_empfangen ON geraetelog(empfangen);
+    """,
 )
 
 FARBEN = 8  # Anzahl der Farben für Personen-Kreise (Klassen .f0 bis .f7 in app.css)
