@@ -791,8 +791,8 @@ def test_wortlaut_der_aenderungsnotizen():
 TEXTE_INSTALLHINWEIS = {
     "app.installhinweis.titel": ("Dieses Event als App", "This event as an app"),
     "app.installhinweis.iphone": (
-        "Unten auf „Teilen“ tippen, dann „Zum Home-Bildschirm“ wählen. Die Schritte stehen auch in den Einstellungen.",
-        "Tap “Share” at the bottom, then choose “Add to Home Screen”. The steps are also in the settings."),
+        "In Safari auf „…“ und dann auf „Teilen“ tippen, danach „Zu Home-Bildschirm hinzufügen“ wählen. Die Schritte stehen auch in den Einstellungen.",
+        "In Safari, tap “…” and then “Share”, then choose “Add to Home Screen”. The steps are also in the settings."),
     "app.installhinweis.android": ("Das Event liegt dann mit seinem Namen auf dem Startbildschirm und öffnet sich ohne Adresszeile.",
                                    "The event then sits on the home screen under its own name and opens without an address bar."),
     "app.installhinweis.verstanden": ("Verstanden", "Got it"),
@@ -807,8 +807,8 @@ TEXTE_APP_INSTALLIEREN = {  # die Seite „App installieren“ der Einstellungen
     "app.installieren.jetzt": ("Jetzt installieren", "Install now"),
     "app.installieren.iphone.text": ("Das Event liegt dann wie eine App auf dem Home-Bildschirm.",
                                      "The event then sits on the Home Screen like an app."),
-    "app.installieren.iphone.1": ("In Safari unten auf „Teilen“ tippen.", "In Safari, tap “Share” at the bottom."),
-    "app.installieren.iphone.2": ("„Zum Home-Bildschirm“ wählen.", "Choose “Add to Home Screen”."),
+    "app.installieren.iphone.1": ("In Safari auf „…“ und dann auf „Teilen“ tippen. Siehst du „Teilen“ schon in der Leiste, tippe direkt darauf.", "In Safari, tap “…” and then “Share”. If you already see “Share” in the toolbar, tap it directly."),
+    "app.installieren.iphone.2": ("„Zu Home-Bildschirm hinzufügen“ wählen, „Als Web-App öffnen“ eingeschaltet lassen und „Hinzufügen“ tippen.", "Choose “Add to Home Screen”, leave “Open as Web App” switched on and tap “Add”."),
     "app.installieren.iphone.3": ("Die App dort öffnen und einmal den eigenen Namen wählen.",
                                   "Open the app there and pick your name once."),
     "app.installieren.sonst": ("Im Menü des Browsers gibt es dafür „App installieren“ oder „Zum Startbildschirm hinzufügen“.",

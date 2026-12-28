@@ -4724,15 +4724,15 @@ async def test_aufgeklappter_hinweis_ueberdeckt_die_kopfzeile_nie(versionen):
 # `beforeinstallprompt`, das die Seite auf Zuruf auslöst (`angebot()`); `prompt()` zählt in `window.promptAufrufe`.
 
 TH_TITEL = "Dieses Event als App"
-TH_IPHONE = "Unten auf „Teilen“ tippen, dann „Zum Home-Bildschirm“ wählen. Die Schritte stehen auch in den Einstellungen."
+TH_IPHONE = "In Safari auf „…“ und dann auf „Teilen“ tippen, danach „Zu Home-Bildschirm hinzufügen“ wählen. Die Schritte stehen auch in den Einstellungen."
 TH_ANDROID = "Das Event liegt dann mit seinem Namen auf dem Startbildschirm und öffnet sich ohne Adresszeile."
 TH_VERSTANDEN, TH_SPAETER, TH_INSTALLIEREN = "Verstanden", "Später", "Installieren"
 TH_EN_TITEL = "This event as an app"
-TH_EN_IPHONE = "Tap “Share” at the bottom, then choose “Add to Home Screen”. The steps are also in the settings."
+TH_EN_IPHONE = "In Safari, tap “…” and then “Share”, then choose “Add to Home Screen”. The steps are also in the settings."
 TH_EN_ANDROID = "The event then sits on the home screen under its own name and opens without an address bar."
 TH_EN_VERSTANDEN, TH_EN_SPAETER, TH_EN_INSTALLIEREN = "Got it", "Later", "Install"
 TH_SONST = "Im Menü des Browsers gibt es dafür „App installieren“ oder „Zum Startbildschirm hinzufügen“."
-TH_SCHRITTE = ["In Safari unten auf „Teilen“ tippen.", "„Zum Home-Bildschirm“ wählen.",
+TH_SCHRITTE = ["In Safari auf „…“ und dann auf „Teilen“ tippen. Siehst du „Teilen“ schon in der Leiste, tippe direkt darauf.", "„Zu Home-Bildschirm hinzufügen“ wählen, „Als Web-App öffnen“ eingeschaltet lassen und „Hinzufügen“ tippen.",
                "Die App dort öffnen und einmal den eigenen Namen wählen."]
 
 IPHONE_SAFARI = ("Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) "

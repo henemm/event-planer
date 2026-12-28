@@ -35,7 +35,7 @@ Platzhalter: `<ORDNER>` ist `/srv/paula`, `<ADRESSE>` die Unteradresse ohne `htt
 
 Auf einem Android-Gerät und einem iPhone, mit einem Test-Event von der Seite `/admin`:
 
-1. Link öffnen, Namen wählen, „App installieren“ (iPhone: Teilen, „Zum Home-Bildschirm“), die App vom Startbildschirm öffnen.
+1. Link öffnen, Namen wählen, „App installieren“ (iPhone: „…“, Teilen, „Zu Home-Bildschirm hinzufügen“), die App vom Startbildschirm öffnen.
 2. In den Einstellungen „Erinnerungen“, „Auf diesem Gerät einschalten“, Mitteilungen erlauben.
 3. Einen eigenen Eintrag mit Uhrzeit in etwa 35 Minuten anlegen (Erinnerung kommt 30 Minuten vorher), die Mitteilung abwarten und antippen: Die App öffnet das Event.
 4. Flugmodus an, einen Eintrag abhaken („Ohne Netz, Haken werden nachgetragen“), Flugmodus aus: Der Haken ist nach ein paar Sekunden auch auf dem anderen Gerät da.
