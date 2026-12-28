@@ -1071,3 +1071,26 @@ def test_datenschutz_nur_https_aus_der_umgebung():
     e = laden({"PAULA_DATENSCHUTZ_DE": " https://beispiel.example/d ", "PAULA_DATENSCHUTZ_EN": "javascript:alert(1)"})
     assert (e.datenschutz_de, e.datenschutz_en) == ("https://beispiel.example/d", "")
     assert laden({}).datenschutz_de == ""
+
+
+async def test_doppeltes_senden_desselben_hakens_aendert_nichts(fest):
+    # PWA-17 (#77): Das Gerät sendet je Haken den letzten gewünschten Zustand, kein Umschalten. Kommt derselbe Haken zweimal an
+    # (Wiederholung nach abgebrochener Verbindung), ändern weder Zustand noch Verlauf noch Stand sich ein zweites Mal.
+    dienst, pfad, stand = fest
+    ida = {"X-Paula-Person": str(stand["personen"][0]["id"])}
+    einkauf = (await (await dienst.post(pfad + "/eintraege", headers=ida, json={"titel": "Einkauf", "tag": "2026-12-23", "unterpunkte": ["Butter"]})).json())["eintrag"]
+    ziel = f"{pfad}/eintraege/{einkauf['id']}"
+    for adresse in (ziel, f"{ziel}/unterpunkte/{einkauf['unterpunkte'][0]['id']}"):
+        for _ in range(2):
+            antwort = await dienst.patch(adresse, headers=ida, json={"erledigt": True})
+            assert antwort.status == 200
+        zustand = await (await dienst.get(pfad)).json()
+        zeilen = (await (await dienst.get(ziel + "/verlauf")).json())["aenderungen"]
+        erledigt = next(e for e in zustand["eintraege"] if e["id"] == einkauf["id"])
+        assert erledigt["erledigt"] is True if adresse == ziel else erledigt["unterpunkte"][0]["erledigt"] is True
+        await dienst.patch(adresse, headers=ida, json={"erledigt": True})
+        assert (await (await dienst.get(ziel + "/verlauf")).json())["aenderungen"] == zeilen
+        nachher = await (await dienst.get(pfad)).json()
+        assert nachher["stand"] == zustand["stand"] and nachher["eintraege"] == zustand["eintraege"]  # auch „zuletzt“ und Zeiten
+    # je Haken genau eine Verlaufszeile: Eintrag und Unterpunkt, dazu „angelegt“
+    assert [a["angaben"] for a in zeilen] == [[{"feld": "unterpunkt", "text": "Butter", "neu": True}], [{"feld": "erledigt", "neu": True}], []]

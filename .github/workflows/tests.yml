@@ -17,3 +17,5 @@ jobs:
       - run: pip install -r requirements.txt
       - run: python -m playwright install --with-deps chromium firefox webkit
       - run: python -m pytest -q
+      - name: PWA-Standard (nur Hinweis)
+        run: python3 docs/pwa_pruefen.py . | tee -a "$GITHUB_STEP_SUMMARY"
