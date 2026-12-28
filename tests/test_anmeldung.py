@@ -268,6 +268,18 @@ def test_aufraeumen_abgelaufener_eintraege(an, ausloeser):
     assert _zahl(planer, "oauth_token") == 0
 
 
+def test_aufraeumen_behaelt_client_der_einmal_ein_token_bekam(an):
+    # AC-20: Gelöscht werden nur Registrierungen, die NIE zu einem Token geführt haben; ein Client, dessen Tokens
+    # abgelaufen und aufgeräumt sind, bleibt auch nach über 24 Stunden.
+    a, uhr, planer, event, wer = an
+    benutzt = anmelden(a, event["id"], wer["Ida"])
+    uhr.t += 91 * TAG
+    a.code_erzeugen(event["id"], wer["Karl"])
+    assert _zahl(planer, "oauth_token") == 0
+    clients = {z[0] for z in planer.db.execute("SELECT id FROM oauth_client")}
+    assert benutzt["client_id"] in clients
+
+
 # ---- Einstellungen -------------------------------------------------------------------------------------------
 
 def test_einstellungen_anmeldung_vorgabe_aus():
@@ -278,3 +290,42 @@ def test_einstellungen_anmeldung_vorgabe_aus():
     assert an.anmeldung is True and an.anmeldung_loopback is True
     aus = laden({"PAULA_ANMELDUNG": "0", "PAULA_ANMELDUNG_LOOPBACK": ""})
     assert aus.anmeldung is False and aus.anmeldung_loopback is False
+
+
+# ---- Befunde der Gegenprüfung (F001–F003) --------------------------------------------------------------------
+
+def test_loopback_nur_exakt_und_mit_gueltigem_port(an):
+    # F001: kein angehängter Zeilenumbruch, nur ASCII-Ziffern, Port 1 bis 65535.
+    a, uhr, planer, event, wer = an
+    loop = Anmeldung(planer, jetzt=uhr, loopback=True)
+    for falsch in ("http://127.0.0.1:80/x\n", "http://127.0.0.1:\u0665\u0665/x", "http://localhost:99999/x",
+                   "http://localhost:0/x"):
+        with fehler("invalid_redirect_uri"):
+            loop.registrieren({"redirect_uris": [falsch]})
+    assert loop.registrieren({"redirect_uris": ["http://127.0.0.1:65535/x"]})["redirect_uris"]
+
+
+def test_challenge_ohne_angehaengten_zeilenumbruch(an):
+    # F002: eine Challenge mit angehängtem Zeilenumbruch gilt nicht.
+    a, uhr, planer, event, wer = an
+    client_id = registrieren(a)
+    _, challenge = pkce()
+    code = a.code_erzeugen(event["id"], wer["Ida"])["code"]
+    with fehler("invalid_request"):
+        a.autorisieren(code, client_id, RUECK, challenge + "\n")
+    assert isinstance(a.autorisieren(code, client_id, RUECK, challenge), str)
+
+
+def test_einzelnes_surrogat_wird_wie_falscher_wert_abgelehnt(an):
+    # F003: ein einzelnes Surrogat darf keinen Fehler beim Kodieren auslösen, sondern wird abgelehnt.
+    a, uhr, planer, event, wer = an
+    t = anmelden(a, event["id"], wer["Ida"])
+    _, challenge = pkce()
+    with fehler("falsch"):
+        a.autorisieren("\ud800", t["client_id"], RUECK, challenge)
+    with fehler("invalid_grant"):
+        a.token({"grant_type": "authorization_code", "code": "\ud800", "code_verifier": "\ud800",
+                 "client_id": t["client_id"], "redirect_uri": RUECK})
+    with fehler("invalid_grant"):
+        a.token({"grant_type": "refresh_token", "refresh_token": "\ud800", "client_id": t["client_id"]})
+    assert a.zugang("\ud800") is None
