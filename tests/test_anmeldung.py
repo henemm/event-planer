@@ -1,6 +1,7 @@
 """Anmeldung für Claude per OAuth 2.1 mit Einmal-Code (#78, Teil A1). Alle Daten sind erfunden."""
 import base64
 import hashlib
+import re
 import secrets
 
 import pytest
@@ -329,3 +330,84 @@ def test_einzelnes_surrogat_wird_wie_falscher_wert_abgelehnt(an):
     with fehler("invalid_grant"):
         a.token({"grant_type": "refresh_token", "refresh_token": "\ud800", "client_id": t["client_id"]})
     assert a.zugang("\ud800") is None
+
+
+# ---- Beleg mit dem echten MCP-Programm und Browser (Teil A2, AC-17) -----------------------------------------------
+
+def _beleg_python():
+    """Python der Wegwerf-Umgebung mit dem MCP-Paket: aus PAULA_MCP_PYTHON oder unter ~/.cache/paula/mcp-beleg."""
+    import os
+    from pathlib import Path
+
+    pfad = Path(os.environ.get("PAULA_MCP_PYTHON") or Path.home() / ".cache" / "paula" / "mcp-beleg" / "bin" / "python")
+    if not pfad.exists():
+        pytest.skip("Wegwerf-Umgebung mit dem MCP-Paket fehlt (PAULA_MCP_PYTHON); AC-17 ist damit nicht belegt")
+    return str(pfad)
+
+
+async def _zeile(prozess, anfang: str, frist: float = 60) -> str:
+    import asyncio
+
+    while True:
+        zeile = (await asyncio.wait_for(prozess.stdout.readline(), frist)).decode()
+        if not zeile:
+            fehler_text = (await prozess.stderr.read()).decode()[-2000:]
+            pytest.fail(f"Belegprogramm endete ohne {anfang}: {fehler_text}")
+        if zeile.startswith(anfang + " "):
+            return zeile[len(anfang) + 1:].strip()
+
+
+async def test_belegprogramm_mit_mcp_sdk(aiohttp_server, planer):
+    import asyncio
+    import json
+    import os
+    from pathlib import Path
+
+    import aiohttp
+
+    pytest.importorskip("playwright")
+    from playwright.async_api import async_playwright
+
+    from paula.dienst import app_bauen
+    from paula.einstellungen import Einstellungen
+    from tests import beispiel
+
+    python = _beleg_python()
+    daten = beispiel.anlegen(planer)
+    nr, ida = daten["event"]["id"], daten["personen"]["Ida"]
+    server = await aiohttp_server(app_bauen(Einstellungen(daten=":memory:", anmeldung=True, anmeldung_loopback=True), planer))
+    adresse = f"http://127.0.0.1:{server.port}/mcp"
+    programm = Path(__file__).with_name("mcp_beleg.py")
+    prozess = await asyncio.create_subprocess_exec(python, "-I", str(programm), adresse,
+                                                   stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+    try:
+        anmeldeseite = await _zeile(prozess, "OEFFNEN")
+        async with async_playwright() as p:
+            browser = await p.chromium.launch(executable_path=os.environ.get("PAULA_CHROMIUM") or None)
+            seite = await (await browser.new_context(locale="de-DE")).new_page()
+            blockiert = []
+            seite.on("console", lambda m: blockiert.append(m.text) if "Content Security Policy" in m.text else None)
+            await seite.goto(anmeldeseite)
+            await seite.get_by_label("Code").fill(Anmeldung(planer).code_erzeugen(nr, ida)["code"])
+            await seite.get_by_role("button", name="Verbinden").click()
+            # Der Browser folgt der Weiterleitung an den Rücksprung des Programms; die Schutzregeln lassen sie zu.
+            await seite.wait_for_url(re.compile(r"^http://(127\.0\.0\.1|localhost):\d+/.*callback"), timeout=30_000)
+            assert not blockiert, blockiert
+            ergebnis = json.loads(await _zeile(prozess, "ERGEBNIS"))
+            await browser.close()
+    finally:
+        if prozess.returncode is None:
+            prozess.kill()
+        await prozess.wait()
+    assert {"plan_lesen", "eintrag_anlegen"} <= set(ergebnis["werkzeuge"])
+    assert not ergebnis["lesen_fehler"] and "Weihnachtstage" in ergebnis["lesen"]
+    assert not ergebnis["schreiben_fehler"]
+    assert any(e["titel"] == "Schlitten leihen" for e in planer.eintraege(nr))
+    # Trennen (Familie widerrufen) macht den nächsten Aufruf zu 401.
+    pruef = hashlib.sha256(ergebnis["access_token"].encode()).hexdigest()
+    planer.db.execute("UPDATE oauth_token SET widerrufen = 1 WHERE familie = (SELECT familie FROM oauth_token WHERE hash = ?)",
+                      (pruef,))
+    async with aiohttp.ClientSession() as sitzung:
+        antwort = await sitzung.post(adresse, headers={"Authorization": "Bearer " + ergebnis["access_token"]},
+                                     json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+        assert antwort.status == 401
