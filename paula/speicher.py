@@ -115,9 +115,8 @@ SCHEMA = (
     """
     ALTER TABLE events ADD COLUMN emoji TEXT NOT NULL DEFAULT '';
     """,
-    # Stufe 8 (Anmeldung für Claude, #78): registrierte Clients, Einmal-Codes, Autorisierungs-Codes und Tokens. Von
-    # Codes und Tokens steht nur die SHA-256-Prüfsumme da. Alles hängt an der Verbindung und endet mit ihr (CASCADE);
-    # Zeiten in Sekunden seit 1970. Der Bestand bekommt leere Tabellen, alle Adressen gelten weiter.
+    # Stufe 8 (Anmeldung für Claude, #78, am 28.12.2026 verworfen): Die Tabellen bleiben ungenutzt stehen, weil Stufen
+    # nur angehängt werden und eine Datenbank sie schon haben kann; nichts liest oder schreibt sie.
     """
     CREATE TABLE oauth_client (
         id TEXT PRIMARY KEY, name TEXT NOT NULL DEFAULT '', rueck TEXT NOT NULL, angelegt REAL NOT NULL,
