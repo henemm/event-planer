@@ -20,6 +20,11 @@ def _text(ergebnis) -> str:
     return "".join(getattr(teil, "text", "") for teil in ergebnis.content)
 
 
+def _fehler(ergebnis) -> bool:
+    """Das Paket nennt das Feld ab Version 2 `is_error`, davor `isError`."""
+    return bool(getattr(ergebnis, "is_error", getattr(ergebnis, "isError", False)))
+
+
 async def beleg(adresse: str) -> dict:
     async def oeffnen(ziel: str) -> None:
         print("OEFFNEN", ziel, flush=True)
@@ -30,8 +35,8 @@ async def beleg(adresse: str) -> dict:
         lesen = await client.call_tool("plan_lesen", {})
         schreiben = await client.call_tool("eintrag_anlegen", {"titel": "Schlitten leihen", "tag": "bald"})
     tokens = await auth.for_server(adresse).get_tokens()
-    return {"werkzeuge": werkzeuge, "lesen": _text(lesen), "lesen_fehler": bool(lesen.isError),
-            "schreiben": _text(schreiben), "schreiben_fehler": bool(schreiben.isError),
+    return {"werkzeuge": werkzeuge, "lesen": _text(lesen), "lesen_fehler": _fehler(lesen),
+            "schreiben": _text(schreiben), "schreiben_fehler": _fehler(schreiben),
             "access_token": tokens.access_token}
 
 

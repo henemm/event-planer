@@ -106,6 +106,12 @@ def zugang(planer: Planer, schluessel: str, betreiber_schluessel: str, wurzel: s
     return Zugang(planer, planer.person_lesen(event_id, person_id)["sprache"], wurzel, (event_id, person_id), event_id, person_id)
 
 
+def zugang_angemeldet(planer: Planer, verbindung_id: int, wurzel: str) -> Zugang:
+    """Zugang über die Anmeldung (Bearer an `/mcp`): dieselbe Verbindung wie ihre Adresse, nie der Betreiber."""
+    schluessel = planer._eins("SELECT schluessel FROM verbindungen WHERE id = ?", verbindung_id)["schluessel"]
+    return zugang(planer, schluessel, "", wurzel)
+
+
 def _events_kurz(z: Zugang, events: list[dict]) -> str:
     return "; ".join(z.t("aus.event_kurz", nummer=e["id"], titel=e["titel"], von=e["erster_tag"], bis=e["letzter_tag"]) for e in events)
 

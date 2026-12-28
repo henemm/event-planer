@@ -14,11 +14,13 @@ import json
 import logging
 import subprocess
 from pathlib import Path
+from urllib.parse import urlencode
 
 import aiohttp
 from aiohttp import web
 
 from . import erinnern, kalender, konnektor, mail, melden, push, texte, versionswort
+from .anmeldung import Anmeldung, AnmeldeFehler
 from .einstellungen import Einstellungen
 from .regeln import Fehler
 from .speicher import Planer
@@ -28,6 +30,7 @@ EINSTELLUNGEN = web.AppKey("einstellungen", Einstellungen)
 WER = web.RequestKey("wer", object)  # Nummer der handelnden Person oder None
 SPRACHE = web.RequestKey("sprache", str)
 BREMSEN = web.AppKey("bremsen", dict)
+ANMELDUNG = web.AppKey("anmeldung", Anmeldung)
 _STATUS = {"unbekannt": 404, "kein_zugang": 403, "nur_anleger": 403, "zu_viele": 429, "zu_viele_events": 429,
            "mail_fehlt": 503}
 WEB = Path(__file__).parent / "web"  # die Web-App: statische Dateien, vom Dienst selbst ausgeliefert
@@ -542,6 +545,10 @@ async def mcp(anfrage):
     """
     zugang = konnektor.zugang(_planer(anfrage), anfrage.match_info["schluessel"],
                               anfrage.app[EINSTELLUNGEN].betreiber_schluessel, _wurzel(anfrage))
+    return await _konnektor_antwort(anfrage, zugang)
+
+
+async def _konnektor_antwort(anfrage: web.Request, zugang: konnektor.Zugang) -> web.Response:
     anfrage[SPRACHE] = zugang.sprache
     try:
         nachricht = await anfrage.json()
@@ -551,6 +558,145 @@ async def mcp(anfrage):
     if antwort is None:
         return web.Response(status=202)  # Mitteilung ohne Kennung: angenommen, nichts zu sagen
     return web.json_response(antwort, headers={"Cache-Control": "no-store"})
+
+
+# ---- Anmeldung für Claude (#78): nur bei eingeschalteter Einstellung `anmeldung` --------------------------------
+
+_ANFRAGE_FELDER = ("response_type", "client_id", "redirect_uri", "code_challenge", "code_challenge_method", "state",
+                   "resource")
+
+
+def _ressource(anfrage: web.Request) -> str:
+    return _wurzel(anfrage) + "/mcp"
+
+
+def _nicht_angemeldet(wurzel: str) -> web.Response:
+    """401 mit dem Verweis auf die Beschreibung der Ressource; daran beginnt Claude die Anmeldung."""
+    wo = wurzel + "/.well-known/oauth-protected-resource/mcp"
+    return web.json_response({"error": "invalid_token"}, status=401,
+                             headers={"WWW-Authenticate": f'Bearer resource_metadata="{wo}"'})
+
+
+async def ressource_beschreibung(anfrage):
+    wurzel = _wurzel(anfrage)
+    return web.json_response({"resource": wurzel + "/mcp", "authorization_servers": [wurzel],
+                              "bearer_methods_supported": ["header"]})
+
+
+async def server_beschreibung(anfrage):
+    w = _wurzel(anfrage)
+    return web.json_response({
+        "issuer": w, "authorization_endpoint": w + "/authorize", "token_endpoint": w + "/token",
+        "registration_endpoint": w + "/register", "code_challenge_methods_supported": ["S256"],
+        "response_types_supported": ["code"], "grant_types_supported": ["authorization_code", "refresh_token"],
+        "token_endpoint_auth_methods_supported": ["none"]})
+
+
+async def registrieren(anfrage):
+    try:
+        daten = await anfrage.json()
+        return web.json_response(anfrage.app[ANMELDUNG].registrieren(daten), status=201,
+                                 headers={"Cache-Control": "no-store"})
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return web.json_response({"error": "invalid_client_metadata"}, status=400)
+    except AnmeldeFehler as f:
+        return web.json_response({"error": str(f)}, status=400)
+
+
+def _anfrage_pruefen(anfrage: web.Request, werte: dict) -> None:
+    """Wirft AnmeldeFehler, wenn die Autorisierungsanfrage nicht in allen Angaben stimmt."""
+    resource = werte.get("resource")
+    if werte.get("response_type") != "code" or werte.get("code_challenge_method") != "S256" \
+            or (resource is not None and resource != _ressource(anfrage)):
+        raise AnmeldeFehler("invalid_request")
+    anfrage.app[ANMELDUNG].anfrage_pruefen(werte.get("client_id"), werte.get("redirect_uri"), werte.get("code_challenge"))
+
+
+def _anmeldeseite(anfrage: web.Request, werte: dict, status: int = 200, meldung: str = "", formular: bool = True):
+    """Die Seite ohne Skript; Absenden nur an sich selbst, Weiterleitung nur an den Rücksprung der Anfrage."""
+    sprache, e = _sprache(anfrage), html.escape
+    t = lambda schluessel: e(texte.text(sprache, "anmeldung." + schluessel))  # noqa: E731
+    teile = [f'<!doctype html><html lang="{sprache}"><head><meta charset="utf-8">'
+             '<meta name="viewport" content="width=device-width, initial-scale=1">'
+             f'<title>{t("titel")}</title></head><body><main><h1>{t("titel")}</h1>']
+    if meldung:
+        teile.append(f'<p role="alert">{t(meldung)}</p>')
+    ziel = "'self'"
+    if formular:
+        verborgen = "".join(f'<input type="hidden" name="{n}" value="{e(werte[n])}">' for n in _ANFRAGE_FELDER if n in werte)
+        teile.append(f'<p>{t("text")}</p><form method="post" action="/authorize">{verborgen}'
+                     f'<label for="code">{t("feld")}</label> <input id="code" name="code" required autocomplete="off"'
+                     f' autocapitalize="characters" spellcheck="false"> <button type="submit">{t("knopf")}</button></form>')
+        ziel += " " + werte["redirect_uri"].replace(";", "%3B").replace(",", "%2C")
+    teile.append("</main></body></html>")
+    koepfe = {"Content-Security-Policy": f"default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action {ziel}",
+              "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"}
+    return web.Response(text="".join(teile), status=status, content_type="text/html", headers=koepfe)
+
+
+def _anfrage_werte(daten) -> dict:
+    return {n: daten[n] for n in _ANFRAGE_FELDER if isinstance(daten.get(n), str)}
+
+
+async def anmeldeseite(anfrage):
+    werte = _anfrage_werte(anfrage.query)
+    try:
+        _anfrage_pruefen(anfrage, werte)
+    except AnmeldeFehler:
+        return _anmeldeseite(anfrage, werte, 400, "ungueltig", formular=False)
+    return _anmeldeseite(anfrage, werte)
+
+
+async def anmelden(anfrage):
+    daten = await anfrage.post()
+    werte = _anfrage_werte(daten)
+    try:
+        _anfrage_pruefen(anfrage, werte)
+    except AnmeldeFehler:
+        return _anmeldeseite(anfrage, werte, 400, "ungueltig", formular=False)
+    try:
+        code = anfrage.app[ANMELDUNG].autorisieren(daten.get("code"), werte["client_id"], werte["redirect_uri"],
+                                                   werte["code_challenge"])
+    except AnmeldeFehler as f:
+        bremse = str(f) == "bremse"
+        return _anmeldeseite(anfrage, werte, 429 if bremse else 400, "bremse" if bremse else "falsch")
+    rueck = werte["redirect_uri"]
+    zusatz = {"code": code, **({"state": werte["state"]} if "state" in werte else {})}
+    ort = rueck + ("&" if "?" in rueck else "?") + urlencode(zusatz)
+    return web.Response(status=302, headers={"Location": ort, "Cache-Control": "no-store"})
+
+
+async def token(anfrage):
+    daten = {k: v for k, v in (await anfrage.post()).items() if isinstance(v, str)}
+    try:
+        if "resource" in daten and daten["resource"] != _ressource(anfrage):
+            raise AnmeldeFehler("invalid_target")
+        antwort, status = anfrage.app[ANMELDUNG].token(daten), 200
+    except AnmeldeFehler as f:
+        antwort, status = {"error": str(f)}, 400
+    return web.json_response(antwort, status=status, headers={"Cache-Control": "no-store", "Pragma": "no-cache"})
+
+
+async def mcp_angemeldet(anfrage):
+    """Der Konnektor für angemeldete Verbindungen: Access-Token im Kopf statt Schlüssel in der Adresse."""
+    kopf = anfrage.headers.get("Authorization", "")
+    verbindung = anfrage.app[ANMELDUNG].zugang(kopf[7:]) if kopf.startswith("Bearer ") else None
+    if verbindung is None:
+        return _nicht_angemeldet(_wurzel(anfrage))
+    return await _konnektor_antwort(anfrage, konnektor.zugang_angemeldet(_planer(anfrage), verbindung, _wurzel(anfrage)))
+
+
+def _anmeldung_einrichten(app: web.Application) -> None:
+    einstellungen = app[EINSTELLUNGEN]
+    app[ANMELDUNG] = Anmeldung(app[PLANER], loopback=einstellungen.anmeldung_loopback)
+    r = app.router
+    r.add_get("/.well-known/oauth-protected-resource/mcp", ressource_beschreibung)
+    r.add_get("/.well-known/oauth-authorization-server", server_beschreibung)
+    r.add_post("/register", registrieren)
+    r.add_get("/authorize", anmeldeseite)
+    r.add_post("/authorize", anmelden)
+    r.add_post("/token", token)
+    r.add_post("/mcp", mcp_angemeldet)
 
 
 async def kalender_abo(anfrage):
@@ -651,4 +797,6 @@ def app_bauen(einstellungen: Einstellungen, planer: Planer | None = None) -> web
     r.add_get(e + "/eintraege/{id}/verlauf", verlauf)
     r.add_post("/mcp/{schluessel}", mcp)
     r.add_get("/kalender/{schluessel}/{welcher:alles|meins}.ics", kalender_abo)
+    if einstellungen.anmeldung:
+        _anmeldung_einrichten(app)
     return app
