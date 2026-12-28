@@ -15,8 +15,11 @@ import pytest
 pytest.importorskip("playwright")
 from playwright.async_api import async_playwright, expect  # noqa: E402
 
+import aiohttp  # noqa: E402
+import anmelden  # noqa: E402
 import beispiel  # noqa: E402
 import bild  # noqa: E402
+from paula.anmeldung import Anmeldung  # noqa: E402
 from paula.dienst import app_bauen  # noqa: E402
 from paula.einstellungen import Einstellungen  # noqa: E402
 
@@ -43,10 +46,12 @@ async def browser(request):
 
 
 @pytest.fixture
-async def buehne(aiohttp_server, planer, browser):
-    """Dienst mit Beispiel-Event und eine Funktion, die die App in einer Größe öffnet."""
+async def buehne(request, aiohttp_server, planer, browser):
+    """Dienst mit Beispiel-Event und eine Funktion, die die App in einer Größe öffnet.
+
+    Indirekt parametrisiert (`indirect=True`) nimmt sie weitere Einstellungen, etwa `{"anmeldung": True}`."""
     daten = beispiel.anlegen(planer)
-    server = await aiohttp_server(app_bauen(Einstellungen(daten=":memory:"), planer))
+    server = await aiohttp_server(app_bauen(Einstellungen(daten=":memory:", **getattr(request, "param", {})), planer))
     schluessel = daten["event"]["schluessel"]
     adresse = f"http://{server.host}:{server.port}/e/{schluessel}"
 
@@ -68,7 +73,8 @@ async def buehne(aiohttp_server, planer, browser):
         await seite.goto(pfad or adresse)
         return seite
 
-    daten.update(oeffnen=oeffnen, planer=planer, nr=daten["event"]["id"], adresse=adresse)
+    daten.update(oeffnen=oeffnen, planer=planer, nr=daten["event"]["id"], adresse=adresse,
+                 wurzel=f"http://{server.host}:{server.port}")
     return daten
 
 
@@ -803,6 +809,121 @@ async def test_mit_claude_verbinden_zeigt_die_adresse_der_person(buehne):
     await seite.click("#kopieren")
     assert (await seite.evaluate("navigator.clipboard.readText()")).endswith(f"/mcp/{verbindung}")
     await kein_seitliches_rollen(seite)
+
+
+# ---- Anmeldung für Claude (#78, Teil B) --------------------------------------------------------------------------
+
+ANMELDUNG_AN = pytest.mark.parametrize("buehne", [{"anmeldung": True}], indirect=True)
+
+
+async def mcp_status(buehne, pfad, access=None) -> int:
+    """Status eines Werkzeug-Abrufs am Dienst der Bühne: an `/mcp` mit Access-Token oder an einer Adresse."""
+    kopf = {"Authorization": f"Bearer {access}"} if access else {}
+    async with aiohttp.ClientSession() as sitzung:
+        async with sitzung.post(buehne["wurzel"] + pfad, json=anmelden.LISTE, headers=kopf) as antwort:
+            return antwort.status
+
+
+async def test_claude_dialog_ohne_anmeldung(buehne):
+    # AC-8 (App): GIVEN Schalter aus / WHEN „Mit Claude verbinden“ / THEN nur die Adresse wie heute, kein Code, keine Liste.
+    seite = await buehne["oeffnen"](HANDY, person="Karl")
+    await menue(seite, "Mit Claude verbinden")
+    verbindung = buehne["planer"].adressen(buehne["nr"], buehne["personen"]["Karl"])["verbindung"]
+    await expect(seite.locator("#adresse")).to_have_text(re.compile(rf"/mcp/{verbindung}$"))
+    await expect(seite.locator("#dlg")).not_to_contain_text("Anmelden statt Adresse")
+    await expect(seite.locator("#codeNeu")).to_have_count(0)
+    await expect(seite.locator("#claudeListe")).to_have_count(0)
+    assert not seite.fehler
+
+
+@ANMELDUNG_AN
+async def test_claude_code_und_liste(buehne):
+    # AC-13: GIVEN Schalter an und eine bestehende Anmeldung / WHEN „Code erzeugen“ / THEN zeigt der Dialog den Code mit
+    # Ablaufzeit, die feste Adresse <basis>/mcp zum Kopieren, darunter die Adresse der Verbindung, und die Liste mit
+    # Name, „verbunden seit“, „zuletzt benutzt“ und „Über Adresse“.
+    ida = buehne["personen"]["Ida"]
+    anmelden.direkt_anmelden(buehne["planer"], buehne["nr"], ida, name="Claude")
+    seite = await buehne["oeffnen"](HANDY)
+    await seite.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    await menue(seite, "Mit Claude verbinden")
+    await expect(seite.locator("#dlg")).to_contain_text("Anmelden statt Adresse")
+    karten = seite.locator("#claudeListe .karte")
+    await expect(karten).to_have_count(2)
+    await expect(karten.nth(0)).to_contain_text("Claude")
+    await expect(karten.nth(0)).to_contain_text(re.compile(r"verbunden seit \d{1,2}\.\d{1,2}\.\d{4}"))
+    await expect(karten.nth(0)).to_contain_text(re.compile(r"zuletzt benutzt \d{1,2}\.\d{1,2}\.\d{4}"))
+    await expect(karten.nth(1)).to_contain_text("Über Adresse")
+    await expect(seite.locator("#claudeListe button", has_text="Trennen")).to_have_count(2)
+    await seite.click("#codeNeu")
+    await expect(seite.locator("#code")).to_have_text(re.compile(r"^Dein Code: [A-Z0-9]{8}\. Gültig bis \d{1,2}:\d\d\.$"))
+    await expect(seite.locator("#mcpAdresse")).to_have_text(buehne["wurzel"] + "/mcp")
+    await seite.click("#mcpKopieren")
+    assert await seite.evaluate("navigator.clipboard.readText()") == buehne["wurzel"] + "/mcp"
+    verbindung = buehne["planer"].adressen(buehne["nr"], ida)["verbindung"]
+    await expect(seite.locator("#adresse")).to_have_text(re.compile(rf"/mcp/{verbindung}$"))
+    # Der gezeigte Code meldet wirklich an.
+    code = re.search(r"[A-Z0-9]{8}", await seite.locator("#code").text_content()).group(0)
+    an = Anmeldung(buehne["planer"])
+    client_id = an.registrieren({"redirect_uris": [anmelden.RUECK], "client_name": "Claude"})["client_id"]
+    assert an.autorisieren(code, client_id, anmelden.RUECK, anmelden.pkce()[1])
+    await kein_seitliches_rollen(seite)
+    assert not seite.fehler
+
+
+@ANMELDUNG_AN
+async def test_claude_liste_leer(buehne):
+    # AC-13 / BED-16: ohne Anmeldung steht ein Satz an Stelle der Liste; „Über Adresse“ bleibt.
+    seite = await buehne["oeffnen"](DESKTOP)
+    await menue(seite, "Mit Claude verbinden")
+    await expect(seite.locator("#claudeListe")).to_contain_text("Noch keine Anmeldung.")
+    await expect(seite.locator("#claudeListe .karte")).to_have_count(1)
+    await expect(seite.locator("#claudeListe .karte")).to_contain_text("Über Adresse")
+    assert not seite.fehler
+
+
+@ANMELDUNG_AN
+async def test_claude_trennen_fragt_vorher_nach_und_wirkt_sofort(buehne):
+    # AC-14: GIVEN zwei Anmeldungen / WHEN „Trennen“ und Bestätigen (rot, Fokus auf „Abbrechen“; „Abbrechen“ ändert
+    # nichts) / THEN 401 für diese Familie, Karte weg, die andere bleibt; AC-15: „Über Adresse“ trennen gibt eine neue.
+    ida = buehne["personen"]["Ida"]
+    erste = anmelden.direkt_anmelden(buehne["planer"], buehne["nr"], ida, name="Claude")
+    zweite = anmelden.direkt_anmelden(buehne["planer"], buehne["nr"], ida, name="Claude Desktop")
+    seite = await buehne["oeffnen"](HANDY)
+    await menue(seite, "Mit Claude verbinden")
+    frage = seite.locator("#frage")
+    karte = seite.locator("#claudeListe .karte", has_text="Claude Desktop")
+    await expect(karte).to_have_count(1)
+    await karte.locator("button", has_text="Trennen").click()
+    await expect(frage).to_be_visible()
+    await expect(frage.locator("h2")).to_have_text("Verbindung trennen?")
+    await expect(frage).to_contain_text("Über diese Verbindung hat Claude danach keinen Zugang mehr zu deinen Events.")
+    await expect(seite.locator("#frageTrennen")).to_have_text("Trennen")
+    await expect(seite.locator("#frageTrennen")).to_have_class(re.compile(r"\brot\b"))
+    await expect(seite.locator("#frageAbbrechen")).to_be_focused()
+    await seite.click("#frageAbbrechen")
+    await expect(frage).to_be_hidden()
+    await expect(seite.locator("#claudeListe .karte")).to_have_count(3)
+    assert await mcp_status(buehne, "/mcp", zweite["access_token"]) == 200
+    await karte.locator("button", has_text="Trennen").click()
+    await seite.click("#frageTrennen")
+    await expect(seite.locator("#meldung")).to_have_text("Verbindung getrennt.")
+    await expect(seite.locator("#claudeListe .karte")).to_have_count(2)
+    await expect(seite.locator("#claudeListe")).not_to_contain_text("Claude Desktop")
+    assert await mcp_status(buehne, "/mcp", zweite["access_token"]) == 401
+    assert await mcp_status(buehne, "/mcp", erste["access_token"]) == 200
+    # „Über Adresse“: eigener Text der Rückfrage, danach eine neue Adresse auf derselben Seite, die alte ist tot.
+    alt = buehne["planer"].adressen(buehne["nr"], ida)["verbindung"]
+    await seite.locator("#claudeListe .karte", has_text="Über Adresse").locator("button", has_text="Trennen").click()
+    await expect(frage).to_contain_text("Die bisherige Adresse funktioniert danach nicht mehr. Du bekommst eine neue.")
+    await seite.click("#frageTrennen")
+    await expect(seite.locator("#adresse")).not_to_have_text(re.compile(rf"/mcp/{alt}$"))
+    neu = buehne["planer"].adressen(buehne["nr"], ida)["verbindung"]
+    assert neu != alt
+    await expect(seite.locator("#adresse")).to_have_text(re.compile(rf"/mcp/{neu}$"))
+    assert await mcp_status(buehne, f"/mcp/{alt}") == 404
+    assert await mcp_status(buehne, f"/mcp/{neu}") == 200
+    assert await mcp_status(buehne, "/mcp", erste["access_token"]) == 200
+    assert not seite.fehler
 
 
 async def test_erinnerungen_schalter_werden_je_person_gespeichert(buehne):
@@ -4831,7 +4952,8 @@ async def tipp_seite(aiohttp_server, planer, browser):
             agent, plattform, punkte, beruehrung]
         return seite
 
-    daten.update(oeffnen=oeffnen, planer=planer, nr=daten["event"]["id"], adresse=adresse)
+    daten.update(oeffnen=oeffnen, planer=planer, nr=daten["event"]["id"], adresse=adresse,
+                 wurzel=f"http://{server.host}:{server.port}")
     return daten
 
 
