@@ -1,0 +1,55 @@
+........................................................................ [ 10%]
+........................................................................ [ 20%]
+........................................................................ [ 31%]
+........................................................................ [ 41%]
+........................................................................ [ 51%]
+........................................................................ [ 62%]
+........................................................................ [ 72%]
+........................................................................ [ 83%]
+...................................................................FF... [ 93%]
+.........F.......................F...FF......                            [100%]
+==================================== ERRORS ====================================
+___________________ ERROR collecting tests/test_anmeldung.py ___________________
+ImportError while importing test module 'tests/test_anmeldung.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+<python>/lib/python3.14/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_anmeldung.py:8: in <module>
+    from paula.anmeldung import Anmeldung, AnmeldeFehler
+E   ModuleNotFoundError: No module named 'paula.anmeldung'
+=================================== FAILURES ===================================
+_________ test_alte_datenbank_kommt_ohne_verlust_auf_die_neueste_stufe _________
+tests/test_speicher.py:536: in test_alte_datenbank_kommt_ohne_verlust_auf_die_neueste_stufe
+    assert planer.db.execute("PRAGMA user_version").fetchone()[0] == 8
+E   assert 7 == 8
+_________________ test_neue_datenbank_hat_die_verlaufstabelle __________________
+tests/test_speicher.py:551: in test_neue_datenbank_hat_die_verlaufstabelle
+    assert planer.db.execute("PRAGMA user_version").fetchone()[0] == 8
+E   assert 7 == 8
+_________________ test_schema_stufe_6_neu_und_aus_dem_bestand __________________
+tests/test_speicher.py:836: in test_schema_stufe_6_neu_und_aus_dem_bestand
+    assert db.execute("PRAGMA user_version").fetchone()[0] == 8
+E   assert 7 == 8
+_______ test_alte_datenbank_der_stufe_6_bekommt_das_symbol_ohne_verlust ________
+tests/test_speicher.py:1160: in test_alte_datenbank_der_stufe_6_bekommt_das_symbol_ohne_verlust
+    assert planer.db.execute("PRAGMA user_version").fetchone()[0] == 8
+E   assert 7 == 8
+__________________ test_schema_8_laesst_bestand_unveraendert ___________________
+tests/test_speicher.py:1240: in test_schema_8_laesst_bestand_unveraendert
+    from paula.anmeldung import Anmeldung
+E   ModuleNotFoundError: No module named 'paula.anmeldung'
+_________ test_aufnehmen_und_ersetzen_beenden_tokens_der_aufgeloesten __________
+tests/test_speicher.py:1285: in test_aufnehmen_und_ersetzen_beenden_tokens_der_aufgeloesten
+    from paula.anmeldung import Anmeldung
+E   ModuleNotFoundError: No module named 'paula.anmeldung'
+=========================== short test summary info ============================
+FAILED tests/test_speicher.py::test_alte_datenbank_kommt_ohne_verlust_auf_die_neueste_stufe
+FAILED tests/test_speicher.py::test_neue_datenbank_hat_die_verlaufstabelle - ...
+FAILED tests/test_speicher.py::test_schema_stufe_6_neu_und_aus_dem_bestand - ...
+FAILED tests/test_speicher.py::test_alte_datenbank_der_stufe_6_bekommt_das_symbol_ohne_verlust
+FAILED tests/test_speicher.py::test_schema_8_laesst_bestand_unveraendert - Mo...
+FAILED tests/test_speicher.py::test_aufnehmen_und_ersetzen_beenden_tokens_der_aufgeloesten
+ERROR tests/test_anmeldung.py
+6 failed, 687 passed, 1 error in 552.31s (0:09:12)

@@ -533,7 +533,7 @@ def test_alte_datenbank_kommt_ohne_verlust_auf_die_neueste_stufe(tmp_path):
     pfad = _alte_datei(tmp_path)
     for _ in range(2):  # der zweite Start ändert nichts
         planer = Planer(pfad)
-        assert planer.db.execute("PRAGMA user_version").fetchone()[0] == 7
+        assert planer.db.execute("PRAGMA user_version").fetchone()[0] == 8
         assert [(p["name"], p["farbe"], p["emoji"]) for p in planer.personen(1)] == [
             ("Omi", 0, ""), ("Opa", 1, ""), ("Olaf", 2, ""), ("Steffi", 3, ""), ("Jonas", 4, ""), ("Mia", 5, ""),
             ("Ben", 6, ""), ("Cleo", 7, ""), ("Dana", 0, "")]
@@ -548,7 +548,7 @@ def test_alte_datenbank_kommt_ohne_verlust_auf_die_neueste_stufe(tmp_path):
 
 def test_neue_datenbank_hat_die_verlaufstabelle(planer):
     # AC-39 (#10, #11); seit #22 ist die neueste Stufe 6
-    assert planer.db.execute("PRAGMA user_version").fetchone()[0] == 7
+    assert planer.db.execute("PRAGMA user_version").fetchone()[0] == 8
     spalten = {z["name"] for z in planer.db.execute("PRAGMA table_info(personen)")}
     assert {"farbe", "emoji"} <= spalten
     assert {z["name"] for z in planer.db.execute("PRAGMA table_info(aenderungen)")} == {
@@ -833,7 +833,7 @@ def test_schema_stufe_6_neu_und_aus_dem_bestand(planer, tmp_path):
     for start in range(2):
         bestand = Planer(pfad)
         for db in (planer.db, bestand.db):
-            assert db.execute("PRAGMA user_version").fetchone()[0] == 7
+            assert db.execute("PRAGMA user_version").fetchone()[0] == 8
             spalten = {z["name"]: z for z in db.execute("PRAGMA table_info(kalender_wahl)")}
             assert set(spalten) == {"person_id", "art_id", "zeigen"}
             assert {n: z["pk"] for n, z in spalten.items()} == {"person_id": 1, "art_id": 2, "zeigen": 0}
@@ -1157,7 +1157,7 @@ def test_alte_datenbank_der_stufe_6_bekommt_das_symbol_ohne_verlust(tmp_path):
     db.close()
     for _ in range(2):
         planer = Planer(pfad)
-        assert planer.db.execute("PRAGMA user_version").fetchone()[0] == 7
+        assert planer.db.execute("PRAGMA user_version").fetchone()[0] == 8
         assert (planer.event_lesen(1)["titel"], planer.event_lesen(1)["emoji"]) == ("Altes Fest", "")
         assert [p["name"] for p in planer.personen(1)] == ["Ida"]
         assert planer.eintrag_lesen(1, 7)["titel"] == "Baum besorgen"
@@ -1227,3 +1227,89 @@ def test_link_ersetzen_behaelt_alle_inhalte(fest):
     for teil in ("personen", "arten", "felder", "eintraege"):
         assert nachher[teil] == vorher[teil], teil
     assert planer.verlauf(nr, eintrag["id"]) == verlauf
+
+
+# ---- Anmeldung für Claude (#78, Teil A1) ---------------------------------------------------------------------
+
+def test_schema_8_laesst_bestand_unveraendert(planer, tmp_path):
+    # AC-1: GIVEN Schema-Stufe 7 mit bestehenden Verbindungen / WHEN die Datenbank auf Stufe 8 migriert / THEN sind
+    # die Tabellen oauth_client, anmeldecode, oauth_code, oauth_token da, alle bestehenden Adressen antworten
+    # unverändert, und Tokens fallen beim Löschen ihrer Verbindung per CASCADE weg.
+    import sqlite3
+    from paula import speicher
+    from paula.anmeldung import Anmeldung
+    from tests.test_anmeldung import Uhr, anmelden, verbindung_von
+
+    pfad = str(tmp_path / "stufe7.db")
+    alt = Planer(pfad)
+    alt.db.execute("PRAGMA user_version = 7")
+    alt.schliessen()
+    roh = sqlite3.connect(pfad)  # eine echte Stufe-7-Datei: alle Stufen bis 7, keine danach
+    for tabelle in ("oauth_token", "oauth_code", "anmeldecode", "oauth_client"):
+        roh.execute(f"DROP TABLE IF EXISTS {tabelle}")
+    roh.commit()
+    roh.close()
+    alt = Planer(pfad)
+    event = alt.event_anlegen({"titel": "Fest", "erster_tag": "2027-05-01", "letzter_tag": "2027-05-02", "personen": ["Ida"]})
+    ida = alt.personen(event["id"])[0]["id"]
+    adressen = alt.adressen(event["id"], ida)
+    alt.schliessen()
+    for _ in range(2):
+        bestand = Planer(pfad)
+        for db in (planer.db, bestand.db):
+            assert db.execute("PRAGMA user_version").fetchone()[0] == len(speicher.SCHEMA) == 8
+            tabellen = {z[0] for z in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+            assert {"oauth_client", "anmeldecode", "oauth_code", "oauth_token"} <= tabellen
+            for tabelle in ("anmeldecode", "oauth_code", "oauth_token"):
+                fremd = {z["from"]: (z["table"], z["on_delete"]) for z in db.execute(f"PRAGMA foreign_key_list({tabelle})")}
+                assert fremd.get("verbindung_id") == ("verbindungen", "CASCADE"), tabelle
+        assert bestand.adressen(event["id"], ida) == adressen
+        assert bestand.person_zu_verbindung(adressen["verbindung"]) == (event["id"], ida)
+        bestand.schliessen()
+    bestand = Planer(pfad)
+    an = Anmeldung(bestand, jetzt=Uhr())
+    t = anmelden(an, event["id"], ida)
+    v = verbindung_von(bestand, event["id"], ida)
+    bestand.db.execute("UPDATE personen SET verbindung_id = NULL WHERE verbindung_id = ?", (v,))
+    bestand.db.execute("DELETE FROM verbindungen WHERE id = ?", (v,))
+    assert bestand.db.execute("SELECT COUNT(*) FROM oauth_token").fetchone()[0] == 0
+    assert an.zugang(t["access_token"]) is None
+    bestand.schliessen()
+
+
+def test_aufnehmen_und_ersetzen_beenden_tokens_der_aufgeloesten(fest):
+    # AC-11 (Test 3): GIVEN Tokens an einer Verbindung, die bei event_aufnehmen aufgenommen und dadurch leer wird /
+    # WHEN event_aufnehmen läuft / THEN enden ihre Tokens und Codes mit ihr wie ihre Adresse, reichen nie an die
+    # Events der aufnehmenden Verbindung, und die Tokens der aufnehmenden bleiben gültig; bei link_ersetzen sind die
+    # Tokens der aufgelösten Verbindungen ebenso ungültig. Adress-Verbindungen anderer Events bleiben unberührt.
+    from paula.anmeldung import Anmeldung
+    from tests.test_anmeldung import Uhr, anmelden, verbindung_von
+
+    planer, event, wer = fest
+    planer.event_aendern(event["id"], {"anleger": wer["Ida"]})
+    an = Anmeldung(planer, jetzt=Uhr())
+    b = planer.event_anlegen({"titel": "Ostern", "erster_tag": "2027-03-26", "letzter_tag": "2027-03-29", "personen": ["Ida"]})
+    d = planer.event_anlegen({"titel": "Sommerfest", "erster_tag": "2027-07-03", "letzter_tag": "2027-07-04", "personen": ["Mia"]})
+    ida_b, mia = planer.personen(b["id"])[0]["id"], planer.personen(d["id"])[0]["id"]
+    hier = anmelden(an, event["id"], wer["Ida"])
+    dort = anmelden(an, b["id"], ida_b)
+    offen = an.code_erzeugen(b["id"], ida_b)["code"]
+    fremd = anmelden(an, d["id"], mia)
+    adresse_d = planer.adressen(d["id"], mia)["verbindung"]
+    v_hier = verbindung_von(planer, event["id"], wer["Ida"])
+
+    planer.event_aufnehmen(event["id"], wer["Ida"], planer.adressen(b["id"], ida_b)["verbindung"])
+    assert an.zugang(dort["access_token"]) is None
+    assert an.zugang(hier["access_token"]) == v_hier == verbindung_von(planer, b["id"], ida_b)
+    from tests.test_anmeldung import pkce, RUECK
+    with pytest.raises(Exception, match="falsch"):
+        an.autorisieren(offen, hier["client_id"], RUECK, pkce()[1])
+    with pytest.raises(Exception, match="invalid_grant"):
+        an.token({"grant_type": "refresh_token", "refresh_token": dort["refresh_token"], "client_id": dort["client_id"]})
+
+    planer.link_ersetzen(event["id"], wer["Ida"])
+    assert an.zugang(hier["access_token"]) is None
+    with pytest.raises(Exception, match="invalid_grant"):
+        an.token({"grant_type": "refresh_token", "refresh_token": hier["refresh_token"], "client_id": hier["client_id"]})
+    assert an.zugang(fremd["access_token"]) == verbindung_von(planer, d["id"], mia)
+    assert planer.person_zu_verbindung(adresse_d) == (d["id"], mia)

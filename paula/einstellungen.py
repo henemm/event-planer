@@ -28,6 +28,8 @@ class Einstellungen:
     telegram_ziel: str = ""  # PAULA_TELEGRAM_ZIEL: Chat oder Gruppe (chat_id)
     telegram_thema: str = ""  # PAULA_TELEGRAM_THEMA: optional, Thema in der Gruppe (message_thread_id)
     telegram_adresse: str = "https://api.telegram.org"  # nicht aus der Umgebung; nur Tests setzen sie anders
+    anmeldung: bool = False  # PAULA_ANMELDUNG: Anmeldung für Claude per OAuth (1 = an); aus heißt, alle Pfade dazu fehlen
+    anmeldung_loopback: bool = False  # PAULA_ANMELDUNG_LOOPBACK: nur für Belege; erlaubt Rücksprünge an 127.0.0.1/localhost
 
     @property
     def mail_bereit(self) -> bool:
@@ -60,4 +62,6 @@ def laden(umgebung=None) -> Einstellungen:
         telegram_token=u.get("PAULA_TELEGRAM_TOKEN", ""),
         telegram_ziel=u.get("PAULA_TELEGRAM_ZIEL", ""),
         telegram_thema=u.get("PAULA_TELEGRAM_THEMA", ""),
+        anmeldung=u.get("PAULA_ANMELDUNG", "") == "1",
+        anmeldung_loopback=u.get("PAULA_ANMELDUNG_LOOPBACK", "") == "1",
     )
