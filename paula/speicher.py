@@ -115,29 +115,6 @@ SCHEMA = (
     """
     ALTER TABLE events ADD COLUMN emoji TEXT NOT NULL DEFAULT '';
     """,
-    # Stufe 8 (Anmeldung für Claude, #78): registrierte Clients, Einmal-Codes, Autorisierungs-Codes und Tokens. Von
-    # Codes und Tokens steht nur die SHA-256-Prüfsumme da. Alles hängt an der Verbindung und endet mit ihr (CASCADE);
-    # Zeiten in Sekunden seit 1970. Der Bestand bekommt leere Tabellen, alle Adressen gelten weiter.
-    """
-    CREATE TABLE oauth_client (
-        id TEXT PRIMARY KEY, name TEXT NOT NULL DEFAULT '', rueck TEXT NOT NULL, angelegt REAL NOT NULL,
-        hat_token INTEGER NOT NULL DEFAULT 0);
-    CREATE TABLE anmeldecode (
-        hash TEXT PRIMARY KEY,
-        verbindung_id INTEGER NOT NULL UNIQUE REFERENCES verbindungen(id) ON DELETE CASCADE, ablauf REAL NOT NULL);
-    CREATE TABLE oauth_code (
-        hash TEXT PRIMARY KEY, client_id TEXT NOT NULL REFERENCES oauth_client(id) ON DELETE CASCADE,
-        verbindung_id INTEGER NOT NULL REFERENCES verbindungen(id) ON DELETE CASCADE,
-        rueck TEXT NOT NULL, challenge TEXT NOT NULL, ablauf REAL NOT NULL, benutzt INTEGER NOT NULL DEFAULT 0);
-    CREATE TABLE oauth_token (
-        hash TEXT PRIMARY KEY, art TEXT NOT NULL, familie TEXT NOT NULL,
-        client_id TEXT NOT NULL REFERENCES oauth_client(id) ON DELETE CASCADE,
-        verbindung_id INTEGER NOT NULL REFERENCES verbindungen(id) ON DELETE CASCADE, ablauf REAL NOT NULL,
-        benutzt INTEGER NOT NULL DEFAULT 0, widerrufen INTEGER NOT NULL DEFAULT 0, seit REAL NOT NULL);
-    CREATE INDEX oauth_code_verbindung ON oauth_code(verbindung_id);
-    CREATE INDEX oauth_token_verbindung ON oauth_token(verbindung_id);
-    CREATE INDEX oauth_token_familie ON oauth_token(familie);
-    """,
 )
 
 FARBEN = 8  # Anzahl der Farben für Personen-Kreise (Klassen .f0 bis .f7 in app.css)
