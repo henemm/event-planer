@@ -15,16 +15,12 @@ T1, T2, T3 = "2026-12-23", "2026-12-24", "2026-12-25"
 class Gespraech:
     """Spricht wie die Claude-App mit dem Konnektor einer Adresse."""
 
-    def __init__(self, dienst, schluessel, bearer=None):
-        """Mit Schlüssel über die Adresse, mit `bearer` (Access-Token) über die Anmeldung an `/mcp`."""
-        self.dienst, self.zaehler = dienst, 0
-        self.pfad = "/mcp" if bearer is not None else "/mcp/" + schluessel
-        self.kopf = {"Authorization": "Bearer " + bearer} if bearer is not None else {}
+    def __init__(self, dienst, schluessel):
+        self.dienst, self.pfad, self.zaehler = dienst, "/mcp/" + schluessel, 0
 
     async def frage(self, methode, /, **params):
         self.zaehler += 1
-        antwort = await self.dienst.post(self.pfad, headers=self.kopf,
-                                         json={"jsonrpc": "2.0", "id": self.zaehler, "method": methode, "params": params})
+        antwort = await self.dienst.post(self.pfad, json={"jsonrpc": "2.0", "id": self.zaehler, "method": methode, "params": params})
         assert antwort.status == 200
         daten = await antwort.json()
         assert daten["jsonrpc"] == "2.0" and daten["id"] == self.zaehler
@@ -910,68 +906,3 @@ async def test_link_ersetzen_loest_betroffene_verbindungen_auf(dienst, planer, f
     assert planer.adressen(fremd["id"], mia) == mia_vorher
     belegt = planer.db.execute("SELECT COUNT(DISTINCT verbindung_id) FROM personen").fetchone()[0]
     assert planer.db.execute("SELECT COUNT(*) FROM verbindungen").fetchone()[0] == belegt
-
-
-# ---- Anmeldung für Claude (#78, Teil A2) --------------------------------------------------------------------------
-
-from tests import anmelden as oauth  # noqa: E402
-
-_WARUM = f'Bearer resource_metadata="{oauth.BASIS}/.well-known/oauth-protected-resource/mcp"'
-
-
-@pytest.fixture
-async def mit_anmeldung(aiohttp_client, planer):
-    einstellungen = Einstellungen(daten=":memory:", adresse=oauth.BASIS, betreiber_schluessel=BETREIBER, anmeldung=True)
-    return await aiohttp_client(app_bauen(einstellungen, planer))
-
-
-async def test_bearer_zugang(mit_anmeldung, planer, fest):
-    dienst = mit_anmeldung
-    ida = fest["personen"]["Ida"]
-    tokens = await oauth.anmelden(dienst, planer, fest["nr"], ida)
-    per_adresse = Gespraech(dienst, planer.adressen(fest["nr"], ida)["verbindung"])
-    angemeldet = Gespraech(dienst, None, bearer=tokens["access_token"])
-    # Ein gültiger Bearer erreicht dieselben Events wie die Adresse der Verbindung.
-    hallo = (await angemeldet.frage("initialize", protocolVersion="2025-06-18", capabilities={}))["result"]
-    assert hallo["instructions"] == (await per_adresse.frage("initialize", protocolVersion="2025-06-18", capabilities={}))["result"]["instructions"]
-    assert "Es spricht Ida" in hallo["instructions"]
-    assert await angemeldet.ruf("plan_lesen") == await per_adresse.ruf("plan_lesen")
-    await angemeldet.ruf("eintrag_anlegen", titel="Schlitten leihen", tag="bald")
-    assert any(e["titel"] == "Schlitten leihen" for e in planer.eintraege(fest["nr"]))
-    # Fehlt, unbekannt oder widerrufen: 401 mit dem Hinweis, wo die Anmeldung beginnt.
-    frage = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
-    for kopf in ({}, {"Authorization": "Bearer gibt-es-nicht"}, {"Authorization": tokens["access_token"]},
-                 {"Authorization": "Bearer " + tokens["refresh_token"]}):
-        antwort = await dienst.post("/mcp", headers=kopf, json=frage)
-        assert antwort.status == 401 and antwort.headers["WWW-Authenticate"] == _WARUM, kopf
-    planer.db.execute("UPDATE oauth_token SET widerrufen = 1")
-    antwort = await dienst.post("/mcp", headers=angemeldet.kopf, json=frage)
-    assert antwort.status == 401 and antwort.headers["WWW-Authenticate"] == _WARUM
-
-
-async def test_adresse_laeuft_weiter(mit_anmeldung, planer, fest):
-    dienst = mit_anmeldung
-    schluessel = planer.adressen(fest["nr"], fest["personen"]["Ida"])
-    ida = Gespraech(dienst, schluessel["verbindung"])
-    assert "Es spricht Ida" in (await ida.frage("initialize", protocolVersion="2025-06-18"))["result"]["instructions"]
-    assert "Weihnachtstage" in await ida.ruf("plan_lesen")
-    betreiber = Gespraech(dienst, BETREIBER)
-    assert [w["name"] for w in (await betreiber.frage("tools/list"))["result"]["tools"]][0] == "events_ansehen"
-    abo = await dienst.get(f"/kalender/{schluessel['kalender']}/alles.ics")
-    assert abo.status == 200 and "BEGIN:VCALENDAR" in await abo.text()
-    # Eine Anmeldung ändert an der Adresse nichts.
-    await oauth.anmelden(dienst, planer, fest["nr"], fest["personen"]["Ida"])
-    assert planer.adressen(fest["nr"], fest["personen"]["Ida"]) == schluessel
-    assert "Weihnachtstage" in await ida.ruf("plan_lesen")
-
-
-def test_jedes_werkzeug_sagt_ob_es_nur_liest():
-    lesend = {"plan", "eintrag_lesen", "eintrag_verlauf", "uebersicht", "meine_events", "events_lesen"}
-    for sprache in texte.KATALOGE:
-        for betreiber, liste in ((False, konnektor.WERKZEUGE), (True, konnektor.BETREIBER_WERKZEUGE)):
-            for (intern, *_), w in zip(liste, konnektor.werkzeuge(sprache, betreiber)):
-                hinweise = w["annotations"]
-                assert isinstance(hinweise["readOnlyHint"], bool) and isinstance(hinweise["destructiveHint"], bool), w["name"]
-                assert hinweise["readOnlyHint"] is (intern in lesend), w["name"]
-                if hinweise["readOnlyHint"]:
-                    assert hinweise["destructiveHint"] is False, w["name"]

@@ -1091,82 +1091,8 @@ async function kalenderWahl() {
 
 function claude() {
   offen = { art: 'claude' };
-  oeffnen(t('claude'), `<div id="claudeAnmelden"></div><p class="hint">${te('claude.hinweis', { name: ichPerson().name })}</p>${adressFeld()}<p class="hint">${te('claude.aufnehmen')}</p><div id="claudeVerbunden"></div>${zurueck()}`);
+  oeffnen(t('claude'), `<p class="hint">${te('claude.hinweis', { name: ichPerson().name })}</p>${adressFeld()}<p class="hint">${te('claude.aufnehmen')}</p>${zurueck()}`);
   adresseZeigen('claude', () => 'konnektor');
-  claudeLaden(true);
-}
-
-// Anmeldung statt Adresse (#78): Die Abschnitte kommen nur, wenn die Anmeldung eingeschaltet ist (Angabe bei den
-// Adressen); sonst bleibt der Dialog wie bisher bei der Adresse, und die App fragt die Liste gar nicht erst ab.
-const claudePfad = () => `/personen/${st.ich}/claude`;
-async function claudeLaden(erstes = false) {
-  if (!(await adressenHolen().catch(() => null))?.anmeldung) return;
-  const stand = await api('GET', claudePfad(), undefined, true).catch(() => null);
-  if (!stand || offen?.art !== 'claude' || !$('#claudeVerbunden')) return;
-  if (erstes) claudeAnmelden(stand.mcp);
-  claudeListe(stand.liste);
-}
-/** Fehler direkt am Knopf, nie als Fenster. */
-function amKnopf(fehler, f) {
-  fehler.textContent = f.meldung || t(f.status >= 500 ? 'fehler.gestoert' : 'fehler.netz');
-  fehler.hidden = false;
-}
-function claudeAnmelden(mcp) {
-  $('#claudeAnmelden').innerHTML = `<span class="lb">${te('claude.anmelden.titel')}</span><p class="hint">${te('claude.anmelden.text')}</p>
-   <button class="btn" type="button" id="codeNeu">${te('claude.code.neu')}</button><p class="knopf-fehler" id="codeFehler" role="alert" hidden></p>
-   <div id="codeFeld" class="stapel" hidden><p id="code"></p><div class="addr"><span id="mcpAdresse"></span><button class="btn quiet" type="button" id="mcpKopieren">${te('adresse.kopieren')}</button></div></div>`;
-  const knopf = $('#codeNeu'), fehler = $('#codeFehler'), kopieren = $('#mcpKopieren');
-  knopf.onclick = async () => {
-    knopf.disabled = true;
-    fehler.hidden = true;
-    try {
-      const neu = await api('POST', claudePfad() + '/code', undefined, true);
-      const uhrzeit = new Intl.DateTimeFormat(sprache, { hour: 'numeric', minute: '2-digit' }).format(new Date(neu.gueltig_bis));
-      $('#code').textContent = t('claude.code.gueltig', { code: neu.code, uhrzeit });
-      $('#mcpAdresse').textContent = mcp;
-      kopieren.textContent = t('adresse.kopieren');
-      $('#codeFeld').hidden = false;
-    } catch (f) { amKnopf(fehler, f); }
-    knopf.disabled = false;
-  };
-  kopieren.onclick = async () => {
-    try { await navigator.clipboard.writeText(mcp); kopieren.textContent = t('adresse.kopiert'); } catch { melden(t('adresse.fehler')); }
-  };
-}
-/** Je Anmeldung eine Karte mit Name, „verbunden seit“ und „zuletzt benutzt“; die Karte der Adresse steht immer da. */
-function claudeListe(liste) {
-  const tag = iso => new Intl.DateTimeFormat(sprache).format(new Date(iso));
-  const knopf = a => `<button class="btn quiet" type="button" data-familie="${esc(a.id)}">${te('claude.trennen')}</button><p class="knopf-fehler" role="alert" hidden></p>`;
-  const karte = a => `<div class="karte">${a.id === 'adresse' ? `<div><b>${te('claude.adresse.name')}</b></div>`
-    : `<div><b>${esc(a.name)}</b><p class="hint">${te('claude.liste.seit', { datum: tag(a.seit) })} · ${a.zuletzt ? te('claude.liste.zuletzt', { datum: tag(a.zuletzt) }) : te('claude.liste.nie')}</p></div>`}${knopf(a)}</div>`;
-  $('#claudeVerbunden').innerHTML = `<span class="lb">${te('claude.liste.titel')}</span><div id="claudeListe">${liste.length > 1 ? '' : `<p class="hint">${te('claude.liste.leer')}</p>`}${liste.map(karte).join('')}</div>`;
-  dlg.querySelectorAll('#claudeListe [data-familie]').forEach(k => { k.onclick = () => trennenFragen(k); });
-}
-/** Rückfrage vor dem Lösen einer Verbindung nach dem Muster `ersetzenFragen`: roter Knopf, Fokus auf „Abbrechen“. */
-function trennenFragen(knopf) {
-  if (frage.open) return;
-  knopf.nextElementSibling.hidden = true;
-  const art = knopf.dataset.familie === 'adresse' ? 'adresse' : 'text';
-  frage.innerHTML = `<div class="dh"><h2 id="frageTitel">${te('claude.trennen.frage')}</h2></div><div class="db"><p class="hint">${te('claude.trennen.' + art)}</p>
-   <div class="stapel"><button class="btn rot" type="button" id="frageTrennen">${te('claude.trennen')}</button><button class="btn quiet" type="button" id="frageAbbrechen">${te('abbrechen')}</button></div></div>`;
-  $('#frageTrennen').onclick = () => { frage.close(); trennen(knopf); };
-  $('#frageAbbrechen').onclick = () => frage.close();
-  frage.showModal();
-  $('#frageAbbrechen').focus();
-}
-async function trennen(knopf) {
-  const familie = knopf.dataset.familie;
-  knopf.disabled = true;
-  try {
-    await api('DELETE', `${claudePfad()}/${encodeURIComponent(familie)}`, undefined, true);
-  } catch (f) {
-    knopf.disabled = false;
-    if (knopf.isConnected) amKnopf(knopf.nextElementSibling, f); else melden(f.meldung || t('fehler.netz'));
-    return;
-  }
-  melden(t('claude.getrennt'));
-  if (familie === 'adresse') { adressen = null; adresseZeigen('claude', () => 'konnektor'); }
-  claudeLaden();
 }
 
 // Erinnerungen kommen als Mitteilungen des Browsers (Web-Push). Jedes Gerät schaltet sie einmal ein; der Dienst
