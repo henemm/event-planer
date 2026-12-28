@@ -21,6 +21,12 @@
       "beleg": "henemm-infra#1027"
     },
     {
+      "kennung": "PWA-19",
+      "grund": "Henning hat am 28.12.2026 entschieden: keine Anmeldung und kein Trennen für Claude in der App; die Verbindung läuft weiter über die Adresse.",
+      "seit": "2026-12-28",
+      "beleg": "event-planer#78"
+    },
+    {
       "kennung": "PWA-22",
       "grund": "Henning hat am 28.12.2026 entschieden: kein Knopf „Daten herunterladen“. Die Daten werden auf Nachfrage von Hand zusammengestellt.",
       "seit": "2026-12-28",
