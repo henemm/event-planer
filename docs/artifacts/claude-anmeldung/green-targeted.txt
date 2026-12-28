@@ -1,17 +1,13 @@
 ============================= test session starts ==============================
 platform darwin -- Python 3.14.7, pytest-9.2.0, pluggy-1.7.0
-rootdir: .
+rootdir: /Users/hem/Developer/event-planer/.claude/worktrees/issue-78
 configfile: pytest.ini
 plugins: aiohttp-1.1.1, asyncio-1.5.0
 asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
-collected 193 items
+collected 88 items
 
-tests/test_dienst.py ................................................... [ 26%]
-.....                                                                    [ 29%]
-tests/test_konnektor.py ................................................ [ 53%]
-..                                                                       [ 54%]
-tests/test_auslieferung.py ............................................. [ 78%]
-..........................                                               [ 91%]
-tests/test_anmeldung.py ................                                 [100%]
+tests/test_anmeldung.py ...............                                  [ 17%]
+tests/test_speicher.py ................................................. [ 72%]
+........................                                                 [100%]
 
-============================= 193 passed in 3.15s ==============================
+============================== 88 passed in 0.21s ==============================

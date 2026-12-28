@@ -1473,29 +1473,3 @@ def test_texte_zum_link_ersetzen_in_beiden_katalogen():
         assert texte.KATALOGE["de"].get(schluessel) == de, schluessel
         assert texte.KATALOGE["en"].get(schluessel) == en, schluessel
     assert texte.KATALOGE["de"].get("app.notiz.17.datum")
-
-
-ANMELDESEITE = {  # Wortlaut aus der Spec „Claude verbinden“ (#78), Tabelle „Texte“
-    "anmeldung.titel": ("Claude mit Paula verbinden", "Connect Claude to Paula"),
-    "anmeldung.text": ("Gib den Code ein, den du in Paula unter „Mit Claude verbinden“ erzeugt hast.",
-                       "Enter the code you created in Paula under “Connect with Claude”."),
-    "anmeldung.feld": ("Code", "Code"),
-    "anmeldung.knopf": ("Verbinden", "Connect"),
-    "anmeldung.falsch": ("Der Code stimmt nicht oder ist abgelaufen.", "The code is wrong or has expired."),
-    "anmeldung.bremse": ("Zu viele Versuche. Bitte warte eine Minute.", "Too many attempts. Please wait a minute."),
-    "anmeldung.ungueltig": ("Diese Anfrage ist ungültig. Beginne in Claude von vorn.",
-                            "This request is invalid. Start again in Claude."),
-}
-
-
-def test_texte_zur_claude_anmeldung_in_beiden_katalogen():
-    for schluessel, (de, en) in ANMELDESEITE.items():
-        assert texte.KATALOGE["de"].get(schluessel) == de, schluessel
-        assert texte.KATALOGE["en"].get(schluessel) == en, schluessel
-    neu = {s for k in texte.KATALOGE.values() for s in k if s.startswith("anmeldung.")}
-    assert neu == set(ANMELDESEITE)
-    # Die Anmeldeseite trägt ihren Text nur aus dem Katalog, nie im Code.
-    quelle = (Path(__file__).parent.parent / "paula" / "dienst.py").read_text(encoding="utf-8")
-    for de, en in ANMELDESEITE.values():
-        if de != "Code":
-            assert de not in quelle and en not in quelle

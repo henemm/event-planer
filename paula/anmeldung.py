@@ -24,8 +24,6 @@ REFRESH_DAUER = 90 * 86400  # 90 Tage
 CLIENT_OHNE_TOKEN = 86400  # Registrierungen ohne Token verschwinden nach 24 Stunden
 BREMSE_ZAHL, BREMSE_FENSTER = 10, 60  # höchstens 10 Fehleingaben je Minute, im Prozess gezählt
 RUECKSPRUENGE = ("https://claude.ai/api/mcp/auth_callback", "https://claude.com/api/mcp/auth_callback")
-# Die feste Client-Beschreibung von claude.ai (CIMD) gilt ohne Abruf aus dem Netz, mit beiden Rücksprüngen.
-CLAUDE_CLIENT = "https://claude.ai/oauth/mcp-oauth-client-metadata"
 _LOOPBACK = re.compile(r"http://(?:127\.0\.0\.1|localhost):([0-9]{1,5})/[^\s#]*")  # nur mit fullmatch
 _CHALLENGE = re.compile(r"[A-Za-z0-9_-]{43}")  # Base64url einer SHA-256-Prüfsumme, nur mit fullmatch
 
@@ -107,10 +105,9 @@ class Anmeldung:
     def anfrage_pruefen(self, client_id, rueck, challenge) -> None:
         """Client bekannt, Rücksprung exakt registriert, S256-Challenge in gültiger Form."""
         zeile = self.db.execute("SELECT rueck FROM oauth_client WHERE id = ?", (client_id,)).fetchone()
-        if zeile is None and client_id != CLAUDE_CLIENT:
+        if zeile is None:
             raise AnmeldeFehler("invalid_client")
-        erlaubt = RUECKSPRUENGE if client_id == CLAUDE_CLIENT else json.loads(zeile["rueck"])
-        if rueck not in erlaubt or not isinstance(challenge, str) or not _CHALLENGE.fullmatch(challenge):
+        if rueck not in json.loads(zeile["rueck"]) or not isinstance(challenge, str) or not _CHALLENGE.fullmatch(challenge):
             raise AnmeldeFehler("invalid_request")
 
     def autorisieren(self, code, client_id, rueck, challenge) -> str:
@@ -126,9 +123,6 @@ class Anmeldung:
             zeile = db.execute("DELETE FROM anmeldecode WHERE hash = ? AND ablauf > ? RETURNING verbindung_id",
                                (_pruefsumme(eingabe), jetzt)).fetchone()
             if zeile is not None:
-                if client_id == CLAUDE_CLIENT:  # der feste Client braucht eine Zeile für die Verweise, die nie verfällt
-                    db.execute("INSERT OR IGNORE INTO oauth_client (id, name, rueck, angelegt, hat_token)"
-                               " VALUES (?, 'Claude', ?, ?, 1)", (client_id, json.dumps(RUECKSPRUENGE), jetzt))
                 db.execute("INSERT INTO oauth_code (hash, client_id, verbindung_id, rueck, challenge, ablauf)"
                            " VALUES (?,?,?,?,?,?)",
                            (_pruefsumme(auth), client_id, zeile["verbindung_id"], rueck, challenge, jetzt + AUTH_DAUER))

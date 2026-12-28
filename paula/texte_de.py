@@ -770,12 +770,4 @@ TEXTE = {
     "app.info.sprache": "Sprache",
     "app.info.sprache.de": "Deutsch",
     "app.info.sprache.en": "English",
-    # Anmeldeseite für Claude (#78), ausgeliefert vom Dienst, nicht von der Web-App.
-    "anmeldung.titel": "Claude mit Paula verbinden",
-    "anmeldung.text": "Gib den Code ein, den du in Paula unter „Mit Claude verbinden“ erzeugt hast.",
-    "anmeldung.feld": "Code",
-    "anmeldung.knopf": "Verbinden",
-    "anmeldung.falsch": "Der Code stimmt nicht oder ist abgelaufen.",
-    "anmeldung.bremse": "Zu viele Versuche. Bitte warte eine Minute.",
-    "anmeldung.ungueltig": "Diese Anfrage ist ungültig. Beginne in Claude von vorn.",
 }
