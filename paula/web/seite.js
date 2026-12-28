@@ -14,7 +14,7 @@ export const te = (schluessel, angaben) => esc(t(schluessel, angaben));
 export async function texteLaden() {
   sprache = (navigator.languages || [navigator.language]).map(s => String(s).slice(0, 2).toLowerCase())
     .find(s => s === 'de' || s === 'en') || 'de';
-  T = await (await fetch('/web/texte/' + sprache, { cache: 'no-cache' })).json();
+  [, T] = await anfrage('/web/texte/' + sprache, { cache: 'no-cache' });
   document.documentElement.lang = sprache;
   document.title = t('name');
 }
@@ -42,17 +42,31 @@ export async function kopieren(knopf, text) {
   } catch { melden(t('adresse.fehler')); }
 }
 
+/** Jeder Abruf mit Zeitgrenze (Issue #73): nach `grenze` ms bricht er ab, auch wenn nur das Lesen des Inhalts hängt.
+ *  Gelesen wird hier drin (`lesen`); der Wettlauf mit der Uhr beendet auch ein Lesen, das den Abbruch nicht bemerkt.
+ *  Gibt `[antwort, daten]`; Zeitablauf wirft wie ein Netzfehler. */
+const GRENZE_MS = 10000;
+async function anfrage(pfad, optionen = {}, lesen = a => a.json(), grenze = GRENZE_MS) {
+  const abbruch = new AbortController();
+  let uhr;
+  const ablauf = new Promise((_, nein) => {
+    uhr = setTimeout(() => { nein(new Error('Zeitgrenze ' + pfad)); abbruch.abort(); }, grenze);
+  });
+  try {
+    return await Promise.race([fetch(pfad, { ...optionen, signal: abbruch.signal }).then(async a => [a, await lesen(a)]), ablauf]);
+  } finally { clearTimeout(uhr); }
+}
+
 /** Aufruf der Schnittstelle; Fehler kommen als Ausnahme mit dem Text des Dienstes (oder „keine Verbindung“). */
 export async function api(methode, pfad, daten, koepfe = {}) {
-  let antwort;
+  let antwort, inhalt;
   try {
-    antwort = await fetch(pfad, {
+    [antwort, inhalt] = await anfrage(pfad, {
       method: methode, cache: 'no-store',
       headers: { 'Content-Type': 'application/json', 'Accept-Language': sprache, ...koepfe },
       body: daten === undefined ? undefined : JSON.stringify(daten),
-    });
+    }, a => a.json().catch(() => ({})));
   } catch { throw Object.assign(new Error(t('fehler.netz')), { netz: true }); }
-  const inhalt = await antwort.json().catch(() => ({}));
   if (!antwort.ok) throw Object.assign(new Error(inhalt.meldung || t('fehler.netz')), { status: antwort.status, code: inhalt.fehler });
   return inhalt;
 }
@@ -64,7 +78,7 @@ export async function texteLadenMitWahl() {
   sprache = gewaehlt === 'de' || gewaehlt === 'en' ? gewaehlt
     : (navigator.languages || [navigator.language]).map(s => String(s).slice(0, 2).toLowerCase())
       .find(s => s === 'de' || s === 'en') || 'de';
-  T = await (await fetch('/web/texte/' + sprache, { cache: 'no-cache' })).json();
+  [, T] = await anfrage('/web/texte/' + sprache, { cache: 'no-cache' });
   document.documentElement.lang = sprache;
   document.title = t('info.titel');
   return sprache;

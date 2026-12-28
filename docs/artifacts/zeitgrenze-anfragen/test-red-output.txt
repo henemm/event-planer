@@ -1,0 +1,318 @@
+FFF.FF                                                                   [100%]
+=================================== FAILURES ===================================
+____________________ test_zeitgrenze_dienst_antwortet_nicht ____________________
+tests/test_oberflaeche.py:6894: in test_zeitgrenze_dienst_antwortet_nicht
+    await expect(seite.locator("#meldung")).to_have_text("Ohne Netz geht nur Abhaken.")
+E   AssertionError: Locator expected to have text 'Ohne Netz geht nur Abhaken.'
+E   Actual value:  
+E   Call log:
+E     - Expect "to_have_text" locator("#meldung") with timeout 5000ms
+E     - waiting for locator("#meldung")
+E       14 × locator resolved to <div id="meldung" role="status" class="meldung" popover="manual"></div>
+E          - unexpected value ""
+E   
+E   Aria snapshot:
+E   - banner:
+E     - heading "Weihnachtstage" [level=1]
+E     - paragraph: Mi 23. bis So 27. Dezember · Paula plant
+E     - group "Ansicht":
+E       - button "Zeitraum" [pressed]:
+E         - img
+E         - text: Zeitraum
+E       - button "Tag":
+E         - img
+E         - text: Tag
+E     - button "Zurück": ‹
+E     - button "Heute"
+E     - button "Weiter": ›
+E     - button "Filter"
+E     - button "Einstellungen":
+E       - img "Ida": I
+E   - button "Vergangene Tage zeigen": ‹ 1 vergangener Tag
+E   - text: Möglichst bald ohne festen Tag 3/6
+E   - button "Baum besorgen erledigt" [pressed]
+E   - button "🎄 Baum besorgen"
+E   - button "Getränke bestellen erledigt" [pressed]
+E   - button "🛒 Getränke bestellen"
+E   - button "Gästezimmer herrichten erledigt" [pressed]
+E   - button "📌 Gästezimmer herrichten"
+E   - button "Geschenke einpacken erledigt"
+E   - button "spätestens 24.12. 📌 Geschenke einpacken Ida Lea 3/5":
+E     - text: spätestens 24.12. 📌 Geschenke einpacken
+E     - img "Ida": I
+E     - img "Lea": L
+E     - text: 3/5
+E   - button "Leihstühle zurückbringen erledigt"
+E   - button "spätestens 27.12. 📌 Leihstühle zurückbringen Tom":
+E     - text: spätestens 27.12. 📌 Leihstühle zurückbringen
+E     - img "Tom": T
+E   - button "Tischkarten basteln erledigt"
+E   - button "📌 Tischkarten basteln Lea":
+E     - text: 📌 Tischkarten basteln
+E     - img "Lea": L
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag
+E   - text: 24 Donnerstag Heute 1/6
+E   - 'button "Spätestens heute: 📌 Geschenke einpacken"'
+E   - text: Früh
+E   - button "Frische Brötchen holen erledigt" [pressed]
+E   - button "🛒 Frische Brötchen holen"
+E   - text: Vormittag
+E   - button "Kartoffelsalat vorbereiten erledigt"
+E   - button "🍽️ Kartoffelsalat vorbereiten Ida 2/4":
+E     - text: 🍽️ Kartoffelsalat vorbereiten
+E     - img "Ida": I
+E     - text: 2/4
+E   - text: Nachmittag
+E   - button "Spaziergang am See erledigt"
+E   - button "14:00 · 1,5 Std. 🎉 Spaziergang am See Alle"
+E   - button "Tisch decken erledigt"
+E   - button "📌 Tisch decken Lea":
+E     - text: 📌 Tisch decken
+E     - img "Lea": L
+E   - button "Bescherung erledigt"
+E   - button "17:30 · 1 Std. 🎁 Bescherung Alle"
+E   - text: Abend
+E   - button "Würstchen und Kartoffelsalat erledigt"
+E   - button "19:00 · 1,5 Std. 🍽️ Würstchen und Kartoffelsalat Karl":
+E     - text: 19:00 · 1,5 Std. 🍽️ Würstchen und Kartoffelsalat
+E     - img "Karl": K
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E     - text: 15:00 Kaffee
+E   - text: 25 Freitag 0/5 Vormittag
+E   - button "Rotkohl und Klöße erledigt"
+E   - button "🍽️ Rotkohl und Klöße Ida":
+E     - text: 🍽️ Rotkohl und Klöße
+E     - img "Ida": I
+E   - button "Gans in den Ofen erledigt"
+E   - button "10:00 · 4 Std. 🍽️ Gans in den Ofen Karl 1/3":
+E     - text: 10:00 · 4 Std. 🍽️ Gans in den Ofen
+E     - img "Karl": K
+E     - text: 1/3
+E   - text: Nachmittag
+E   - button "Festessen erledigt"
+E   - button "14:00 · 2 Std. 🎉 Festessen Alle"
+E   - text: Abend
+E   - button "Spieleabend erledigt"
+E   - button "🎲 Spieleabend Alle"
+E   - text: Irgendwann
+E   - button "Abwasch erledigt"
+E   - button "📌 Abwasch Tom Lea":
+E     - text: 📌 Abwasch
+E     - img "Tom": T
+E     - img "Lea": L
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E   - text: 26 Samstag 0/3 Vormittag
+E   - button "Brunch erledigt"
+E   - button "10:30 · 2 Std. 🍽️ Brunch Lea Kosten 25 €":
+E     - text: 10:30 · 2 Std. 🍽️ Brunch
+E     - img "Lea": L
+E     - text: Kosten 25 €
+E   - text: Nachmittag
+E   - button "Besuch bei Tante Greta erledigt"
+E   - button "15:00 · 3 Std. 🎉 Besuch bei Tante Greta Alle"
+E   - text: Abend
+E   - button "Reste-Essen erledigt"
+E   - button "🍽️ Reste-Essen"
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E   - text: 27 Sonntag 0/3
+E   - 'button "Spätestens an diesem Tag: 📌 Leihstühle zurückbringen"'
+E   - text: Vormittag
+E   - button "Aufräumen erledigt"
+E   - button "📌 Aufräumen Alle 0/4"
+E   - text: Nachmittag
+E   - button "Lea zum Bahnhof bringen erledigt"
+E   - button "15:00 · 1 Std. 🎉 Lea zum Bahnhof bringen Karl Lea":
+E     - text: 15:00 · 1 Std. 🎉 Lea zum Bahnhof bringen
+E     - img "Karl": K
+E     - img "Lea": L
+E   - text: Irgendwann
+E   - button "Leergut wegbringen erledigt"
+E   - button "🛒 Leergut wegbringen Tom":
+E     - text: 🛒 Leergut wegbringen
+E     - img "Tom": T
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+__________________ test_zeitgrenze_inhalt_der_antwort_haengt ___________________
+tests/test_oberflaeche.py:6909: in test_zeitgrenze_inhalt_der_antwort_haengt
+    await expect(seite.locator("#meldung")).to_have_text("Ohne Netz geht nur Abhaken.")
+E   AssertionError: Locator expected to have text 'Ohne Netz geht nur Abhaken.'
+E   Actual value:  
+E   Call log:
+E     - Expect "to_have_text" locator("#meldung") with timeout 5000ms
+E     - waiting for locator("#meldung")
+E       14 × locator resolved to <div id="meldung" role="status" class="meldung" popover="manual"></div>
+E          - unexpected value ""
+E   
+E   Aria snapshot:
+E   - banner:
+E     - heading "Weihnachtstage" [level=1]
+E     - paragraph: Mi 23. bis So 27. Dezember · Paula plant
+E     - group "Ansicht":
+E       - button "Zeitraum" [pressed]:
+E         - img
+E         - text: Zeitraum
+E       - button "Tag":
+E         - img
+E         - text: Tag
+E     - button "Zurück": ‹
+E     - button "Heute"
+E     - button "Weiter": ›
+E     - button "Filter"
+E     - button "Einstellungen":
+E       - img "Ida": I
+E   - button "Vergangene Tage zeigen": ‹ 1 vergangener Tag
+E   - text: Möglichst bald ohne festen Tag 3/6
+E   - button "Baum besorgen erledigt" [pressed]
+E   - button "🎄 Baum besorgen"
+E   - button "Getränke bestellen erledigt" [pressed]
+E   - button "🛒 Getränke bestellen"
+E   - button "Gästezimmer herrichten erledigt" [pressed]
+E   - button "📌 Gästezimmer herrichten"
+E   - button "Geschenke einpacken erledigt"
+E   - button "spätestens 24.12. 📌 Geschenke einpacken Ida Lea 3/5":
+E     - text: spätestens 24.12. 📌 Geschenke einpacken
+E     - img "Ida": I
+E     - img "Lea": L
+E     - text: 3/5
+E   - button "Leihstühle zurückbringen erledigt"
+E   - button "spätestens 27.12. 📌 Leihstühle zurückbringen Tom":
+E     - text: spätestens 27.12. 📌 Leihstühle zurückbringen
+E     - img "Tom": T
+E   - button "Tischkarten basteln erledigt"
+E   - button "📌 Tischkarten basteln Lea":
+E     - text: 📌 Tischkarten basteln
+E     - img "Lea": L
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag
+E   - text: 24 Donnerstag Heute 1/6
+E   - 'button "Spätestens heute: 📌 Geschenke einpacken"'
+E   - text: Früh
+E   - button "Frische Brötchen holen erledigt" [pressed]
+E   - button "🛒 Frische Brötchen holen"
+E   - text: Vormittag
+E   - button "Kartoffelsalat vorbereiten erledigt"
+E   - button "🍽️ Kartoffelsalat vorbereiten Ida 2/4":
+E     - text: 🍽️ Kartoffelsalat vorbereiten
+E     - img "Ida": I
+E     - text: 2/4
+E   - text: Nachmittag
+E   - button "Spaziergang am See erledigt"
+E   - button "14:00 · 1,5 Std. 🎉 Spaziergang am See Alle"
+E   - button "Tisch decken erledigt"
+E   - button "📌 Tisch decken Lea":
+E     - text: 📌 Tisch decken
+E     - img "Lea": L
+E   - button "Bescherung erledigt"
+E   - button "17:30 · 1 Std. 🎁 Bescherung Alle"
+E   - text: Abend
+E   - button "Würstchen und Kartoffelsalat erledigt"
+E   - button "19:00 · 1,5 Std. 🍽️ Würstchen und Kartoffelsalat Karl":
+E     - text: 19:00 · 1,5 Std. 🍽️ Würstchen und Kartoffelsalat
+E     - img "Karl": K
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E     - text: 15:00 Kaffee
+E   - text: 25 Freitag 0/5 Vormittag
+E   - button "Rotkohl und Klöße erledigt"
+E   - button "🍽️ Rotkohl und Klöße Ida":
+E     - text: 🍽️ Rotkohl und Klöße
+E     - img "Ida": I
+E   - button "Gans in den Ofen erledigt"
+E   - button "10:00 · 4 Std. 🍽️ Gans in den Ofen Karl 1/3":
+E     - text: 10:00 · 4 Std. 🍽️ Gans in den Ofen
+E     - img "Karl": K
+E     - text: 1/3
+E   - text: Nachmittag
+E   - button "Festessen erledigt"
+E   - button "14:00 · 2 Std. 🎉 Festessen Alle"
+E   - text: Abend
+E   - button "Spieleabend erledigt"
+E   - button "🎲 Spieleabend Alle"
+E   - text: Irgendwann
+E   - button "Abwasch erledigt"
+E   - button "📌 Abwasch Tom Lea":
+E     - text: 📌 Abwasch
+E     - img "Tom": T
+E     - img "Lea": L
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E   - text: 26 Samstag 0/3 Vormittag
+E   - button "Brunch erledigt"
+E   - button "10:30 · 2 Std. 🍽️ Brunch Lea Kosten 25 €":
+E     - text: 10:30 · 2 Std. 🍽️ Brunch
+E     - img "Lea": L
+E     - text: Kosten 25 €
+E   - text: Nachmittag
+E   - button "Besuch bei Tante Greta erledigt"
+E   - button "15:00 · 3 Std. 🎉 Besuch bei Tante Greta Alle"
+E   - text: Abend
+E   - button "Reste-Essen erledigt"
+E   - button "🍽️ Reste-Essen"
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E   - text: 27 Sonntag 0/3
+E   - 'button "Spätestens an diesem Tag: 📌 Leihstühle zurückbringen"'
+E   - text: Vormittag
+E   - button "Aufräumen erledigt"
+E   - button "📌 Aufräumen Alle 0/4"
+E   - text: Nachmittag
+E   - button "Lea zum Bahnhof bringen erledigt"
+E   - button "15:00 · 1 Std. 🎉 Lea zum Bahnhof bringen Karl Lea":
+E     - text: 15:00 · 1 Std. 🎉 Lea zum Bahnhof bringen
+E     - img "Karl": K
+E     - img "Lea": L
+E   - text: Irgendwann
+E   - button "Leergut wegbringen erledigt"
+E   - button "🛒 Leergut wegbringen Tom":
+E     - text: 🛒 Leergut wegbringen
+E     - img "Tom": T
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+___________________ test_zeitgrenze_neues_event_ohne_antwort ___________________
+tests/test_oberflaeche.py:6927: in test_zeitgrenze_neues_event_ohne_antwort
+    await expect(seite.get_by_role("alert")).to_have_text("Keine Verbindung. Bitte gleich noch einmal versuchen.")
+E   AssertionError: Locator expected to have text 'Keine Verbindung. Bitte gleich noch einmal versuchen.'
+E   Actual value: None
+E   Error: element(s) not found 
+E   Call log:
+E     - Expect "to_have_text" get_by_role("alert") with timeout 5000ms
+E     - waiting for get_by_role("alert")
+E   
+E   Aria snapshot:
+E   - main:
+E     - text: Paula plant
+E     - heading "Dein eigenes Event" [level=1]
+E     - paragraph: "Ein Urlaub, ein Fest, ein Umzug: Hier legst du es an. Danach lädst du alle ein, die mitplanen."
+E     - text: Wie heißt das Event?
+E     - textbox "Wie heißt das Event?": Sommerfest am See
+E     - text: Erster Tag
+E     - textbox "Erster Tag": 2027-07-02
+E     - text: Letzter Tag
+E     - textbox "Letzter Tag": 2027-07-04
+E     - text: Dein Name
+E     - textbox "Dein Name": Mara
+E     - text: E-Mail-Adresse (freiwillig)
+E     - textbox "E-Mail-Adresse (freiwillig)"
+E     - paragraph: Damit kannst du dir den Link später noch einmal schicken lassen. Niemand sonst sieht sie.
+E     - button "Event anlegen" [disabled]
+________ test_zeitgrenze_jeder_abruf_laeuft_ueber_den_baustein[app.js] _________
+tests/test_oberflaeche.py:6961: in test_zeitgrenze_jeder_abruf_laeuft_ueber_den_baustein
+    assert baustein, "Baustein anfrage fehlt"
+E   AssertionError: Baustein anfrage fehlt
+E   assert None
+_______ test_zeitgrenze_jeder_abruf_laeuft_ueber_den_baustein[seite.js] ________
+tests/test_oberflaeche.py:6961: in test_zeitgrenze_jeder_abruf_laeuft_ueber_den_baustein
+    assert baustein, "Baustein anfrage fehlt"
+E   AssertionError: Baustein anfrage fehlt
+E   assert None
+=========================== short test summary info ============================
+FAILED tests/test_oberflaeche.py::test_zeitgrenze_dienst_antwortet_nicht - As...
+FAILED tests/test_oberflaeche.py::test_zeitgrenze_inhalt_der_antwort_haengt
+FAILED tests/test_oberflaeche.py::test_zeitgrenze_neues_event_ohne_antwort - ...
+FAILED tests/test_oberflaeche.py::test_zeitgrenze_jeder_abruf_laeuft_ueber_den_baustein[app.js]
+FAILED tests/test_oberflaeche.py::test_zeitgrenze_jeder_abruf_laeuft_ueber_den_baustein[seite.js]
+5 failed, 1 passed, 344 deselected in 18.04s

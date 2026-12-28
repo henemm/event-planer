@@ -204,8 +204,7 @@ const te = (schluessel, angaben) => esc(t(schluessel, angaben));
 
 async function texteLaden(neu) {
   const vorher = sprache;
-  const antwort = await fetch('/api/texte/' + encodeURIComponent(neu), { cache: 'no-cache' });
-  T = await antwort.json();
+  [, T] = await anfrage('/api/texte/' + encodeURIComponent(neu), { cache: 'no-cache' });
   sprache = neu;
   document.documentElement.lang = neu;
   // Echter Sprachwechsel (nicht das erste Laden): Die Hinweise unten und der Block in den Einstellungen ziehen mit (Issue #35).
@@ -253,13 +252,29 @@ function melden(text) {
   melden.uhr = setTimeout(() => { try { m.hidePopover(); } catch { /* schon zu */ } }, 5000);
 }
 
+/** Jeder Abruf mit Zeitgrenze (Issue #73): nach `grenze` ms bricht er ab, auch wenn nur das Lesen des Inhalts hängt.
+ *  Gelesen wird hier drin (`lesen`); der Wettlauf mit der Uhr beendet auch ein Lesen, das den Abbruch nicht bemerkt.
+ *  Gibt `[antwort, daten]`; Zeitablauf wirft wie ein Netzfehler. */
+const GRENZE_MS = 10000;
+async function anfrage(pfad, optionen = {}, lesen = a => a.json(), grenze = GRENZE_MS) {
+  const abbruch = new AbortController();
+  let uhr;
+  const ablauf = new Promise((_, nein) => {
+    uhr = setTimeout(() => { nein(new Error('Zeitgrenze ' + pfad)); abbruch.abort(); }, grenze);
+  });
+  try {
+    return await Promise.race([fetch(pfad, { ...optionen, signal: abbruch.signal }).then(async a => [a, await lesen(a)]), ablauf]);
+  } finally { clearTimeout(uhr); }
+}
+
 async function api(methode, pfad = '', daten, still = false) {
   const kopf = { 'Accept-Language': sprache || navigator.language || 'de' };
   if (st.ich) kopf['X-Paula-Person'] = String(st.ich);
   if (daten !== undefined) kopf['Content-Type'] = 'application/json';
-  let antwort;
+  let antwort, inhalt;
   try {
-    antwort = await fetch(API + pfad, { method: methode, headers: kopf, cache: 'no-store', body: daten === undefined ? undefined : JSON.stringify(daten) });
+    [antwort, inhalt] = await anfrage(API + pfad, { method: methode, headers: kopf, cache: 'no-store', body: daten === undefined ? undefined : JSON.stringify(daten) },
+      a => (a.status === 304 ? null : a.json().catch(() => ({}))));
   } catch (f) {
     netzZeigen(true);
     if (!still) melden(t(plan ? 'netz.nur_haken' : 'fehler.netz'));
@@ -267,7 +282,6 @@ async function api(methode, pfad = '', daten, still = false) {
   }
   if (ohneNetz) netzZeigen(false);
   if (antwort.status === 304) return null;
-  const inhalt = await antwort.json().catch(() => ({}));
   if (!antwort.ok) {
     if (!still) melden(inhalt.meldung || t('fehler.netz'));
     throw Object.assign(new Error(inhalt.fehler || 'fehler'), { status: antwort.status, meldung: inhalt.meldung });
@@ -985,7 +999,7 @@ function einstellungen() {
   linkZeileBedienen();
   versionBlock();
   // Stand der Software, damit sichtbar ist, ob die neueste Version läuft.
-  fetch('/api/gesundheit', { cache: 'no-store' }).then(r => r.json()).then(g => {
+  anfrage('/api/gesundheit', { cache: 'no-store' }).then(([, g]) => {
     if (g.version && offen?.art === 'einstellungen' && $('#version')) $('#version').textContent = t('version', { version: g.version });
   }).catch(() => {});
 }
@@ -1080,7 +1094,7 @@ async function geraetAbgleichen() {
   if (abo) await geraetMelden(abo);
 }
 async function pushEin() {
-  const { schluessel } = await (await fetch('/api/push', { cache: 'no-cache' })).json();
+  const [, { schluessel }] = await anfrage('/api/push', { cache: 'no-cache' });
   if (!schluessel) return 'fehlt';
   if (await Notification.requestPermission() !== 'granted') return 'gesperrt';
   const roh = atob(schluessel.replace(/-/g, '+').replace(/_/g, '/'));
