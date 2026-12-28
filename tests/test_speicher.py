@@ -533,7 +533,7 @@ def test_alte_datenbank_kommt_ohne_verlust_auf_die_neueste_stufe(tmp_path):
     pfad = _alte_datei(tmp_path)
     for _ in range(2):  # der zweite Start ändert nichts
         planer = Planer(pfad)
-        assert planer.db.execute("PRAGMA user_version").fetchone()[0] == 7
+        assert planer.db.execute("PRAGMA user_version").fetchone()[0] == 8
         assert [(p["name"], p["farbe"], p["emoji"]) for p in planer.personen(1)] == [
             ("Omi", 0, ""), ("Opa", 1, ""), ("Olaf", 2, ""), ("Steffi", 3, ""), ("Jonas", 4, ""), ("Mia", 5, ""),
             ("Ben", 6, ""), ("Cleo", 7, ""), ("Dana", 0, "")]
@@ -548,7 +548,7 @@ def test_alte_datenbank_kommt_ohne_verlust_auf_die_neueste_stufe(tmp_path):
 
 def test_neue_datenbank_hat_die_verlaufstabelle(planer):
     # AC-39 (#10, #11); seit #22 ist die neueste Stufe 6
-    assert planer.db.execute("PRAGMA user_version").fetchone()[0] == 7
+    assert planer.db.execute("PRAGMA user_version").fetchone()[0] == 8
     spalten = {z["name"] for z in planer.db.execute("PRAGMA table_info(personen)")}
     assert {"farbe", "emoji"} <= spalten
     assert {z["name"] for z in planer.db.execute("PRAGMA table_info(aenderungen)")} == {
@@ -833,7 +833,7 @@ def test_schema_stufe_6_neu_und_aus_dem_bestand(planer, tmp_path):
     for start in range(2):
         bestand = Planer(pfad)
         for db in (planer.db, bestand.db):
-            assert db.execute("PRAGMA user_version").fetchone()[0] == 7
+            assert db.execute("PRAGMA user_version").fetchone()[0] == 8
             spalten = {z["name"]: z for z in db.execute("PRAGMA table_info(kalender_wahl)")}
             assert set(spalten) == {"person_id", "art_id", "zeigen"}
             assert {n: z["pk"] for n, z in spalten.items()} == {"person_id": 1, "art_id": 2, "zeigen": 0}
@@ -1157,7 +1157,7 @@ def test_alte_datenbank_der_stufe_6_bekommt_das_symbol_ohne_verlust(tmp_path):
     db.close()
     for _ in range(2):
         planer = Planer(pfad)
-        assert planer.db.execute("PRAGMA user_version").fetchone()[0] == 7
+        assert planer.db.execute("PRAGMA user_version").fetchone()[0] == 8
         assert (planer.event_lesen(1)["titel"], planer.event_lesen(1)["emoji"]) == ("Altes Fest", "")
         assert [p["name"] for p in planer.personen(1)] == ["Ida"]
         assert planer.eintrag_lesen(1, 7)["titel"] == "Baum besorgen"
