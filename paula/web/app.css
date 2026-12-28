@@ -319,6 +319,7 @@ html.als-app,html.als-app body{overscroll-behavior-y:none}
 
 /* Ohne Netz, Erinnerungen, Installieren (Paket 6) */
 .netz{display:flex;align-items:center;gap:8px;margin:-4px 0 0;padding:0 2px;font-size:0.8125rem;color:var(--muted)}
+.netz.stand{margin-top:-2px;padding-left:18px}
 .netz i{width:8px;height:8px;border-radius:50%;background:var(--warn);flex:none}
 .an{display:flex;align-items:center;gap:10px;background:var(--bg);border-radius:12px;padding:10px 12px}
 .an span{flex:1;font-weight:500}

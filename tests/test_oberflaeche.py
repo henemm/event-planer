@@ -7284,3 +7284,100 @@ async def test_ohne_texte_im_vorrat_steht_ein_fester_ersatzsatz(buehne, browser,
     await expect(seite_text).to_contain_text(ERSATZ_DE, use_inner_text=True)
     await expect(seite_text).to_contain_text(ERSATZ_EN, use_inner_text=True)
     await kontext.close()
+
+
+# ---- „Stand von …“ an gespeicherten Daten (Issue #76, PWA-16) ---------------------------------------------------------
+
+ORT_VORRAT = "'paula.plan.' + location.pathname.split('/')[2]"
+# Vorrat neu schreiben: mit Hülle (v2) und einem Abrufzeitpunkt in Ortszeit des Browsers; ohne Zeit: der Plan allein (alter Stand).
+VORRAT_SETZEN = """([jahr, monat, tag, std, min, tage_zurueck, huelle]) => {
+  const ort = %s, roh = JSON.parse(localStorage.getItem(ort)), plan = roh.plan || roh;
+  let zeit = new Date(jahr, monat - 1, tag, std, min);
+  if (tage_zurueck) zeit = new Date(Date.now() - tage_zurueck * 86400000);
+  localStorage.setItem(ort, JSON.stringify(huelle ? { v: 2, abgerufen: zeit.toISOString(), plan } : plan));
+}""" % ORT_VORRAT
+
+
+async def vorrat_stand_setzen(seite, *, ort=(2026, 12, 27, 14, 5), tage_zurueck=0, huelle=True):
+    await seite.evaluate(VORRAT_SETZEN, [*ort, tage_zurueck, huelle])
+
+
+async def test_vorrat_traegt_den_abrufzeitpunkt_in_einem_eintrag(buehne):
+    # AC-1: GIVEN die App hat den Plan geladen / WHEN der Vorrat gelesen wird / THEN steht in einem einzigen Eintrag
+    # der Plan samt Abrufzeitpunkt (nicht älter als eine Minute).
+    seite = await buehne["oeffnen"](HANDY)
+    await expect(seite.locator("#pager .card", has_text="Kartoffelsalat vorbereiten")).to_be_visible()
+    roh = await seite.evaluate(f"JSON.parse(localStorage.getItem({ORT_VORRAT}))")
+    assert roh["v"] == 2 and roh["plan"]["event"]["titel"] == "Weihnachtstage", roh.keys()
+    alter = await seite.evaluate(f"Date.now() - Date.parse(JSON.parse(localStorage.getItem({ORT_VORRAT})).abgerufen)")
+    assert 0 <= alter < 60_000, alter
+
+
+@pytest.mark.parametrize("grund", ["ohne_netz", "stoerung"])
+async def test_ohne_netz_steht_der_stand_unter_der_zeile(buehne, grund):
+    # AC-2/AC-3/AC-4: GIVEN ein Vorrat mit Stand 27.12. 14:05 / WHEN die App ohne Netz bzw. bei Störung startet
+    # THEN zeigt sie den Plan, die Netz-Zeile und darunter „Stand von So., 27.12., 14:05“; mit dem Netz gehen beide weg.
+    seite = await buehne["oeffnen"](HANDY)
+    karte = seite.locator("#pager .card", has_text="Kartoffelsalat vorbereiten")
+    await expect(karte).to_be_visible()
+    await helfer_bereit(seite)
+    await vorrat_stand_setzen(seite)
+    if grund == "ohne_netz":
+        await seite.context.set_offline(True)
+    else:
+        await seite.route(EVENT_API, stoerung)
+    await seite.reload()
+    await expect(karte).to_be_visible()
+    zeile, stand = seite.locator("#netz"), seite.locator("#stand")
+    await expect(zeile).to_have_text(ZEILE_OHNE_NETZ if grund == "ohne_netz" else ZEILE_GESTOERT)
+    await expect(stand).to_be_visible()
+    await expect(stand).to_have_text("Stand von So., 27.12., 14:05")
+    await seite.evaluate("window.__ohneNeuladen = true")
+    if grund == "ohne_netz":
+        await seite.context.set_offline(False)
+    else:
+        await seite.unroute(EVENT_API)
+    await von_selbst(seite, PLAN_DA_ZEILE_WEG(seite))
+    await expect(stand).to_be_hidden()
+    assert await seite.evaluate("window.__ohneNeuladen === true"), "die Seite wurde neu geladen"
+
+
+async def test_stand_in_englisch(buehne):
+    # AC-3 (Englisch): „As of …“ in der Sprache der App.
+    seite = await buehne["oeffnen"](HANDY)
+    await expect(seite.locator("#pager .card", has_text="Kartoffelsalat vorbereiten")).to_be_visible()
+    await helfer_bereit(seite)
+    await vorrat_stand_setzen(seite)
+    await seite.evaluate(f"(() => {{ const o = {ORT_VORRAT}, r = JSON.parse(localStorage.getItem(o)); r.plan.event.sprache = 'en'; "
+                         "r.plan.personen.forEach(p => { p.sprache = 'en'; }); localStorage.setItem(o, JSON.stringify(r)); })()")
+    await seite.context.set_offline(True)
+    await seite.reload()
+    await expect(seite.locator("#stand")).to_have_text(re.compile(r"^As of \w{3},? 12/27(/\d+)?, 2:05\s?PM$"))
+
+
+async def test_alter_vorrat_ohne_huelle_zeigt_keinen_stand(buehne):
+    # AC-5: GIVEN ein Vorrat ohne Hülle (alter Stand) / WHEN die App ohne Netz startet / THEN Plan, aber keine Stand-Zeile.
+    seite = await buehne["oeffnen"](HANDY)
+    karte = seite.locator("#pager .card", has_text="Kartoffelsalat vorbereiten")
+    await expect(karte).to_be_visible()
+    await helfer_bereit(seite)
+    await vorrat_stand_setzen(seite, huelle=False)
+    await seite.context.set_offline(True)
+    await seite.reload()
+    await expect(karte).to_be_visible()
+    await expect(seite.locator("#netz")).to_be_visible()
+    await expect(seite.locator("#stand")).to_be_hidden()
+
+
+async def test_zu_alter_vorrat_wird_nicht_mehr_gezeigt(buehne):
+    # AC-6: GIVEN ein Vorrat, der 31 Tage alt ist / WHEN die App ohne Netz startet / THEN nicht der Plan, sondern
+    # „Keine Verbindung …“; der Vorrat ist gelöscht.
+    seite = await buehne["oeffnen"](HANDY)
+    await expect(seite.locator("#pager .card", has_text="Kartoffelsalat vorbereiten")).to_be_visible()
+    await helfer_bereit(seite)
+    await vorrat_stand_setzen(seite, tage_zurueck=31)
+    await seite.context.set_offline(True)
+    await seite.reload()
+    await expect(seite.locator("#hinweis")).to_have_text(START_OHNE_NETZ)
+    await expect(seite.locator("#pager .card")).to_have_count(0)
+    assert await seite.evaluate(f"localStorage.getItem({ORT_VORRAT})") is None
