@@ -177,6 +177,21 @@ async def test_koerper_in_mehreren_stuecken_wird_ganz_gelesen(dienst, planer):
     assert antwort.status == 200 and len(alles(planer)) == 149
 
 
-def test_kurze_woerter_in_anfuehrungen_und_endzeichen_im_geraet():
-    assert geraetelog.kurz("Cannot read properties of null (reading 'Notiz')") == "Cannot read properties of null (reading …)"
+def test_fehlertexte_nur_art_und_bekannte_wendung():
+    f = geraetelog.fehlertext
+    assert f("TypeError: Cannot read properties of null (reading 'Notiz')") == "TypeError: Cannot read properties of null"
+    assert f("TypeError: x is not a function") == "TypeError: x is not a function"
+    assert f("TypeError: Failed to fetch") == "TypeError: Failed to fetch"
+    # Verrutschte Anführungszeichen (Apostroph im Namen, Anführungszeichen im Titel, abgeschnittenes Zitat, typografisch):
+    for text in [
+        "DOMException: Failed to execute 'querySelector' on 'Document': '[data-n=\"Oma's Kuchen\"]' is not a valid selector.",
+        "SyntaxError: Unexpected token 'h', \"...Oma's Kuchen bei \"Ida\" Mus\"... is not valid JSON",
+        "SyntaxError: JSON.parse: unexpected character at line 1 column 7 of the JSON data: „Zahnarzt bei Dr. Beispiel“ ’Ida‘ ‘Karl’",
+        "Error: Notiz: Geschenk für Karl, ida@example.org https://paula.example/e/geheimerschluessel123",
+        "RangeError: Weihnachtsgans 'x \" y' Ida Mustermann",
+    ]:
+        erg = f(text)
+        for inhalt in ["Oma", "Kuchen", "Ida", "Mus", "Zahnarzt", "Beispiel", "Karl", "Geschenk", "Notiz", "geheim", "example", "Weihnachtsgans"]:
+            assert inhalt not in (erg or ""), (text, erg)
+    assert f("Error: Notiz zum Zahnarzt") == "Error"
     assert geraetelog.pruefen({"geraet": GERAET + "\n", "zeilen": [zeile()]}) is None

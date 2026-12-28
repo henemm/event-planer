@@ -30,12 +30,16 @@ export function kurz(text, grenze = 80) {
     .replace(/"[^"]*"|'[^']*'|`[^`]*`/g, '…').replace(/[a-z][a-z0-9+.-]*:\/\/\S*/gi, '…').replace(/\S*@\S*/g, '…')
     .replace(/(^|\s|\()\/\S*/g, '$1…').replace(/[A-Za-z0-9_-]{16,}/g, '…').split(/\s+/).filter(Boolean).join(' ').slice(0, grenze);
 }
-/** Ein Fehler als Text: die Art immer; die Meldung nur, wenn sie vom Browser oder von der App selbst stammt (feste
- *  Wortwahl), nie bei einem allgemeinen `Error`, dessen Text beliebiger Inhalt sein könnte. */
-const ENGINE = /^(TypeError|ReferenceError|SyntaxError|RangeError|EvalError|URIError|DOMException)$/;
+/** Von einem Fehler bleiben nur seine Art und eine bekannte Standardwendung des Browsers („Failed to fetch“); alles andere
+ *  fällt weg, denn freier Text kann Inhalte enthalten und verrutschte Anführungszeichen machen Herausschneiden unsicher.
+ *  Gleiche Liste wie `fehlertext` in paula/geraetelog.py. */
+const KLASSE = /\b((?:[A-Z][A-Za-z]{0,30})?Error)\b/;
+const BEKANNT = /[A-Za-z_$][\w$.]{0,40} is not (?:a function|defined|an object|iterable|a constructor)|Cannot (?:read|set) properties of (?:undefined|null)|Failed to fetch|Load failed|Script error|NetworkError when attempting to fetch resource|ResizeObserver loop[a-z ]{0,40}|Out of memory|Maximum call stack size exceeded|Zeitgrenze/;
 export function fehlertext(f) {
-  const art = String(f?.name ?? 'Error').replace(/[^A-Za-z]/g, '').slice(0, 20) || 'Error', m = String(f?.message ?? '');
-  return ENGINE.test(art) || /^[a-z_]{1,40}$/.test(m) || /^Zeitgrenze\b/.test(m) ? `${art}: ${kurz(m, 60)}` : art;
+  const t = `${f?.name ?? ''}: ${f?.message ?? ''}`.slice(0, 2000)
+    .replace(/"[^"]*"|'[^']*'|`[^`]*`|“[^”]*”|‘[^’]*’/g, '').replace(/[a-z][a-z0-9+.-]*:\/\/\S*/gi, '').replace(/\S*@\S*/g, '').replace(/[A-Za-z0-9_-]{16,}/g, '');
+  const k = KLASSE.exec(t), b = BEKANNT.exec(t);
+  return [k?.[0], b?.[0]].filter(Boolean).join(': ').slice(0, 120) || (/^[A-Za-z]{1,30}$/.test(f?.name ?? '') ? f.name : 'Error');
 }
 
 // ---- Das Gerät: aufschreiben ---------------------------------------------------------------------------------

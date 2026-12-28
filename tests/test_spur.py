@@ -65,7 +65,7 @@ async def test_fehler_im_skript_kommt_an_ohne_inhalt(buehne, browser):
     await seite.evaluate(SENDEN)
     await warte_bis(lambda: zeilen(buehne, "error"))
     meldungen = [d["m"] for _, d in zeilen(buehne) if "m" in d]
-    assert any(m.startswith("TypeError: Cannot read properties of null") for m in meldungen)  # Browser-Fehler: lesbar
+    assert "TypeError: Cannot read properties of null" in meldungen  # Browser-Fehler: lesbar
     assert "Error" in meldungen  # eigener Fehler mit beliebigem Text: nur die Art
     # Nichts davon auf dem Gerät, in dem, was gesendet wurde, oder am Dienst.
     alles = json.dumps(zeilen(buehne), ensure_ascii=False) + await alles_was_spur_ist(seite) + "".join(gesendet)

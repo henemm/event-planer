@@ -41,19 +41,26 @@ def kurz(text, grenze: int = 80) -> str:
     return " ".join(text.split())[:grenze]
 
 
+_KLASSE = re.compile(r"\b((?:[A-Z][A-Za-z]{0,30})?Error)\b")
+_BEKANNT = re.compile(
+    r"[A-Za-z_$][\w$.]{0,40} is not (?:a function|defined|an object|iterable|a constructor)"
+    r"|Cannot (?:read|set) properties of (?:undefined|null)|Failed to fetch|Load failed|Script error"
+    r"|NetworkError when attempting to fetch resource|ResizeObserver loop[a-z ]{0,40}|Out of memory"
+    r"|Maximum call stack size exceeded|Zeitgrenze")
+
+
 def fehlertext(wert) -> str | None:
-    """`Art: Meldung` eines Fehlers. Die Meldung bleibt nur bei Arten, deren Wortlaut der Browser festlegt, bei festen
-    Kennungen der App und beim Zeitablauf; bei einem allgemeinen `Error` (beliebiger Text) bleibt nur die Art."""
+    """Von einem Fehlertext bleiben nur die Art des Fehlers (`TypeError`) und eine bekannte Standardwendung des Browsers
+    („Failed to fetch“); alles andere fällt weg, denn freier Text kann Inhalte enthalten, und verrutschte Anführungszeichen
+    machen jedes Herausschneiden unsicher. Das Gerät kürzt ebenso (`spur.js`, `fehlertext`)."""
     if not isinstance(wert, str):
         return None
-    art, _, meldung = wert.partition(": ")
-    if not re.fullmatch(r"[A-Za-z]{1,20}", art) and wert != "Script error":
-        return None
-    if wert == "Script error":
-        return wert
-    if art in _ENGINE or re.fullmatch(r"[a-z_]{1,40}", meldung) or meldung.startswith("Zeitgrenze"):
-        return f"{art}: {kurz(meldung, 60)}" if meldung else art
-    return art
+    text = re.sub(r"\"[^\"]*\"|'[^']*'|`[^`]*`|“[^”]*”|‘[^’]*’", "", wert[:2000])
+    text = _ADRESSE.sub("", text)
+    text = _E_MAIL.sub("", text)
+    text = _LANG.sub("", text)
+    klasse, bekannt = _KLASSE.search(text), _BEKANNT.search(text)
+    return ": ".join(m.group(0) for m in (klasse, bekannt) if m)[:120] or None
 
 
 def ansicht(pfad) -> str:
