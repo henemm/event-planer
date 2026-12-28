@@ -644,8 +644,8 @@ TEXTE_VERSIONSBLOCK = {
     "app.version.fehler": ("Gerade nicht prüfbar. Bitte später noch einmal.", "Can't check right now. Please try again later."),
 }
 TEXTE_NEUE_VERSION = {  # vorhanden seit #21, vom Versionsblock mitbenutzt und unverändert
-    "app.version": ("Version {version}", "Version {version}"),
-    "app.neu.da": ("Neue Version verfügbar: {version}", "New version available: {version}"),
+    "app.version": ("Version „{version}“", "Version ‘{version}’"),
+    "app.neu.da": ("Neue Version verfügbar: „{version}“", "New version available: ‘{version}’"),
     "app.neu.da_ohne": ("Neue Version verfügbar", "New version available"),
     "app.neu.laden": ("Aktualisieren", "Update"),
     "app.neu.spaeter": ("Später", "Later"),
