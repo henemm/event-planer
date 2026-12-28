@@ -6963,3 +6963,202 @@ def test_zeitgrenze_jeder_abruf_laeuft_ueber_den_baustein(datei):
     baustein = re.search(r"\n(?:export )?async function anfrage\(.*?\n}\n", quelle, re.S)
     assert baustein, "Baustein anfrage fehlt"
     assert quelle.count("fetch(") == 1 and "fetch(" in baustein.group(0)
+
+
+# ---- „Kein Netz“ und „Dienst gestört“ getrennt (Issue #74, PWA-07) --------------------------------------------------
+# Kein Netz: `set_offline` oder eine abgebrochene Anfrage; gestört: 502 mit einer HTML-Seite (wie von Nginx), ohne
+# `meldung`. Die App fragt im Takt (4 s) selbst nach; die Uhr der Seite wird dafür vorgespult.
+STOERUNG_HTML = "<html><head><title>502 Bad Gateway</title></head><body><h1>502 Bad Gateway</h1></body></html>"
+START_OHNE_NETZ = "Keine Verbindung. Paula versucht es gleich von selbst wieder."
+START_GESTOERT = "Paula ist gerade gestört. Es geht gleich von selbst weiter."
+ZEILE_OHNE_NETZ = "Ohne Netz, Haken werden nachgetragen"
+ZEILE_GESTOERT = "Paula ist gerade gestört, Haken werden nachgetragen"
+ERSATZ_DE, ERSATZ_EN = "Paula ist gerade nicht erreichbar.", "Paula can’t be reached right now."
+PLAN_VERGESSEN = "localStorage.removeItem('paula.plan.' + location.pathname.split('/')[2])"
+# Merkt sich, ob der Ersatzsatz je sichtbar war (innerText zählt nur Sichtbares), ab dem fertigen Gerüst.
+ERSATZ_BEOBACHTEN = """(() => { window.__ersatzGesehen = false;
+  const pruefen = () => { if ((document.body?.innerText || '').includes('%s')) window.__ersatzGesehen = true; };
+  document.addEventListener('DOMContentLoaded', () => {
+    pruefen();
+    new MutationObserver(pruefen).observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
+  }); })()""" % ERSATZ_DE
+NETZ_TEXTE = {
+    "app.netz.gestoert": ("Paula ist gerade gestört, Haken werden nachgetragen",
+                          "Paula is having trouble, ticks will be sent later"),
+    "app.fehler.gestoert": ("Paula ist gerade gestört. Bitte gleich noch einmal versuchen.",
+                            "Paula is having trouble right now. Please try again in a moment."),
+    "app.start.ohne_netz": ("Keine Verbindung. Paula versucht es gleich von selbst wieder.",
+                            "No connection. Paula will try again on her own shortly."),
+    "app.start.gestoert": ("Paula ist gerade gestört. Es geht gleich von selbst weiter.",
+                           "Paula is having trouble right now. She will carry on by herself shortly."),
+}
+
+
+async def stoerung(weg):
+    await weg.fulfill(status=502, content_type="text/html", body=STOERUNG_HTML)
+
+
+async def von_selbst(seite, pruefung, sekunden=30):
+    """Wartet, bis die App im Takt selbst nachgefragt hat und `pruefung` (async, ohne Argument) zutrifft."""
+    for _ in range(int(sekunden * 2)):
+        if await pruefung():
+            return
+        await seite.clock.fast_forward(4_100)
+        await asyncio.sleep(0.5)
+    assert await pruefung()
+
+
+def js(ausdruck):
+    return lambda seite: (lambda: seite.evaluate(ausdruck))
+
+
+PLAN_DA_ZEILE_WEG = js("!!document.querySelector('#pager .card, #board .card') && document.getElementById('netz').hidden"
+                       " && document.getElementById('hinweis').hidden")
+
+
+def test_texte_fuer_kein_netz_und_stoerung_in_beiden_katalogen():
+    # AC-7: Die neuen Texte stehen mit dem Wortlaut der Spec in beiden Katalogen.
+    from paula import texte_de, texte_en
+    for schluessel, (deutsch, englisch) in NETZ_TEXTE.items():
+        assert texte_de.TEXTE.get(schluessel) == deutsch, schluessel
+        assert texte_en.TEXTE.get(schluessel) == englisch, schluessel
+
+
+async def test_start_ohne_plan_und_ohne_netz_zeigt_einen_satz(buehne):
+    # AC-1: GIVEN kein Plan auf dem Gerät und kein Netz / WHEN die App startet
+    # THEN steht an Stelle des Plans „Keine Verbindung. Paula versucht es gleich von selbst wieder.“
+    seite = await buehne["oeffnen"](HANDY)
+    await expect(seite.locator("#titel")).to_have_text("Weihnachtstage")
+    await helfer_bereit(seite)  # App und Texte liegen im Vorrat, nur der Plan nicht
+    await seite.context.set_offline(True)
+    await seite.evaluate(PLAN_VERGESSEN)
+    await seite.reload()
+    hinweis = seite.locator("#hinweis")
+    await expect(hinweis).to_have_text(START_OHNE_NETZ)
+    await expect(hinweis).to_be_visible()
+    await expect(seite.locator("#pager .card")).to_have_count(0)
+
+
+async def test_start_ohne_plan_bei_stoerung_nennt_die_stoerung(buehne):
+    # AC-2: GIVEN kein Plan auf dem Gerät / WHEN der Dienst beim Start 502 mit einer HTML-Seite schickt
+    # THEN steht an Stelle des Plans „Paula ist gerade gestört. Es geht gleich von selbst weiter.“
+    seite = await buehne["oeffnen"](HANDY)
+    await expect(seite.locator("#titel")).to_have_text("Weihnachtstage")
+    await seite.route(EVENT_API, stoerung)
+    await seite.evaluate(PLAN_VERGESSEN)
+    await seite.reload()
+    hinweis = seite.locator("#hinweis")
+    await expect(hinweis).to_have_text(START_GESTOERT)
+    await expect(hinweis).to_be_visible()
+
+
+async def test_start_mit_plan_bei_stoerung_zeigt_den_plan_vom_geraet(buehne):
+    # AC-3: GIVEN ein Plan liegt auf dem Gerät / WHEN der Dienst beim Start 502 mit HTML schickt
+    # THEN zeigt die App den Plan vom Gerät und oben die Zeile „Paula ist gerade gestört, Haken werden nachgetragen“.
+    seite = await buehne["oeffnen"](HANDY)
+    karte = seite.locator("#pager .card", has_text="Kartoffelsalat vorbereiten")
+    await expect(karte).to_be_visible()
+    await seite.route(EVENT_API, stoerung)
+    await seite.reload()
+    await expect(karte).to_be_visible()
+    await expect(seite.locator("#titel")).to_have_text("Weihnachtstage")
+    zeile = seite.locator("#netz")
+    await expect(zeile).to_have_text(ZEILE_GESTOERT)
+    await expect(zeile).to_be_visible()
+    await expect(seite.locator("#hinweis")).to_be_hidden()
+
+
+@pytest.mark.parametrize("fall", ["stoerung_mit_plan", "stoerung_ohne_plan", "ohne_netz_ohne_plan"])
+async def test_nach_stoerung_oder_ohne_netz_geht_es_von_selbst_weiter(buehne, fall):
+    # AC-4: GIVEN die App zeigt eine Störung oder „Ohne Netz“, auch ohne Plan beim Start / WHEN der Dienst wieder
+    # normal antwortet / THEN verschwindet die Zeile bzw. der Satz von selbst, ohne Neuladen, und der Plan erscheint.
+    seite = await buehne["oeffnen"](HANDY)
+    karte = seite.locator("#pager .card", has_text="Kartoffelsalat vorbereiten")
+    await expect(karte).to_be_visible()
+    await helfer_bereit(seite)
+    ohne_netz = fall.startswith("ohne_netz")
+    if ohne_netz:
+        await seite.context.set_offline(True)
+    else:
+        await seite.route(EVENT_API, stoerung)
+    if fall.endswith("ohne_plan"):
+        await seite.evaluate(PLAN_VERGESSEN)
+    await seite.reload()
+    zeile, hinweis = seite.locator("#netz"), seite.locator("#hinweis")
+    if fall == "stoerung_mit_plan":
+        await expect(karte).to_be_visible()
+        await expect(zeile).to_have_text(ZEILE_GESTOERT)
+    else:
+        await expect(hinweis).to_have_text(START_OHNE_NETZ if ohne_netz else START_GESTOERT)
+    await seite.evaluate("window.__ohneNeuladen = true")
+    if ohne_netz:
+        await seite.context.set_offline(False)
+    else:
+        await seite.unroute(EVENT_API)
+    await von_selbst(seite, PLAN_DA_ZEILE_WEG(seite))
+    await expect(karte).to_be_visible()
+    await expect(zeile).to_be_hidden()
+    await expect(hinweis).to_be_hidden()
+    assert await seite.evaluate("window.__ohneNeuladen === true"), "die Seite wurde neu geladen"
+
+
+async def test_stoerung_nach_ohne_netz_laesst_die_zeile_stehen(buehne):
+    # AC-5: GIVEN die App ist geladen und „Ohne Netz“ steht oben / WHEN der Dienst mit 502 antwortet
+    # THEN verschwindet die Zeile nicht, sondern zeigt „gestört“ (kein „wieder da“ ohne echte Antwort).
+    seite = await buehne["oeffnen"](DESKTOP)
+    await expect(spalte(seite, buehne["heute"]).locator(".card").first).to_be_visible()
+    zeile = seite.locator("#netz")
+    await expect(zeile).to_be_hidden()
+    zustand, gestoert = {"art": "ohne"}, []
+
+    async def dienst(weg):
+        if zustand["art"] == "ohne":
+            await weg.abort()
+        else:
+            gestoert.append(weg.request.url)
+            await stoerung(weg)
+    await seite.route(EVENT_API, dienst)
+    await von_selbst(seite, js("!document.getElementById('netz').hidden")(seite))
+    await expect(zeile).to_have_text(ZEILE_OHNE_NETZ)
+    zustand["art"] = "gestoert"
+
+    async def beantwortet():
+        return bool(gestoert)
+    await von_selbst(seite, beantwortet)
+    await seite.wait_for_timeout(300)
+    await expect(zeile).to_be_visible()
+    await expect(zeile).to_have_text(ZEILE_GESTOERT)
+
+
+@pytest.mark.parametrize("grund", ["kein_netz", "stoerung"])
+async def test_ohne_texte_im_vorrat_steht_ein_fester_ersatzsatz(buehne, browser, grund):
+    # AC-6: GIVEN kein Plan und keine Texte im Vorrat / WHEN beim Start kein Netz ist oder der Dienst 502 schickt
+    # THEN steht an Stelle des Plans „Paula ist gerade nicht erreichbar. / Paula can’t be reached right now.“;
+    # im Normalstart ist dieser Satz nie sichtbar.
+    # Ohne Service Worker gibt es keinen Vorrat: Texte kommen nur aus dem Netz, und das fällt hier aus.
+    kontext = await browser.new_context(viewport={"width": HANDY[0], "height": HANDY[1]}, locale="de-DE",
+                                        timezone_id="Europe/Berlin", service_workers="block")
+    schluessel = buehne["event"]["schluessel"]
+    await kontext.add_init_script(
+        f"if(!localStorage.getItem('paula.{schluessel}'))localStorage.setItem('paula.{schluessel}', '{{\"ich\": {buehne['personen']['Ida']}}}')")
+    await kontext.add_init_script(ERSATZ_BEOBACHTEN)
+    seite = await kontext.new_page()
+    await seite.clock.set_fixed_time(buehne["heute"] + "T10:00:00")
+
+    async def langsam(weg):  # Normalstart mit etwas Wartezeit auf den Plan: auch dabei kein Aufblitzen
+        await asyncio.sleep(0.3)
+        await weg.continue_()
+    await seite.route(EVENT_API, langsam)
+    await seite.goto(buehne["adresse"])
+    await expect(seite.locator("#pager .card", has_text="Kartoffelsalat vorbereiten")).to_be_visible()
+    await seite.wait_for_timeout(300)
+    assert await seite.evaluate("window.__ersatzGesehen") is False, "Ersatzsatz im Normalstart sichtbar"
+    await seite.unroute(EVENT_API)
+    await seite.route(EVENT_API, (lambda weg: weg.abort()) if grund == "kein_netz" else stoerung)
+    await seite.route(re.compile(r"/api/texte/"), lambda weg: weg.abort())
+    await seite.evaluate(PLAN_VERGESSEN)
+    await seite.reload()
+    seite_text = seite.locator("body")
+    await expect(seite_text).to_contain_text(ERSATZ_DE, use_inner_text=True)
+    await expect(seite_text).to_contain_text(ERSATZ_EN, use_inner_text=True)
+    await kontext.close()
