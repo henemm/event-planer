@@ -32,6 +32,8 @@ Private, mehrtägige Events gemeinsam planen: ein Board, in dem jeder Tag eine S
 5. Issue schließen, eigene Reste wegräumen, Ergebnis in Alltagssprache melden.
 <!-- /vorlage:rollen -->
 
+**PWA-Standard:** Vor jeder Arbeit an der Web-App `docs/pwa-standard.md` lesen (Kopie aus henemm-infra, hier nicht ändern) und die Vorbilder daraus übernehmen. Merkmale und bewusste Ausnahmen stehen in `docs/pwa-standard.json`.
+
 ## Projekt
 - **Technik:** Python (Paket `paula/`, Betrieb unter `betrieb/`, Werkzeuge unter `werkzeuge/`), Tests mit pytest (`pytest.ini`, `tests/`). Vorbild für die Grundmechanik (Konnektor, Kalender-Abo, Web-App, Textkatalog je Sprache) ist `henemm/frieda-reist`.
 - **Doku:** Was der Planer werden soll: `docs/produkt.md`; Aussehen: `docs/design.md`; Stand und Technik der Umsetzung: `docs/umsetzung.md`.

@@ -1,12 +1,36 @@
 {
-  "fassung": 2,
+  "fassung": 3,
   "merkmale": ["lesen-ohne-netz", "schreiben-ohne-netz", "mitteilungen", "claude", "mehrere-nutzer"],
   "ausnahmen": [
+    {
+      "kennung": "PWA-11",
+      "grund": "Paula plant hat keine Konten.",
+      "seit": "2026-12-27",
+      "beleg": "henemm-infra#1027"
+    },
+    {
+      "kennung": "PWA-17",
+      "grund": "Das Gerät merkt je Eintrag nur den letzten gewünschten Zustand (erledigt ja oder nein) und sendet diesen Zustand, kein Umschalten; doppeltes Senden führt zum selben Ergebnis und ändert weder Zustand noch Verlauf. Eine eigene Kennung je Haken brächte nichts. Neu zu entscheiden, sobald auch neue Einträge oder Texte ohne Netz geschrieben werden.",
+      "seit": "2026-12-28",
+      "beleg": "event-planer#77"
+    },
+    {
+      "kennung": "PWA-21",
+      "grund": "Paula plant hat keine Konten.",
+      "seit": "2026-12-27",
+      "beleg": "henemm-infra#1027"
+    },
     {
       "kennung": "PWA-22",
       "grund": "Henning hat am 28.12.2026 entschieden: kein Knopf „Daten herunterladen“. Die Daten werden auf Nachfrage von Hand zusammengestellt.",
       "seit": "2026-12-28",
       "beleg": "event-planer#80"
+    },
+    {
+      "kennung": "PWA-23",
+      "grund": "Paula plant hat keine Konten.",
+      "seit": "2026-12-27",
+      "beleg": "henemm-infra#1027"
     }
   ]
 }

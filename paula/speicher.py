@@ -1060,6 +1060,9 @@ class Planer:
 
     def eintrag_aendern(self, event_id: int, eintrag_id: int, daten: dict, durch=None) -> dict:
         """Ändert nur die genannten Felder; so sind Abhaken ({"erledigt": true}) und Verschieben ({"tag": …}) je ein Aufruf."""
+        bisher = self.eintrag_lesen(event_id, eintrag_id)
+        if daten and all(k in bisher and bisher[k] == v for k, v in daten.items()):
+            return bisher  # Wiederholung (PWA-17): schon so, also weder Stand noch Änderungszeit noch Verlauf anfassen
         with self._Schreiben(self, event_id) as db:
             bisher = self.eintrag_lesen(event_id, eintrag_id)
             e = self._eintrag_pruefen(event_id, daten, bisher)
@@ -1088,8 +1091,10 @@ class Planer:
     def unterpunkt_setzen(self, event_id: int, eintrag_id: int, punkt_id: int, daten: dict, durch=None) -> dict:
         """Einen Unterpunkt abhaken oder wieder öffnen."""
         daten = _nur(daten, {"erledigt"})
-        self.eintrag_lesen(event_id, eintrag_id)
+        vorher = self.eintrag_lesen(event_id, eintrag_id)
         self._eins("SELECT 1 FROM unterpunkte WHERE eintrag_id = ? AND id = ?", eintrag_id, punkt_id)
+        if any(u["id"] == punkt_id and u["erledigt"] == _wahr(daten.get("erledigt")) for u in vorher["unterpunkte"]):
+            return vorher  # Wiederholung (PWA-17): schon so, also nichts schreiben
         with self._Schreiben(self, event_id) as db:
             bisher = self.eintrag_lesen(event_id, eintrag_id)
             db.execute("UPDATE unterpunkte SET erledigt = ? WHERE id = ?", (_wahr(daten.get("erledigt")), punkt_id))
