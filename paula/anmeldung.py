@@ -193,34 +193,3 @@ class Anmeldung:
         z = self.db.execute("SELECT verbindung_id FROM oauth_token WHERE hash = ? AND art = 'access'"
                             " AND widerrufen = 0 AND ablauf > ?", (_pruefsumme(access), self.jetzt())).fetchone()
         return None if z is None else z["verbindung_id"]
-
-    # ---- Verbindungen der Person: Liste und Trennen (Teil B) --------------------------------------------------
-
-    def _verbindung(self, event_id: int, person_id: int) -> int:
-        return self.planer._eins("SELECT verbindung_id FROM personen WHERE event_id = ? AND id = ?",
-                                 event_id, person_id)["verbindung_id"]
-
-    def anmeldungen(self, event_id: int, person_id: int) -> list[dict]:
-        """Je gültige Familie der eigenen Verbindung: Name des Clients, seit wann und zuletzt benutzt.
-
-        „Zuletzt“ ist die Ausgabe des jüngsten Refresh (sein Ablauf minus 90 Tage); eine eigene Spalte braucht es nicht."""
-        zeilen = self.db.execute(
-            "SELECT t.familie, c.name, MIN(t.seit) AS seit, MAX(CASE WHEN t.art = 'refresh' THEN t.ablauf END) AS bis"
-            " FROM oauth_token t JOIN oauth_client c ON c.id = t.client_id WHERE t.verbindung_id = ?"
-            " AND t.widerrufen = 0 AND t.ablauf > ? GROUP BY t.familie ORDER BY seit, t.familie",
-            (self._verbindung(event_id, person_id), self.jetzt())).fetchall()
-        return [{"id": z["familie"], "name": z["name"], "seit": z["seit"],
-                 "zuletzt": None if z["bis"] is None else z["bis"] - REFRESH_DAUER} for z in zeilen]
-
-    def trennen(self, event_id: int, person_id: int, familie: str) -> bool:
-        """Widerruft Access und Refresh der Familie, nur an der eigenen Verbindung; False, wenn es dort keine gibt."""
-        verbindung_id = self._verbindung(event_id, person_id)
-        with self._schreiben() as db:
-            return db.execute("UPDATE oauth_token SET widerrufen = 1 WHERE familie = ? AND verbindung_id = ?"
-                              " AND widerrufen = 0 AND ablauf > ?", (familie, verbindung_id, self.jetzt())).rowcount > 0
-
-    def adresse_ersetzen(self, event_id: int, person_id: int) -> None:
-        """Neuer Schlüssel der Verbindung: die alte Adresse gilt sofort nicht mehr; Kalender und Anmeldungen bleiben."""
-        verbindung_id = self._verbindung(event_id, person_id)
-        with self._schreiben() as db:
-            db.execute("UPDATE verbindungen SET schluessel = ? WHERE id = ?", (secrets.token_urlsafe(24), verbindung_id))

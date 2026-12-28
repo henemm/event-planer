@@ -68,24 +68,3 @@ async def anmelden(client, planer, event_id: int, person_id: int, resource: str 
     antwort = await client.post("/token", data=daten)
     assert antwort.status == 200, await antwort.text()
     return await antwort.json()
-
-
-def direkt_anmelden(planer, event_id: int, person_id: int, name: str = "Claude") -> dict:
-    """Ganzer Weg ohne HTTP, mit einer eigenen `Anmeldung` am selben Planer: -> Antwort von token() samt client_id.
-
-    Für Oberflächentests, die eine schon bestehende Anmeldung brauchen (Teil B, #78)."""
-    an = Anmeldung(planer)
-    client_id = an.registrieren({"redirect_uris": [RUECK], "client_name": name})["client_id"]
-    verifier, challenge = pkce()
-    auth = an.autorisieren(an.code_erzeugen(event_id, person_id)["code"], client_id, RUECK, challenge)
-    antwort = an.token({"grant_type": "authorization_code", "code": auth, "code_verifier": verifier,
-                        "client_id": client_id, "redirect_uri": RUECK})
-    return {**antwort, "client_id": client_id}
-
-
-LISTE = {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}}
-
-
-async def mcp_status(client, access: str) -> int:
-    """Status eines Werkzeug-Abrufs am festen Konnektor mit diesem Access-Token (200 gültig, 401 nicht)."""
-    return (await client.post("/mcp", json=LISTE, headers={"Authorization": f"Bearer {access}"})).status

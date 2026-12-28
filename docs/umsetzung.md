@@ -33,7 +33,7 @@ Gedächtnis zwischen den Sitzungen. Je Arbeitspaket eine frische Sitzung; sie li
 | 24 | Eintrag bearbeiten: „Speichern“ bleibt immer im Bild, auch über der Bildschirmtastatur; Rückfrage beim Verlassen mit ungespeicherten Eingaben | gebaut (23.12.2026); `verlassen()` und `tastaturMessen()` in `app.js`, `#frage` in `index.html`; Notiz 14 |
 | 25 | „Was ist neu“: einmaliger Hinweis „Aktualisiert“ nach einem stillen Wechsel der Version und Liste aller Neuerungen in den Einstellungen (Issue #70) | gebaut (27.12.2026); Entwurf A, vom Product Owner am 27.12.2026 freigegeben (`docs/artifacts/was-ist-neu/`); siehe „Aktualisiert“ und „Was ist neu“ unter „Änderungsnotizen“; Notiz 16 |
 | 26 | Link eines Events ersetzen (Issue #84, Teil von Epic #72) | gebaut (27.12.2026); Spec `docs/specs/feature/link-ersetzen.md`, Entwurf `docs/artifacts/link-ersetzen/`; siehe „Link ersetzen“; Notiz 17 |
-| 27 | Anmeldung für Claude (Issue #78), Teil A1: Speicher, Codes und Tokens; Teil A2: Endpunkte und Bearer-Zugang zum Konnektor | in Arbeit (28.12.2026); A1, A2 und B (Oberfläche „Mit Claude verbinden“: Code, Liste, Trennen) gebaut; Spec `docs/specs/feature/claude-anmeldung.md`; siehe „Anmeldung für Claude“; offen: der Live-Beleg (AC-18) |
+| 27 | Anmeldung für Claude (Issue #78), Teil A1: Speicher, Codes und Tokens; Teil A2: Endpunkte und Bearer-Zugang zum Konnektor | in Arbeit (28.12.2026); A1 und A2 gebaut; Spec `docs/specs/feature/claude-anmeldung.md`; siehe „Anmeldung für Claude“; offen: Teil B (Oberfläche „Mit Claude verbinden“, Trennen, Notiz der App, Doku zu Betrieb und Produkt) und der Live-Beleg (AC-18) |
 
 Nach Paket 2 hat der Product Owner die laufende Web-App mit erfundenen Beispieldaten als Bildschirmfotos gesehen (Handy, Tablet, Desktop, hell und dunkel). In Paket 3 hat er die Verwaltungs-Dialoge vorab als Entwurf gesehen und freigegeben („So bauen“), danach die fertigen Dialoge als Bildschirmfotos. In Paket 4 hat er die Liste der Werkzeuge mit ihren deutschen Beschreibungen und Beispiel-Gespräche als Entwurf gesehen. In Paket 4b hat er die neuen Seiten der Einstellungen und drei Beispiel-Gespräche mit mehreren Events als Entwurf gesehen und freigegeben („So bauen“), dazu entschieden: E-Mail-Adresse beim Anlegen freiwillig. In Paket 5 hat er als Entwurf gesehen, wie Einträge in einer Kalender-App aussehen (Titel, Notiz, neuer Hinweistext), und freigegeben („So bauen“), dazu entschieden: zusätzlich ein Abo für alle eigenen Events. In Paket 6 hat er Wortlaut und Aussehen der Mitteilungen, die Zeile „Ohne Netz“, die Seite „Erinnerungen“ und „App installieren“ als Entwurf gesehen und freigegeben („So bauen“), dazu entschieden: Paula erinnert selbst mit festen Zeiten, ohne Einstellung (siehe „Erinnerungen“). In Paket 7 hat er Admin-Seite, „Link verloren?“ und den Wortlaut der Mail als Entwurf gesehen und freigegeben, dazu entschieden: „Admin“ statt „Betreiber“ in allem Sichtbaren; Paula läuft neben Frieda unter eigener Unteradresse, eingerichtet von einer Claude-Sitzung auf dem Server; Mails über Brevo.
 
@@ -97,9 +97,9 @@ Nach Paket 2 hat der Product Owner die laufende Web-App mit erfundenen Beispield
 - **Andere Geräte:** Antwortet die Abfrage des Plans mit 404, lädt die Seite einmal neu; der Start räumt die Gerätedaten weg und zeigt „Das gibt es nicht (mehr).“. Das gilt auch für ein gelöschtes Event.
 - **Bekannte Grenzen:** Nicht übertragene Haken anderer Geräte gehen verloren. Geht die Antwort auf das Ersetzen unterwegs verloren, zeigt nur die Admin-Seite den neuen Link. Ein Event ohne Anleger kann in der App niemand ersetzen. Kein Werkzeug im Konnektor.
 
-## Anmeldung für Claude (Issue #78, Teile A1, A2 und B)
+## Anmeldung für Claude (Issue #78, Teile A1 und A2)
 
-Spec `docs/specs/feature/claude-anmeldung.md`. Stand nach Teil B: Speicher, Logik, Endpunkte, Anmeldeseite, Bearer-Zugang zum Konnektor und die Oberfläche in der App (Code erzeugen, Liste, Trennen) sind gebaut, aber nur bei `PAULA_ANMELDUNG=1` erreichbar; bei ausgeschaltetem Schalter ändert sich für Nutzer nichts. Die Adresse des Konnektors mit Schlüssel gilt unverändert.
+Spec `docs/specs/feature/claude-anmeldung.md`. Stand nach Teil A2: Speicher, Logik, Endpunkte, Anmeldeseite und Bearer-Zugang zum Konnektor sind gebaut, aber nur bei `PAULA_ANMELDUNG=1` erreichbar; bei ausgeschaltetem Schalter ändert sich für Nutzer nichts. Es fehlt noch Teil B (Oberfläche, siehe unten). Die Adresse des Konnektors mit Schlüssel gilt unverändert.
 
 ### Teil A2: Endpunkte und Bearer-Zugang
 
@@ -113,19 +113,11 @@ Geändert: `paula/dienst.py` (Abschnitt „Anmeldung für Claude“, eingehängt
 - **Wurzel der Adressen:** Die Beschreibungen nennen `PAULA_ADRESSE`, sonst Schema und Host der Anfrage (`_wurzel`); hinter nginx sollte `PAULA_ADRESSE` gesetzt sein. Der Betrieb braucht dafür Orte für `/.well-known/…`, `/register`, `/authorize`, `/token` und `/mcp` (Teil B trägt das in `docs/betrieb.md` und `betrieb/` nach).
 - **Tests:** `tests/test_dienst.py` (Entdeckung, Registrierung, Anmeldeseite mit Köpfen und ungültigen Anfragen, Ablauf bis zum Token, 401 und Bearer am Konnektor, Schalter aus: alle Pfade fehlen), `tests/test_konnektor.py` (Zugang über die Verbindung), `tests/mcp_beleg.py` und `tests/anmelden.py` (Hilfen für den Beleg mit dem echten MCP-SDK). Der Nachweis der Prüfung steht in `docs/artifacts/claude-anmeldung/`.
 
-### Teil B: Code, Liste und Trennen in der App
+### Was nach Teil A2 offen ist
 
-Geändert: `paula/anmeldung.py`, `paula/dienst.py`, `paula/texte_de.py`, `paula/texte_en.py`, `paula/web/app.css`, `paula/web/app.js`. Wie A2 nur bei `PAULA_ANMELDUNG=1`; die App erfährt den Schalter über das Feld `anmeldung` der Konfiguration und zeigt sonst nichts Neues.
-
-- **Logik (`anmeldung.py`):** `anmeldungen(event_id, person_id)` liefert je gültige Familie der eigenen Verbindung Name des Clients, `seit` und `zuletzt` (Ausgabe des jüngsten Refresh, also dessen Ablauf minus 90 Tage; keine eigene Spalte). `trennen(…, familie)` widerruft Access und Refresh der Familie, nur an der eigenen Verbindung; ohne Treffer `False`. `adresse_ersetzen` vergibt der Verbindung einen neuen Schlüssel: Die alte Adresse gilt sofort nicht mehr, Kalender-Abo und Anmeldungen bleiben.
-- **Schnittstellen** (`dienst.py`, unter `/api/e/<Schlüssel>/personen/<id>/claude`, alle `no-store`): `POST …/code` erzeugt einen Einmal-Code (201, `{code, gueltig_bis}`; ein offener alter verfällt); `GET …` liefert `{mcp, liste}` mit der Adresse des Konnektors und den Anmeldungen, am Ende immer den Eintrag `{"id": "adresse"}`; `DELETE …/<familie>` trennt eine Familie (204, unbekannt 400er-Fehler `unbekannt`), `DELETE …/adresse` ersetzt stattdessen die Adresse.
-- **Oberfläche (`app.js`, `app.css`):** Auf der Seite „Mit Claude verbinden“ erzeugt ein Knopf den Code und zeigt ihn mit Ablauf; darunter die Karten „Angemeldet“ (je Zugang Name, seit wann, zuletzt) und „Über Adresse“. Trennen fragt vorher nach; bei der Adresse entsteht dadurch eine neue, die Claude neu eingeben muss. Texte in beiden Katalogen.
-- **Tests:** `tests/test_dienst.py` (Schnittstellen, fremde Verbindung, Schalter aus), `tests/test_oberflaeche.py` (Code, Liste, Trennen mit Rückfrage im Browser), `tests/test_auslieferung.py` (neue Dateien und Texte werden ausgeliefert).
-
-### Was nach Teil B offen ist
-
-- **Notiz und Betrieb:** Die Änderungsnotiz der App (Nummer 20 in `tests/notizen_stand.json`) ist da; Schalter und Belegschalter beschreibt `docs/betrieb.md`, Schritt 11.
+- **Teil B:** Oberfläche in der Web-App („Mit Claude verbinden“: Einmal-Code erzeugen, Karten „Angemeldet“ und „Über Adresse“, Trennen einer Familie, Adresse trennen mit neuer Adresse; AC-13, 14, 14a, 15), Notiz der App samt Stand in `tests/notizen_stand.json`, Doku in `docs/umsetzung.md`, `docs/produkt.md` und `docs/betrieb.md` (Schalter, nginx-Orte).
 - **AC-18:** vollständiger Live-Beleg (a und b) mit dem echten Claude; erst danach wird Issue #78 von Hand geschlossen. Die Pull Requests verweisen nur mit „Refs #78“.
+- Ohne Teil B gibt es noch keinen Weg, in der App einen Einmal-Code zu erzeugen; die Logik (`code_erzeugen`) ist nur über Tests erreichbar.
 
 ### Teil A1: Speicher, Codes und Tokens
 

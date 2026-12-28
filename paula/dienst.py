@@ -13,7 +13,6 @@ import html
 import json
 import logging
 import subprocess
-from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -463,7 +462,6 @@ async def adressen(anfrage):
         "kalender_meins": f"{wurzel}/kalender/{schluessel['kalender']}/meins.ics",
         "kalender_alle_alles": f"{wurzel}/kalender/{schluessel['kalender_alle']}/alles.ics",
         "kalender_alle_meins": f"{wurzel}/kalender/{schluessel['kalender_alle']}/meins.ics",
-        "anmeldung": anfrage.app[EINSTELLUNGEN].anmeldung,  # zeigt der App, ob es Code und Liste gibt (#78)
     })
 
 
@@ -688,40 +686,6 @@ async def mcp_angemeldet(anfrage):
     return await _konnektor_antwort(anfrage, konnektor.zugang_angemeldet(_planer(anfrage), verbindung, _wurzel(anfrage)))
 
 
-# Verbindungen der Person in der App (Teil B): Code erzeugen, Liste, Trennen.
-
-def _zeit(sekunden: float | None) -> str | None:
-    return None if sekunden is None else datetime.fromtimestamp(sekunden, timezone.utc).isoformat()
-
-
-async def claude_code(anfrage):
-    """Neuer Einmal-Code für die Verbindung der Person; ein offener alter verfällt."""
-    _, event_id = _event(anfrage)
-    neu = anfrage.app[ANMELDUNG].code_erzeugen(event_id, _nummer(anfrage, "id"))
-    return web.json_response({"code": neu["code"], "gueltig_bis": _zeit(neu["gueltig_bis"])}, status=201,
-                             headers={"Cache-Control": "no-store"})
-
-
-async def claude_liste(anfrage):
-    """Die Anmeldungen der eigenen Verbindung, danach der Eintrag „über Adresse“; dazu die feste Adresse für Claude."""
-    _, event_id = _event(anfrage)
-    liste = [{**a, "seit": _zeit(a["seit"]), "zuletzt": _zeit(a["zuletzt"])}
-             for a in anfrage.app[ANMELDUNG].anmeldungen(event_id, _nummer(anfrage, "id"))]
-    return web.json_response({"mcp": _ressource(anfrage), "liste": [*liste, {"id": "adresse"}]},
-                             headers={"Cache-Control": "no-store"})
-
-
-async def claude_trennen(anfrage):
-    """Trennt eine Familie der eigenen Verbindung; `adresse` ersetzt stattdessen den Schlüssel der Verbindung."""
-    _, event_id = _event(anfrage)
-    person_id, familie = _nummer(anfrage, "id"), anfrage.match_info["familie"]
-    if familie == "adresse":
-        anfrage.app[ANMELDUNG].adresse_ersetzen(event_id, person_id)
-    elif not anfrage.app[ANMELDUNG].trennen(event_id, person_id, familie):
-        raise Fehler("unbekannt")
-    return web.Response(status=204)
-
-
 def _anmeldung_einrichten(app: web.Application) -> None:
     einstellungen = app[EINSTELLUNGEN]
     app[ANMELDUNG] = Anmeldung(app[PLANER], loopback=einstellungen.anmeldung_loopback)
@@ -733,10 +697,6 @@ def _anmeldung_einrichten(app: web.Application) -> None:
     r.add_post("/authorize", anmelden)
     r.add_post("/token", token)
     r.add_post("/mcp", mcp_angemeldet)
-    claude = "/api/e/{schluessel}/personen/{id}/claude"
-    r.add_post(claude + "/code", claude_code)
-    r.add_get(claude, claude_liste)
-    r.add_delete(claude + "/{familie}", claude_trennen)
 
 
 async def kalender_abo(anfrage):
