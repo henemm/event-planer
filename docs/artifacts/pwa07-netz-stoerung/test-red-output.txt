@@ -1,0 +1,235 @@
+FFFFFFFFFF                                                               [100%]
+=================================== FAILURES ===================================
+__________ test_texte_fuer_kein_netz_und_stoerung_in_beiden_katalogen __________
+tests/test_oberflaeche.py:7023: in test_texte_fuer_kein_netz_und_stoerung_in_beiden_katalogen
+    assert texte_de.TEXTE.get(schluessel) == deutsch, schluessel
+E   AssertionError: app.netz.gestoert
+E   assert None == 'Paula ist gerade gestört, Haken werden nachgetragen'
+E    +  where None = <built-in method get of dict object at 0x107855340>('app.netz.gestoert')
+E    +    where <built-in method get of dict object at 0x107855340> = {'art.programm': 'Programm', 'art.essen': 'Essen', 'art.einkauf': 'Einkauf', 'art.aufgabe': 'Aufgabe', ...}.get
+E    +      where {'art.programm': 'Programm', 'art.essen': 'Essen', 'art.einkauf': 'Einkauf', 'art.aufgabe': 'Aufgabe', ...} = <module 'paula.texte_de' from '/Users/hem/Developer/event-planer/.claude/worktrees/dapper-herding-goose/paula/texte_de.py'>.TEXTE
+_____________ test_start_ohne_plan_und_ohne_netz_zeigt_einen_satz ______________
+tests/test_oberflaeche.py:7037: in test_start_ohne_plan_und_ohne_netz_zeigt_einen_satz
+    await expect(hinweis).to_have_text(START_OHNE_NETZ)
+E   AssertionError: Locator expected to have text 'Keine Verbindung. Paula versucht es gleich von selbst wieder.'
+E   Actual value:  
+E   Call log:
+E     - Expect "to_have_text" locator("#hinweis") with timeout 5000ms
+E     - waiting for locator("#hinweis")
+E       14 × locator resolved to <p hidden="" id="hinweis" class="hint seite-hinweis"></p>
+E          - unexpected value ""
+_____________ test_start_ohne_plan_bei_stoerung_nennt_die_stoerung _____________
+tests/test_oberflaeche.py:7051: in test_start_ohne_plan_bei_stoerung_nennt_die_stoerung
+    await expect(hinweis).to_have_text(START_GESTOERT)
+E   AssertionError: Locator expected to have text 'Paula ist gerade gestört. Es geht gleich von selbst weiter.'
+E   Actual value:  
+E   Call log:
+E     - Expect "to_have_text" locator("#hinweis") with timeout 5000ms
+E     - waiting for locator("#hinweis")
+E       14 × locator resolved to <p hidden="" id="hinweis" class="hint seite-hinweis"></p>
+E          - unexpected value ""
+__________ test_start_mit_plan_bei_stoerung_zeigt_den_plan_vom_geraet __________
+tests/test_oberflaeche.py:7063: in test_start_mit_plan_bei_stoerung_zeigt_den_plan_vom_geraet
+    await expect(karte).to_be_visible()
+E   AssertionError: Locator expected to be visible
+E   Actual value: None
+E   Error: element(s) not found 
+E   Call log:
+E     - Expect "to_be_visible" locator("#pager .card").filter(has_text="Kartoffelsalat vorbereiten") with timeout 5000ms
+E     - waiting for locator("#pager .card").filter(has_text="Kartoffelsalat vorbereiten")
+_ test_nach_stoerung_oder_ohne_netz_geht_es_von_selbst_weiter[stoerung_mit_plan] _
+tests/test_oberflaeche.py:7089: in test_nach_stoerung_oder_ohne_netz_geht_es_von_selbst_weiter
+    await expect(karte).to_be_visible()
+E   AssertionError: Locator expected to be visible
+E   Actual value: None
+E   Error: element(s) not found 
+E   Call log:
+E     - Expect "to_be_visible" locator("#pager .card").filter(has_text="Kartoffelsalat vorbereiten") with timeout 5000ms
+E     - waiting for locator("#pager .card").filter(has_text="Kartoffelsalat vorbereiten")
+_ test_nach_stoerung_oder_ohne_netz_geht_es_von_selbst_weiter[stoerung_ohne_plan] _
+tests/test_oberflaeche.py:7092: in test_nach_stoerung_oder_ohne_netz_geht_es_von_selbst_weiter
+    await expect(hinweis).to_have_text(START_OHNE_NETZ if ohne_netz else START_GESTOERT)
+E   AssertionError: Locator expected to have text 'Paula ist gerade gestört. Es geht gleich von selbst weiter.'
+E   Actual value:  
+E   Call log:
+E     - Expect "to_have_text" locator("#hinweis") with timeout 5000ms
+E     - waiting for locator("#hinweis")
+E       14 × locator resolved to <p hidden="" id="hinweis" class="hint seite-hinweis"></p>
+E          - unexpected value ""
+_ test_nach_stoerung_oder_ohne_netz_geht_es_von_selbst_weiter[ohne_netz_ohne_plan] _
+tests/test_oberflaeche.py:7092: in test_nach_stoerung_oder_ohne_netz_geht_es_von_selbst_weiter
+    await expect(hinweis).to_have_text(START_OHNE_NETZ if ohne_netz else START_GESTOERT)
+E   AssertionError: Locator expected to have text 'Keine Verbindung. Paula versucht es gleich von selbst wieder.'
+E   Actual value:  
+E   Call log:
+E     - Expect "to_have_text" locator("#hinweis") with timeout 5000ms
+E     - waiting for locator("#hinweis")
+E       14 × locator resolved to <p hidden="" id="hinweis" class="hint seite-hinweis"></p>
+E          - unexpected value ""
+_____________ test_stoerung_nach_ohne_netz_laesst_die_zeile_stehen _____________
+tests/test_oberflaeche.py:7129: in test_stoerung_nach_ohne_netz_laesst_die_zeile_stehen
+    await expect(zeile).to_be_visible()
+E   AssertionError: Locator expected to be visible
+E   Actual value: hidden 
+E   Call log:
+E     - Expect "to_be_visible" locator("#netz") with timeout 5000ms
+E     - waiting for locator("#netz")
+E       14 × locator resolved to <p id="netz" hidden="" class="netz">…</p>
+E          - unexpected value "hidden"
+E   
+E   Aria snapshot:
+E   - banner:
+E     - heading "Weihnachtstage" [level=1]
+E     - paragraph: Mi 23. bis So 27. Dezember · Paula plant
+E     - group "Ansicht":
+E       - button "Zeitraum" [pressed]:
+E         - img
+E         - text: Zeitraum
+E       - button "Tag":
+E         - img
+E         - text: Tag
+E     - button "Zurück": ‹
+E     - button "Heute"
+E     - button "Weiter": ›
+E     - button "Filter"
+E     - button "Einstellungen":
+E       - img "Ida": I
+E   - button "Vergangene Tage zeigen": ‹ 1 vergangener Tag
+E   - text: Möglichst bald ohne festen Tag 3/6
+E   - button "Baum besorgen erledigt" [pressed]
+E   - button "🎄 Baum besorgen"
+E   - button "Getränke bestellen erledigt" [pressed]
+E   - button "🛒 Getränke bestellen"
+E   - button "Gästezimmer herrichten erledigt" [pressed]
+E   - button "📌 Gästezimmer herrichten"
+E   - button "Geschenke einpacken erledigt"
+E   - button "spätestens 24.12. 📌 Geschenke einpacken Ida Lea 3/5":
+E     - text: spätestens 24.12. 📌 Geschenke einpacken
+E     - img "Ida": I
+E     - img "Lea": L
+E     - text: 3/5
+E   - button "Leihstühle zurückbringen erledigt"
+E   - button "spätestens 27.12. 📌 Leihstühle zurückbringen Tom":
+E     - text: spätestens 27.12. 📌 Leihstühle zurückbringen
+E     - img "Tom": T
+E   - button "Tischkarten basteln erledigt"
+E   - button "📌 Tischkarten basteln Lea":
+E     - text: 📌 Tischkarten basteln
+E     - img "Lea": L
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag
+E   - text: 24 Donnerstag Heute 1/6
+E   - 'button "Spätestens heute: 📌 Geschenke einpacken"'
+E   - text: Früh
+E   - button "Frische Brötchen holen erledigt" [pressed]
+E   - button "🛒 Frische Brötchen holen"
+E   - text: Vormittag
+E   - button "Kartoffelsalat vorbereiten erledigt"
+E   - button "🍽️ Kartoffelsalat vorbereiten Ida 2/4":
+E     - text: 🍽️ Kartoffelsalat vorbereiten
+E     - img "Ida": I
+E     - text: 2/4
+E   - text: Nachmittag
+E   - button "Spaziergang am See erledigt"
+E   - button "14:00 · 1,5 Std. 🎉 Spaziergang am See Alle"
+E   - button "Tisch decken erledigt"
+E   - button "📌 Tisch decken Lea":
+E     - text: 📌 Tisch decken
+E     - img "Lea": L
+E   - button "Bescherung erledigt"
+E   - button "17:30 · 1 Std. 🎁 Bescherung Alle"
+E   - text: Abend
+E   - button "Würstchen und Kartoffelsalat erledigt"
+E   - button "19:00 · 1,5 Std. 🍽️ Würstchen und Kartoffelsalat Karl":
+E     - text: 19:00 · 1,5 Std. 🍽️ Würstchen und Kartoffelsalat
+E     - img "Karl": K
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E   - text: 25 Freitag 0/5 Vormittag
+E   - button "Rotkohl und Klöße erledigt"
+E   - button "🍽️ Rotkohl und Klöße Ida":
+E     - text: 🍽️ Rotkohl und Klöße
+E     - img "Ida": I
+E   - button "Gans in den Ofen erledigt"
+E   - button "10:00 · 4 Std. 🍽️ Gans in den Ofen Karl 1/3":
+E     - text: 10:00 · 4 Std. 🍽️ Gans in den Ofen
+E     - img "Karl": K
+E     - text: 1/3
+E   - text: Nachmittag
+E   - button "Festessen erledigt"
+E   - button "14:00 · 2 Std. 🎉 Festessen Alle"
+E   - text: Abend
+E   - button "Spieleabend erledigt"
+E   - button "🎲 Spieleabend Alle"
+E   - text: Irgendwann
+E   - button "Abwasch erledigt"
+E   - button "📌 Abwasch Tom Lea":
+E     - text: 📌 Abwasch
+E     - img "Tom": T
+E     - img "Lea": L
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E   - text: 26 Samstag 0/3 Vormittag
+E   - button "Brunch erledigt"
+E   - button "10:30 · 2 Std. 🍽️ Brunch Lea Kosten 25 €":
+E     - text: 10:30 · 2 Std. 🍽️ Brunch
+E     - img "Lea": L
+E     - text: Kosten 25 €
+E   - text: Nachmittag
+E   - button "Besuch bei Tante Greta erledigt"
+E   - button "15:00 · 3 Std. 🎉 Besuch bei Tante Greta Alle"
+E   - text: Abend
+E   - button "Reste-Essen erledigt"
+E   - button "🍽️ Reste-Essen"
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+E   - text: 27 Sonntag 0/3
+E   - 'button "Spätestens an diesem Tag: 📌 Leihstühle zurückbringen"'
+E   - text: Vormittag
+E   - button "Aufräumen erledigt"
+E   - button "📌 Aufräumen Alle 0/4"
+E   - text: Nachmittag
+E   - button "Lea zum Bahnhof bringen erledigt"
+E   - button "15:00 · 1 Std. 🎉 Lea zum Bahnhof bringen Karl Lea":
+E     - text: 15:00 · 1 Std. 🎉 Lea zum Bahnhof bringen
+E     - img "Karl": K
+E     - img "Lea": L
+E   - text: Irgendwann
+E   - button "Leergut wegbringen erledigt"
+E   - button "🛒 Leergut wegbringen Tom":
+E     - text: 🛒 Leergut wegbringen
+E     - img "Tom": T
+E   - textbox "Neuer Eintrag":
+E     - /placeholder: + Eintrag, z. B. „15:00 Kaffee“
+_______ test_ohne_texte_im_vorrat_steht_ein_fester_ersatzsatz[kein_netz] _______
+tests/test_oberflaeche.py:7162: in test_ohne_texte_im_vorrat_steht_ein_fester_ersatzsatz
+    await expect(seite_text).to_contain_text(ERSATZ_DE, use_inner_text=True)
+E   AssertionError: Locator expected to contain text 'Paula ist gerade nicht erreichbar.'
+E   Actual value:  
+E   Call log:
+E     - Expect "to_contain_text" locator("body") with timeout 5000ms
+E     - waiting for locator("body")
+E       14 × locator resolved to <body>…</body>
+E          - unexpected value ""
+_______ test_ohne_texte_im_vorrat_steht_ein_fester_ersatzsatz[stoerung] ________
+tests/test_oberflaeche.py:7162: in test_ohne_texte_im_vorrat_steht_ein_fester_ersatzsatz
+    await expect(seite_text).to_contain_text(ERSATZ_DE, use_inner_text=True)
+E   AssertionError: Locator expected to contain text 'Paula ist gerade nicht erreichbar.'
+E   Actual value:  
+E   Call log:
+E     - Expect "to_contain_text" locator("body") with timeout 5000ms
+E     - waiting for locator("body")
+E       14 × locator resolved to <body>…</body>
+E          - unexpected value ""
+=========================== short test summary info ============================
+FAILED tests/test_oberflaeche.py::test_texte_fuer_kein_netz_und_stoerung_in_beiden_katalogen
+FAILED tests/test_oberflaeche.py::test_start_ohne_plan_und_ohne_netz_zeigt_einen_satz
+FAILED tests/test_oberflaeche.py::test_start_ohne_plan_bei_stoerung_nennt_die_stoerung
+FAILED tests/test_oberflaeche.py::test_start_mit_plan_bei_stoerung_zeigt_den_plan_vom_geraet
+FAILED tests/test_oberflaeche.py::test_nach_stoerung_oder_ohne_netz_geht_es_von_selbst_weiter[stoerung_mit_plan]
+FAILED tests/test_oberflaeche.py::test_nach_stoerung_oder_ohne_netz_geht_es_von_selbst_weiter[stoerung_ohne_plan]
+FAILED tests/test_oberflaeche.py::test_nach_stoerung_oder_ohne_netz_geht_es_von_selbst_weiter[ohne_netz_ohne_plan]
+FAILED tests/test_oberflaeche.py::test_stoerung_nach_ohne_netz_laesst_die_zeile_stehen
+FAILED tests/test_oberflaeche.py::test_ohne_texte_im_vorrat_steht_ein_fester_ersatzsatz[kein_netz]
+FAILED tests/test_oberflaeche.py::test_ohne_texte_im_vorrat_steht_ein_fester_ersatzsatz[stoerung]
+10 failed, 350 deselected in 52.90s

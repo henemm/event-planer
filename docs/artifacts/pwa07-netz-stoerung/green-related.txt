@@ -1,0 +1,23 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.14.7, pytest-9.2.0, pluggy-1.7.0
+rootdir: /Users/hem/Developer/event-planer/.claude/worktrees/dapper-herding-goose
+configfile: pytest.ini
+plugins: aiohttp-1.1.1, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 481 items / 281 deselected / 200 selected
+
+tests/test_oberflaeche.py .............................................. [ 23%]
+........................................................................ [ 59%]
+...............................                                          [ 74%]
+tests/test_auslieferung.py .......F..........................            [ 91%]
+tests/test_dienst.py .................                                   [100%]
+
+=================================== FAILURES ===================================
+__________ test_notizen_in_beiden_katalogen_lueckenlos_und_einzeilig ___________
+tests/test_auslieferung.py:732: in test_notizen_in_beiden_katalogen_lueckenlos_und_einzeilig
+    assert notiz["punkte"], f"{sprache}: Notiz {n} hat keinen Punkt"
+E   AssertionError: de: Notiz 19 hat keinen Punkt
+E   assert {}
+=========================== short test summary info ============================
+FAILED tests/test_auslieferung.py::test_notizen_in_beiden_katalogen_lueckenlos_und_einzeilig
+========== 1 failed, 199 passed, 281 deselected in 236.35s (0:03:56) ===========
