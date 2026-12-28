@@ -234,6 +234,11 @@ Alle Beispiele nutzen erfundene Daten (Beispiel-Event, Person „Marta“).
 - **AC-19:** Given die drei Teile A1, A2, B / When die Pull Requests geprüft werden / Then hat jeder höchstens 250 Zeilen App-Code, ist ohne die späteren Teile lauffähig, und keiner enthält „Closes #78“ (nur „Refs #78“); das Issue wird nach AC-18 von Hand geschlossen. Beleg: Zeilenzählung im jeweiligen Pull Request.
 - **AC-20:** Given abgelaufene Einmal-Codes, Autorisierungs-Codes und Tokens sowie eine Registrierung, die seit über 24 Stunden nie zu einem Token geführt hat / When ein neuer Einmal-Code, eine Registrierung oder ein Token angelegt wird / Then sind diese Einträge gelöscht, gültige bleiben, und dafür läuft kein eigener Dienst. Test: `tests/test_anmeldung.py::test_aufraeumen_abgelaufener_eintraege`.
 
+## Klarstellungen
+
+- Teil B (Tech Lead, 28.12.2026): `GET …/adressen` trägt zusätzlich `anmeldung` (Wahrheitswert des Schalters); sonst unverändert. Die App fragt die Liste `…/claude` nur bei `anmeldung=true` ab, weil ein erwarteter 404 im Browser als Fehler erscheint. AC-8 bleibt: alle neuen Pfade antworten bei Schalter aus 404.
+- Teil B: „zuletzt benutzt“ ist der Ausgabezeitpunkt des jüngsten gültigen Refresh der Familie (Ablauf minus 90 Tage), ohne neue Spalte.
+
 ## Architektur-Entscheidung (ADR)
 
 - **ADR-Nr.:** keine
@@ -244,3 +249,4 @@ Alle Beispiele nutzen erfundene Daten (Beispiel-Event, Person „Marta“).
 - 2026-12-28: Initial spec created
 - 2026-12-28: Auflagen des Leitstands: kein Umhängen bei `event_aufnehmen`, Belegtest im echten Browser, AC-18 zweistufig, kein „Closes“, Rücksprung claude.ai und claude.com, `resource`, fremde Verbindung nicht trennbar, Aufräumen, Rückfragetext.
 - 2026-12-28: Klarstellung des Leitstands zu AC-18: Schalter nur für die Dauer des Belegs an, zu ruhiger Zeit, danach sofort aus samt Loopback; ohne eigene Durchführung von (b) gar nicht erst einschalten.
+- 2026-12-28: Klarstellungen zu Teil B (Feld `anmeldung` in `adressen`, Herkunft von „zuletzt benutzt“).

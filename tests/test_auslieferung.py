@@ -1524,10 +1524,14 @@ def test_texte_zur_claude_anmeldung_in_beiden_katalogen():
     for de, en in ANMELDESEITE.values():
         if de != "Code":
             assert de not in quelle and en not in quelle
-    # Die App-Texte (Teil B) stehen nur im Katalog, nicht in der App selbst.
+    # Die App-Texte (Teil B) stehen nur im Katalog, nicht in der App selbst. Als „im Code“ gilt ein Text nur als ganzer
+    # Textinhalt: in Anführungszeichen ('X', "X", `X`) oder als Inhalt eines Elements (>X<). Kennungen wie
+    # „frageTrennen“ enthalten das Wort, sind aber kein sichtbarer Text.
     app = (Path(__file__).parent.parent / "paula" / "web" / "app.js").read_text(encoding="utf-8")
     for de, en in APP_CLAUDE.values():
-        assert de not in app and en not in app
+        for text in (de, en):
+            for auf, zu in (("'", "'"), ('"', '"'), ("`", "`"), (">", "<")):
+                assert auf + text + zu not in app, text
     # Die Änderungsnotiz zu Teil B steht in beiden Katalogen unter derselben Nummer.
     nummern = {}
     for sprache, (satz, punkt) in NOTIZ_ANMELDUNG.items():

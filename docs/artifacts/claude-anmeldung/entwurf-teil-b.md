@@ -15,7 +15,7 @@ Event „Hüttenwochenende“, Person „Marta“.
    (Fokus). Nach dem Ja: Karte weg bzw. neue Adresse sichtbar, kurze Meldung „Verbindung getrennt.“; ein Fehler steht
    am Knopf.
 
-Schalter aus: der Dialog bleibt wie heute (nur Adresse); die App erkennt das an der Antwort 404 der Liste.
+Schalter aus: der Dialog bleibt wie heute (nur Adresse); die App erkennt das am Feld `anmeldung` der Adressen-Antwort (ein erwarteter 404 der Liste erschiene im Browser als Fehler).
 
 ## Abgleich
 
