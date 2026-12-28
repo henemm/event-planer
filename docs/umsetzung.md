@@ -325,6 +325,12 @@ Gestaltung vom Product Owner am 6.12.2026 freigegeben (Kreise Variante B „ged�
 - **Texte:** Schlüssel `app.info.…` in beiden Katalogen (Titel, Einleitung, Prinzipien `prinzip.<n>.titel|text`, Bilder `bild.<name>`, Zähler und Knopfnamen, Gespräche `gespraech.<name>.titel|person|<zeile>`, Schritte, Sprachumschalter); Notiz 7 (`app.notiz.7.*`; die 6 gehört zu `/neu`, Issue #39) kündigt die Seite an.
 - **„Eigenes Event anlegen“ (Issue #52):** Link `#neu` auf `/neu` in der ersten Karte, immer sichtbar (Text `app.info.neu`). Neues Gerät: gefüllter Knopf; bekanntes Gerät: „Zu deinen Events“ zuerst, `#neu` ruhig daneben (`btn quiet`). `app.info.kein_link` und `app.info.schritt.1` nennen beide Wege (Link öffnen oder eigenes Event).
 
+## Datenschutzseite (Issue #79)
+
+- Die Seiten liegen nicht in diesem Repo, sondern auf der Website des Betreibers (deutsch und englisch). Die Instanz trägt die Adressen in der Einstellungsdatei ein: `PAULA_DATENSCHUTZ_DE` und `PAULA_DATENSCHUTZ_EN` (nur `https://`, sonst gilt die Adresse als leer).
+- `GET /api/datenschutz` (öffentlich, `no-cache`) liefert `{"de": …, "en": …}`, `null` wo nichts eingetragen ist. Die App zeigt dann den Link „Datenschutz“ in den Einstellungen (ganz unten im Menü, in der Sprache der Person) und unter der Karte von `/neu` und `/link` (in der Sprache des Browsers). Ohne Adresse gibt es keinen Link.
+- `docs/pwa-standard.json` führt die Ausnahme PWA-22 (kein Knopf „Daten herunterladen“, Entscheidung vom 28.12.2026, Beleg #80).
+
 ## Datenmodell (kurz)
 
 Event (Titel, erster und letzter Tag, Sprache, Art der Schnelleingabe, Anleger, `hat_email`, Emoji als Symbol) → Personen (jede hängt an einer Verbindung; feste Farbe 0 bis 7, freiwillig ein Emoji), Arten (Bezeichnung, Emoji, im Kalender als Vorgabe für alle), Zusatzfelder (Bezeichnung, auf der Karte), Einträge. Je Person dazu ihre Wahl für das Kalender-Abo (`kalender_wahl`: nur die Abweichungen von der Vorgabe je Art; `kalender_ohne_art`); sie steht nicht im Plan. Ein Eintrag: Titel, Tag oder „Möglichst bald“ (`tag: null`), Zeit (`{"art":"uhrzeit","beginn":"14:00","dauer":90}` oder `{"art":"tageszeit","wert":"frueh|vormittag|nachmittag|abend|irgendwann"}`), Frist (nur ohne Tag), Zuständige (Nummern) und `alle`, Art, eigenes Emoji, erledigt, Ort, Notiz, Unterpunkte, Zusatzwerte (`zusatz: {"<Feldnummer>": "Wert"}`). Der Dienst liefert Einträge fertig geordnet und mit `gruppe` (Abschnitt des Tages), dazu `erstellt` und `zuletzt` (letzte Änderung oder `null`).

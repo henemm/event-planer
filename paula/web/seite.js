@@ -19,6 +19,22 @@ export async function texteLaden() {
   document.title = t('name');
 }
 
+/** Link „Datenschutz“ unter der Karte der kleinen Seiten; ohne eingetragene Adresse der Instanz kommt keiner. */
+export async function datenschutzLink() {
+  try {
+    const [antwort, adressen] = await anfrage('/api/datenschutz', { cache: 'no-cache' });
+    const ziel = antwort.ok && adressen[sprache];
+    if (!ziel) return;
+    const a = document.createElement('a');
+    a.className = 'datenschutz';
+    a.href = ziel;
+    a.target = '_blank';
+    a.rel = 'noopener';
+    a.textContent = t('datenschutz');
+    $('#inhalt').after(a);
+  } catch { /* ohne Antwort kein Link */ }
+}
+
 /** Datum ohne Wochentag, im Format der Sprache. */
 export const datum = iso => new Intl.DateTimeFormat(sprache, { day: 'numeric', month: 'short', year: 'numeric' })
   .format(new Date(iso + 'T12:00:00'));
